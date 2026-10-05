@@ -85,5 +85,43 @@ window.App.Components.Alert = {
         $(container)
             .find('.app-alert')
             .remove();
+    },
+
+    fromResponse: function (
+        container,
+        response,
+        fallbackType = 'danger'
+    ) {
+        if (!response) {
+            return null;
+        }
+
+        const message =
+            App.Core.Response.getErrorMessage(
+                response
+            );
+
+        const type =
+            response.type ===
+            App.Core.Response.TYPES.CONFLICT
+                ? 'warning'
+                : fallbackType;
+
+        return this.show(
+            container,
+            message,
+            type
+        );
+    },
+
+    network: function (
+        container,
+        message = 'Unable to communicate with the server.'
+    ) {
+        return this.show(
+            container,
+            message,
+            'danger'
+        );
     }
 };

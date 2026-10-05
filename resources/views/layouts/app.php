@@ -154,6 +154,10 @@ $baseUrl = $baseUrl ?? '';
 ></script>
 
 <script
+    src="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/assets/js/components/loading.js"
+></script>
+
+<script
     src="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/assets/js/components/form.js"
 ></script>
 
