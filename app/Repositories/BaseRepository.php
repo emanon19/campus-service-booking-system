@@ -233,6 +233,56 @@ abstract class BaseRepository implements RepositoryInterface
     }
 
     /**
+     * Execute a query and return all rows.
+     *
+     * @param array<string, mixed> $parameters
+     * @return array<int, array<string, mixed>>
+     */
+    protected function fetchAll(
+        string $sql,
+        array $parameters = []
+    ): array {
+        return $this->execute(
+            $sql,
+            $parameters
+        )->fetchAll();
+    }
+
+    /**
+     * Execute a query and return the first row.
+     */
+    protected function fetchOne(
+        string $sql,
+        array $parameters = []
+    ): ?array {
+        $result = $this->execute(
+            $sql,
+            $parameters
+        )->fetch();
+
+        return $result !== false
+            ? $result
+            : null;
+    }
+
+    /**
+     * Execute a query and return the first column.
+     */
+    protected function fetchColumn(
+        string $sql,
+        array $parameters = []
+    ): mixed {
+        $result = $this->execute(
+            $sql,
+            $parameters
+        )->fetchColumn();
+
+        return $result !== false
+            ? $result
+            : null;
+    }
+
+    /**
      * Quote an SQL identifier safely.
      *
      * Identifiers cannot be bound as PDO parameters,
