@@ -11,12 +11,15 @@ class AppException extends Exception
 {
     protected int $statusCode;
 
+    protected string $errorCode;
+
     protected array $errors;
 
     protected mixed $data;
 
     public function __construct(
         string $message = 'Application error.',
+        string $errorCode = 'APPLICATION_ERROR',
         int $statusCode = 500,
         array $errors = [],
         mixed $data = null,
@@ -24,11 +27,18 @@ class AppException extends Exception
     ) {
         parent::__construct(
             $message,
-            $statusCode,
+            0,
             $previous
         );
 
+        if ($statusCode < 400 || $statusCode > 599) {
+            throw new \InvalidArgumentException(
+                'Application exception status code must be between 400 and 599.'
+            );
+        }
+
         $this->statusCode = $statusCode;
+        $this->errorCode = $errorCode;
         $this->errors = $errors;
         $this->data = $data;
     }
@@ -36,6 +46,11 @@ class AppException extends Exception
     public function statusCode(): int
     {
         return $this->statusCode;
+    }
+
+    public function errorCode(): string
+    {
+        return $this->errorCode;
     }
 
     public function errors(): array
