@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Support;
 
+use InvalidArgumentException;
+
 final class SearchCriteria
 {
     /**
      * @param array<string, mixed> $filters
-     * @param array<string, mixed> $sort
+     * @param array<string, string> $sort
      */
     public function __construct(
         private readonly array $filters = [],
@@ -17,17 +19,8 @@ final class SearchCriteria
         private readonly ?int $offset = null,
         private readonly ?string $search = null
     ) {
-        if ($this->limit !== null && $this->limit < 1) {
-            throw new \InvalidArgumentException(
-                'Search criteria limit must be greater than zero.'
-            );
-        }
-
-        if ($this->offset !== null && $this->offset < 0) {
-            throw new \InvalidArgumentException(
-                'Search criteria offset cannot be negative.'
-            );
-        }
+        $this->validatePagination();
+        $this->validateSort();
     }
 
     /**
@@ -55,7 +48,7 @@ final class SearchCriteria
     }
 
     /**
-     * @return array<string, mixed>
+     * @return array<string, string>
      */
     public function sort(): array
     {
@@ -63,9 +56,9 @@ final class SearchCriteria
     }
 
     /**
-     * Get one sort definition.
+     * Get one sort direction.
      */
-    public function sortBy(string $key, mixed $default = null): mixed
+    public function sortBy(string $key, ?string $default = null): ?string
     {
         return $this->sort[$key] ?? $default;
     }
@@ -153,7 +146,7 @@ final class SearchCriteria
     /**
      * Create a new criteria object with sorting.
      *
-     * @param array<string, mixed> $sort
+     * @param array<string, string> $sort
      */
     public function withSort(array $sort): self
     {
@@ -187,7 +180,7 @@ final class SearchCriteria
      *
      * @return array{
      *     filters: array<string, mixed>,
-     *     sort: array<string, mixed>,
+     *     sort: array<string, string>,
      *     search: ?string,
      *     limit: ?int,
      *     offset: ?int
@@ -202,5 +195,57 @@ final class SearchCriteria
             'limit' => $this->limit,
             'offset' => $this->offset,
         ];
+    }
+
+    /**
+     * Validate pagination values.
+     */
+    private function validatePagination(): void
+    {
+        if ($this->limit !== null && $this->limit < 1) {
+            throw new InvalidArgumentException(
+                'Search criteria limit must be greater than zero.'
+            );
+        }
+
+        if ($this->offset !== null && $this->offset < 0) {
+            throw new InvalidArgumentException(
+                'Search criteria offset cannot be negative.'
+            );
+        }
+    }
+
+    /**
+     * Validate sort directions.
+     *
+     * Column names themselves are intentionally not validated here.
+     * Repositories must whitelist allowed sortable columns.
+     */
+    private function validateSort(): void
+    {
+        foreach ($this->sort as $column => $direction) {
+            if (!is_string($column) || trim($column) === '') {
+                throw new InvalidArgumentException(
+                    'Search criteria sort column cannot be empty.'
+                );
+            }
+
+            if (!is_string($direction)) {
+                throw new InvalidArgumentException(
+                    'Search criteria sort direction must be a string.'
+                );
+            }
+
+            $normalizedDirection = strtoupper(trim($direction));
+
+            if (!in_array($normalizedDirection, ['ASC', 'DESC'], true)) {
+                throw new InvalidArgumentException(
+                    sprintf(
+                        'Invalid sort direction for "%s".',
+                        $column
+                    )
+                );
+            }
+        }
     }
 }
