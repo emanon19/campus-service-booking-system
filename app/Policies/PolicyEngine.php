@@ -4,20 +4,45 @@ declare(strict_types=1);
 
 namespace App\Policies;
 
+use App\Exceptions\BusinessRuleException;
+
 final class PolicyEngine
 {
     /**
+     * Evaluate a policy and return a normalized decision.
+     *
+     * @param array<string, mixed> $context
+     */
+    public function evaluate(
+        Policy $policy,
+        array $context
+    ): PolicyDecision {
+        $allowed = $policy->check($context);
+
+        if ($allowed) {
+            return PolicyDecision::allow();
+        }
+
+        return PolicyDecision::deny();
+    }
+
+    /**
+     * Check whether a policy allows an operation.
+     *
      * @param array<string, mixed> $context
      */
     public function check(
         Policy $policy,
         array $context
     ): bool {
-        return $policy->check($context);
+        return $this->evaluate(
+            $policy,
+            $context
+        )->allowed();
     }
 
     /**
-     * Require a policy to pass.
+     * Require a policy to allow an operation.
      *
      * @param array<string, mixed> $context
      */
@@ -25,10 +50,15 @@ final class PolicyEngine
         Policy $policy,
         array $context
     ): void {
-        if (!$this->check($policy, $context)) {
-            throw new \App\Exceptions\AuthorizationException(
-                'This operation is not allowed by the applicable policy.',
-                'POLICY_VIOLATION'
+        $decision = $this->evaluate(
+            $policy,
+            $context
+        );
+
+        if ($decision->denied()) {
+            throw new BusinessRuleException(
+                $decision->message(),
+                $decision->code()
             );
         }
     }
