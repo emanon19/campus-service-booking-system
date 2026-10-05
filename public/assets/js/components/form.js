@@ -15,18 +15,48 @@ window.App.Components.Form = {
         $form.find('.is-invalid')
             .removeClass('is-invalid');
 
+        $form.find('.app-field-invalid')
+            .removeClass('app-field-invalid');
+
         $form.find('.app-field-error')
             .remove();
 
         $form.find('[aria-invalid="true"]')
             .removeAttr('aria-invalid');
+
+        $form.find('[aria-describedby]')
+            .each(function () {
+                const $field = $(this);
+                const describedBy =
+                    String(
+                        $field.attr('aria-describedby') || ''
+                    );
+
+                const remainingIds = describedBy
+                    .split(/\s+/)
+                    .filter(Boolean)
+                    .filter(function (id) {
+                        return !id.endsWith('-error');
+                    });
+
+                if (remainingIds.length > 0) {
+                    $field.attr(
+                        'aria-describedby',
+                        remainingIds.join(' ')
+                    );
+                } else {
+                    $field.removeAttr(
+                        'aria-describedby'
+                    );
+                }
+            });
     },
 
     /**
      * Set a validation error for a field.
      *
      * @param {string|HTMLElement|jQuery} field
-     * @param {string} message
+     * @param {string|Array} message
      */
     setError: function (field, message) {
         const $field = $(field);
@@ -43,16 +73,54 @@ window.App.Components.Form = {
 
         const $error = $('<div>', {
             class: 'app-field-error',
-            role: 'alert',
-            text: message
+            role: 'alert'
         });
+
+        if (Array.isArray(message)) {
+            const messages = message
+                .filter(function (item) {
+                    return (
+                        item !== null &&
+                        item !== undefined &&
+                        String(item).trim() !== ''
+                    );
+                })
+                .map(function (item) {
+                    return String(item);
+                });
+
+            if (messages.length === 0) {
+                return;
+            }
+
+            if (messages.length === 1) {
+                $error.text(messages[0]);
+            } else {
+                const $list = $('<ul>', {
+                    class: 'mb-0 ps-3'
+                });
+
+                messages.forEach(function (item) {
+                    $('<li>', {
+                        text: item
+                    }).appendTo($list);
+                });
+
+                $error.append($list);
+            }
+        } else {
+            $error.text(String(message));
+        }
 
         if (fieldId) {
             const errorId = `${fieldId}-error`;
 
             $error.attr('id', errorId);
 
-            $field.attr('aria-describedby', errorId);
+            $field.attr(
+                'aria-describedby',
+                errorId
+            );
         }
 
         $field.after($error);
@@ -69,19 +137,65 @@ window.App.Components.Form = {
 
         this.clearErrors($form);
 
-        if (!errors || typeof errors !== 'object') {
+        if (
+            !errors ||
+            typeof errors !== 'object' ||
+            Array.isArray(errors)
+        ) {
             return;
         }
 
-        Object.entries(errors).forEach(([fieldName, message]) => {
-            const $field = $form.find(
-                `[name="${CSS.escape(fieldName)}"]`
+        Object.entries(errors).forEach(
+            ([fieldName, message]) => {
+                const $field = $form.find(
+                    `[name="${CSS.escape(fieldName)}"]`
+                );
+
+                if ($field.length) {
+                    this.setError(
+                        $field,
+                        message
+                    );
+                }
+            }
+        );
+    },
+
+    /**
+     * Apply validation errors from the standardized
+     * frontend response object.
+     *
+     * @param {string|HTMLElement|jQuery} form
+     * @param {Object} response
+     */
+    setResponseErrors: function (form, response) {
+        if (
+            !response ||
+            !window.App.Core ||
+            !window.App.Core.Response
+        ) {
+            return;
+        }
+
+        const Response =
+            window.App.Core.Response;
+
+        if (
+            response.type !==
+            Response.TYPES.VALIDATION
+        ) {
+            return;
+        }
+
+        const errors =
+            Response.getValidationErrors(
+                response
             );
 
-            if ($field.length) {
-                this.setError($field, String(message));
-            }
-        });
+        this.setErrors(
+            form,
+            errors
+        );
     },
 
     /**

@@ -5,27 +5,7 @@
  *
  * AJAX response handling.
  *
- * IMPORTANT:
- * This module follows the backend Response contract from Phase 4.
- *
- * Success:
- * {
- *     "success": true,
- *     "data": {}
- * }
- *
- * Error:
- * {
- *     "success": false,
- *     "error": {
- *         "code": "VALIDATION_ERROR",
- *         "message": "...",
- *         "details": {}
- *     }
- * }
- *
- * This module does NOT create or modify the backend response format.
- * It only interprets it for frontend use.
+ * Follows the backend Response contract from Phase 4.
  */
 
 (function (window, $) {
@@ -63,38 +43,64 @@
     const ERROR_CODES = Object.freeze({
         VALIDATION_ERROR: 'VALIDATION_ERROR',
 
-        AUTHENTICATION_REQUIRED: 'AUTHENTICATION_REQUIRED',
-        INVALID_CREDENTIALS: 'INVALID_CREDENTIALS',
-        ACCOUNT_INACTIVE: 'ACCOUNT_INACTIVE',
-        SESSION_EXPIRED: 'SESSION_EXPIRED',
+        AUTHENTICATION_REQUIRED:
+            'AUTHENTICATION_REQUIRED',
+        INVALID_CREDENTIALS:
+            'INVALID_CREDENTIALS',
+        ACCOUNT_INACTIVE:
+            'ACCOUNT_INACTIVE',
+        SESSION_EXPIRED:
+            'SESSION_EXPIRED',
 
         FORBIDDEN: 'FORBIDDEN',
-        INSUFFICIENT_ROLE: 'INSUFFICIENT_ROLE',
-        RESOURCE_ACCESS_DENIED: 'RESOURCE_ACCESS_DENIED',
-        APPROVAL_NOT_AUTHORIZED: 'APPROVAL_NOT_AUTHORIZED',
-        SELF_APPROVAL_FORBIDDEN: 'SELF_APPROVAL_FORBIDDEN',
+        INSUFFICIENT_ROLE:
+            'INSUFFICIENT_ROLE',
+        RESOURCE_ACCESS_DENIED:
+            'RESOURCE_ACCESS_DENIED',
+        APPROVAL_NOT_AUTHORIZED:
+            'APPROVAL_NOT_AUTHORIZED',
+        SELF_APPROVAL_FORBIDDEN:
+            'SELF_APPROVAL_FORBIDDEN',
 
-        RESOURCE_NOT_FOUND: 'RESOURCE_NOT_FOUND',
-        BOOKING_NOT_FOUND: 'BOOKING_NOT_FOUND',
-        APPROVAL_NOT_FOUND: 'APPROVAL_NOT_FOUND',
+        RESOURCE_NOT_FOUND:
+            'RESOURCE_NOT_FOUND',
+        BOOKING_NOT_FOUND:
+            'BOOKING_NOT_FOUND',
+        APPROVAL_NOT_FOUND:
+            'APPROVAL_NOT_FOUND',
 
         CONFLICT: 'CONFLICT',
-        BOOKING_CONFLICT: 'BOOKING_CONFLICT',
-        BOOKING_NOT_CANCELLABLE: 'BOOKING_NOT_CANCELLABLE',
-        BOOKING_ALREADY_CANCELLED: 'BOOKING_ALREADY_CANCELLED',
-        APPROVAL_NOT_PENDING: 'APPROVAL_NOT_PENDING',
-        APPROVAL_CONFLICT: 'APPROVAL_CONFLICT',
-        BOOKING_NOT_APPROVABLE: 'BOOKING_NOT_APPROVABLE',
-        RESOURCE_NOT_BOOKABLE: 'RESOURCE_NOT_BOOKABLE',
-        RESOURCE_INACTIVE: 'RESOURCE_INACTIVE',
-        POLICY_VIOLATION: 'POLICY_VIOLATION',
-        BOOKING_POLICY_VIOLATION: 'BOOKING_POLICY_VIOLATION',
-        PEAK_HOUR_LIMIT_EXCEEDED: 'PEAK_HOUR_LIMIT_EXCEEDED',
+        BOOKING_CONFLICT:
+            'BOOKING_CONFLICT',
+        BOOKING_NOT_CANCELLABLE:
+            'BOOKING_NOT_CANCELLABLE',
+        BOOKING_ALREADY_CANCELLED:
+            'BOOKING_ALREADY_CANCELLED',
+        APPROVAL_NOT_PENDING:
+            'APPROVAL_NOT_PENDING',
+        APPROVAL_CONFLICT:
+            'APPROVAL_CONFLICT',
+        BOOKING_NOT_APPROVABLE:
+            'BOOKING_NOT_APPROVABLE',
+        RESOURCE_NOT_BOOKABLE:
+            'RESOURCE_NOT_BOOKABLE',
+        RESOURCE_INACTIVE:
+            'RESOURCE_INACTIVE',
+        POLICY_VIOLATION:
+            'POLICY_VIOLATION',
+        BOOKING_POLICY_VIOLATION:
+            'BOOKING_POLICY_VIOLATION',
+        PEAK_HOUR_LIMIT_EXCEEDED:
+            'PEAK_HOUR_LIMIT_EXCEEDED',
 
-        INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
-        DATABASE_ERROR: 'DATABASE_ERROR',
-        TRANSACTION_ERROR: 'TRANSACTION_ERROR',
-        SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE'
+        INTERNAL_SERVER_ERROR:
+            'INTERNAL_SERVER_ERROR',
+        DATABASE_ERROR:
+            'DATABASE_ERROR',
+        TRANSACTION_ERROR:
+            'TRANSACTION_ERROR',
+        SERVICE_UNAVAILABLE:
+            'SERVICE_UNAVAILABLE'
     });
 
     const ERROR_MESSAGES = Object.freeze({
@@ -140,7 +146,9 @@
     }
 
     function classifyError(status, errorCode) {
-        const code = String(errorCode || '').toUpperCase();
+        const code = String(
+            errorCode || ''
+        ).toUpperCase();
 
         if (
             status === STATUS_CODES.UNAUTHORIZED ||
@@ -223,7 +231,10 @@
         return TYPES.UNKNOWN;
     }
 
-    function normalizeSuccess(payload, status) {
+    function normalizeSuccess(
+        payload,
+        status
+    ) {
         return {
             type: TYPES.SUCCESS,
             success: true,
@@ -234,7 +245,10 @@
         };
     }
 
-    function normalizeError(payload, status) {
+    function normalizeError(
+        payload,
+        status
+    ) {
         const error = isObject(payload.error)
             ? payload.error
             : {};
@@ -250,10 +264,14 @@
             status,
             data: null,
             error: {
-                code: error.code || 'UNKNOWN_ERROR',
+                code:
+                    error.code ||
+                    'UNKNOWN_ERROR',
+
                 message:
                     error.message ||
                     ERROR_MESSAGES[type],
+
                 details:
                     isObject(error.details)
                         ? error.details
@@ -263,7 +281,10 @@
         };
     }
 
-    function normalize(payload, status = 200) {
+    function normalize(
+        payload,
+        status = 200
+    ) {
         if (!isContractResponse(payload)) {
             return {
                 type: TYPES.UNKNOWN,
@@ -324,7 +345,10 @@
         jqXHR,
         handlers = {}
     ) {
-        if (!jqXHR || typeof jqXHR.done !== 'function') {
+        if (
+            !jqXHR ||
+            typeof jqXHR.done !== 'function'
+        ) {
             throw new TypeError(
                 'App.Core.Response.handle requires a jQuery jqXHR object.'
             );
@@ -343,10 +367,16 @@
             complete
         } = handlers;
 
-        jqXHR.done(function (payload, textStatus, xhr) {
+        jqXHR.done(function (
+            payload,
+            textStatus,
+            xhr
+        ) {
             const response = normalize(
                 payload,
-                xhr?.status || jqXHR.status || 200
+                xhr?.status ||
+                    jqXHR.status ||
+                    200
             );
 
             if (
@@ -367,30 +397,37 @@
             if (
                 xhr &&
                 xhr.responseJSON &&
-                isContractResponse(xhr.responseJSON)
+                isContractResponse(
+                    xhr.responseJSON
+                )
             ) {
                 response = normalize(
                     xhr.responseJSON,
                     xhr.status || 0
                 );
             } else {
-                response = normalizeNetworkError(
-                    xhr,
-                    textStatus,
-                    errorThrown
-                );
+                response =
+                    normalizeNetworkError(
+                        xhr,
+                        textStatus,
+                        errorThrown
+                    );
             }
 
             switch (response.type) {
                 case TYPES.VALIDATION:
-                    if (typeof validation === 'function') {
+                    if (
+                        typeof validation ===
+                        'function'
+                    ) {
                         validation(response);
                     }
                     break;
 
                 case TYPES.AUTHENTICATION:
                     if (
-                        typeof authentication === 'function'
+                        typeof authentication ===
+                        'function'
                     ) {
                         authentication(response);
                     }
@@ -398,7 +435,8 @@
 
                 case TYPES.AUTHORIZATION:
                     if (
-                        typeof authorization === 'function'
+                        typeof authorization ===
+                        'function'
                     ) {
                         authorization(response);
                     }
@@ -406,7 +444,8 @@
 
                 case TYPES.NOT_FOUND:
                     if (
-                        typeof notFound === 'function'
+                        typeof notFound ===
+                        'function'
                     ) {
                         notFound(response);
                     }
@@ -414,26 +453,36 @@
 
                 case TYPES.CONFLICT:
                     if (
-                        typeof conflict === 'function'
+                        typeof conflict ===
+                        'function'
                     ) {
                         conflict(response);
                     }
                     break;
 
                 case TYPES.SERVER:
-                    if (typeof server === 'function') {
+                    if (
+                        typeof server ===
+                        'function'
+                    ) {
                         server(response);
                     }
                     break;
 
                 case TYPES.NETWORK:
-                    if (typeof network === 'function') {
+                    if (
+                        typeof network ===
+                        'function'
+                    ) {
                         network(response);
                     }
                     break;
 
                 default:
-                    if (typeof error === 'function') {
+                    if (
+                        typeof error ===
+                        'function'
+                    ) {
                         error(response);
                     }
                     break;
@@ -441,7 +490,10 @@
         });
 
         jqXHR.always(function () {
-            if (typeof complete === 'function') {
+            if (
+                typeof complete ===
+                'function'
+            ) {
                 complete();
             }
         });
@@ -494,19 +546,67 @@
     }
 
     function getErrorMessage(response) {
-        return response?.error?.message ??
+        return (
+            response?.error?.message ??
             ERROR_MESSAGES[
                 response?.type
             ] ??
-            ERROR_MESSAGES[TYPES.UNKNOWN];
+            ERROR_MESSAGES[TYPES.UNKNOWN]
+        );
     }
 
     function getErrorDetails(response) {
         return response?.error?.details ?? {};
     }
 
+    function getValidationErrors(response) {
+        if (
+            response?.type !==
+            TYPES.VALIDATION
+        ) {
+            return {};
+        }
+
+        const details =
+            getErrorDetails(response);
+
+        if (!isObject(details)) {
+            return {};
+        }
+
+        const errors = {};
+
+        Object.entries(details).forEach(
+            function ([key, value]) {
+                /*
+                 * Response::buildErrorDetails()
+                 * may append these metadata keys.
+                 * They are not form-field errors.
+                 */
+                if (
+                    key === 'data' ||
+                    key === 'meta'
+                ) {
+                    return;
+                }
+
+                if (
+                    typeof value === 'string' ||
+                    Array.isArray(value)
+                ) {
+                    errors[key] = value;
+                }
+            }
+        );
+
+        return errors;
+    }
+
     function getType(response) {
-        return response?.type ?? TYPES.UNKNOWN;
+        return (
+            response?.type ??
+            TYPES.UNKNOWN
+        );
     }
 
     function getStatus(response) {
@@ -515,10 +615,11 @@
 
     function hasValidationErrors(response) {
         return (
-            response?.type === TYPES.VALIDATION &&
-            isObject(
-                response?.error?.details
-            )
+            response?.type ===
+            TYPES.VALIDATION &&
+            Object.keys(
+                getValidationErrors(response)
+            ).length > 0
         );
     }
 
@@ -542,6 +643,7 @@
         getErrorCode,
         getErrorMessage,
         getErrorDetails,
+        getValidationErrors,
         getType,
         getStatus,
 
