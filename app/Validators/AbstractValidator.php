@@ -19,6 +19,7 @@ abstract class AbstractValidator implements ValidatorInterface
         if ($this->hasErrors()) {
             throw new ValidationException(
                 'The submitted data is invalid.',
+                'VALIDATION_ERROR',
                 $this->errors
             );
         }
