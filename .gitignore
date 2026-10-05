@@ -1,18 +1,28 @@
+# Composer dependencies
 /vendor/
 
+# Environment and secrets
 /.env
 .env.local
 .env.*.local
 
+# Runtime-generated files
 /storage/logs/*
 /storage/exports/*
 
+# PHPUnit cache
 .phpunit.result.cache
 
+# IDE settings
 .idea/
 .vscode/
 
+# Operating system files
 .DS_Store
 Thumbs.db
 
+# Log files
 *.log
+
+# Tests junk
+/Tests/test.php
