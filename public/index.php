@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Controllers\ViewController;
 use App\Core\Application;
 use App\Core\ExceptionHandler;
 use App\Core\HealthCheck;
@@ -20,6 +21,19 @@ $exceptionHandler->register();
 $request = new Request();
 
 $router = new Router();
+
+$viewController = new ViewController();
+
+$router->get(
+    '/',
+    function (Request $request) use (
+        $viewController
+    ): Response {
+        return $viewController->home(
+            $request
+        );
+    }
+);
 
 $router->get(
     '/health',
