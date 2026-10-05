@@ -27,17 +27,23 @@ window.App.Components.Form = {
         $form.find('[aria-describedby]')
             .each(function () {
                 const $field = $(this);
+
                 const describedBy =
                     String(
-                        $field.attr('aria-describedby') || ''
+                        $field.attr(
+                            'aria-describedby'
+                        ) || ''
                     );
 
-                const remainingIds = describedBy
-                    .split(/\s+/)
-                    .filter(Boolean)
-                    .filter(function (id) {
-                        return !id.endsWith('-error');
-                    });
+                const remainingIds =
+                    describedBy
+                        .split(/\s+/)
+                        .filter(Boolean)
+                        .filter(function (id) {
+                            return !id.endsWith(
+                                '-error'
+                            );
+                        });
 
                 if (remainingIds.length > 0) {
                     $field.attr(
@@ -66,8 +72,13 @@ window.App.Components.Form = {
         }
 
         $field
-            .addClass('is-invalid app-field-invalid')
-            .attr('aria-invalid', 'true');
+            .addClass(
+                'is-invalid app-field-invalid'
+            )
+            .attr(
+                'aria-invalid',
+                'true'
+            );
 
         const fieldId = $field.attr('id');
 
@@ -115,7 +126,10 @@ window.App.Components.Form = {
         if (fieldId) {
             const errorId = `${fieldId}-error`;
 
-            $error.attr('id', errorId);
+            $error.attr(
+                'id',
+                errorId
+            );
 
             $field.attr(
                 'aria-describedby',
@@ -168,7 +182,10 @@ window.App.Components.Form = {
      * @param {string|HTMLElement|jQuery} form
      * @param {Object} response
      */
-    setResponseErrors: function (form, response) {
+    setResponseErrors: function (
+        form,
+        response
+    ) {
         if (
             !response ||
             !window.App.Core ||
@@ -199,12 +216,117 @@ window.App.Components.Form = {
     },
 
     /**
+     * Set a form into a submitting state.
+     *
+     * The submit button is disabled and its original
+     * content is preserved for later restoration.
+     *
+     * @param {string|HTMLElement|jQuery} form
+     * @param {string} loadingText
+     */
+    startSubmitting: function (
+        form,
+        loadingText = 'Saving...'
+    ) {
+        const $form = $(form);
+
+        if (!$form.length) {
+            return false;
+        }
+
+        if (
+            $form.data(
+                'app-form-submitting'
+            ) === true
+        ) {
+            return false;
+        }
+
+        const $submit =
+            $form.find(
+                '[type="submit"]'
+            ).first();
+
+        $form.data(
+            'app-form-submitting',
+            true
+        );
+
+        $form.attr(
+            'aria-busy',
+            'true'
+        );
+
+        if (
+            $submit.length &&
+            window.App.Components.Loading
+        ) {
+            window.App.Components.Loading.button(
+                $submit,
+                loadingText
+            );
+        }
+
+        return true;
+    },
+
+    /**
+     * Restore a form from its submitting state.
+     *
+     * @param {string|HTMLElement|jQuery} form
+     */
+    stopSubmitting: function (form) {
+        const $form = $(form);
+
+        if (!$form.length) {
+            return;
+        }
+
+        const $submit =
+            $form.find(
+                '[type="submit"]'
+            ).first();
+
+        if (
+            $submit.length &&
+            window.App.Components.Loading
+        ) {
+            window.App.Components.Loading
+                .resetButton($submit);
+        }
+
+        $form
+            .removeAttr('aria-busy')
+            .removeData(
+                'app-form-submitting'
+            );
+    },
+
+    /**
+     * Check whether the form is currently submitting.
+     *
+     * @param {string|HTMLElement|jQuery} form
+     * @returns {boolean}
+     */
+    isSubmitting: function (form) {
+        return $(form).data(
+            'app-form-submitting'
+        ) === true;
+    },
+
+    /**
      * Reset a form and remove validation state.
      *
      * @param {string|HTMLElement|jQuery} form
      */
     reset: function (form) {
         const $form = $(form);
+
+        if (!$form.length) {
+            return;
+        }
+
+        this.stopSubmitting($form);
 
         $form[0]?.reset();
 

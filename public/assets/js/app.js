@@ -3,21 +3,31 @@
 /**
  * Campus Service Booking System
  *
- * Global frontend bootstrap.
+ * Application bootstrap.
  *
- * Feature-specific JavaScript must live under pages/.
+ * Feature-specific initialization belongs in page scripts.
  */
 
 window.App = window.App || {};
 
-window.App.Core = window.App.Core || {};
-window.App.Components = window.App.Components || {};
+window.App.Boot = {
+    init: function () {
+        if (
+            window.App.Components &&
+            window.App.Components.Modal &&
+            typeof window.App.Components.Modal.bindAll ===
+                'function'
+        ) {
+            window.App.Components.Modal.bindAll();
+        }
+    }
+};
 
-App.Core.ready(function () {
-    /*
-     * Global application initialization.
-     *
-     * Feature-specific initialization will be handled
-     * by page modules in later phases.
-     */
-});
+if (
+    window.App.Core &&
+    typeof window.App.Core.ready === 'function'
+) {
+    window.App.Core.ready(function () {
+        window.App.Boot.init();
+    });
+}
