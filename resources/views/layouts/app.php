@@ -136,6 +136,10 @@ $baseUrl = $baseUrl ?? '';
 ></script>
 
 <script
+    src="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/assets/js/core/csrf.js"
+></script>
+
+<script
     src="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/assets/js/core/ajax.js"
 ></script>
 

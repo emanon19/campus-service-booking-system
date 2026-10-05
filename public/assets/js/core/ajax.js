@@ -5,18 +5,14 @@
  *
  * Application AJAX helper.
  *
- * All application HTTP requests should go through this module.
- *
  * Responsibilities:
- * - HTTP method handling
- * - JSON request configuration
- * - JSON response expectation
- * - CSRF header support
- * - common request defaults
- * - consistent jQuery Deferred return value
+ * - Configure HTTP requests.
+ * - Serialize request data.
+ * - Configure JSON communication.
+ * - Attach CSRF headers through App.Core.Csrf.
+ * - Return jQuery jqXHR objects.
  *
- * This module does NOT interpret application/business errors.
- * Response interpretation belongs to response.js in a later task.
+ * Response interpretation belongs to response.js.
  */
 
 (function (window, $) {
@@ -31,91 +27,50 @@
 
     const DEFAULT_TIMEOUT = 30000;
 
-    /**
-     * Read the CSRF token from the document.
-     *
-     * The backend will eventually expose the token through
-     * the application layout/meta tag or another centralized
-     * mechanism.
-     *
-     * @returns {string|null}
-     */
-    function getCsrfToken() {
-        const metaToken = $('meta[name="csrf-token"]').attr('content');
-
-        if (metaToken) {
-            return metaToken;
-        }
-
-        const inputToken = $('input[name="_token"]').first().val();
-
-        if (inputToken) {
-            return inputToken;
-        }
-
-        return null;
-    }
-
-    /**
-     * Build request headers.
-     *
-     * @param {Object} headers
-     * @returns {Object}
-     */
     function buildHeaders(headers = {}) {
-        const result = {
+        const csrfHeaders =
+            window.App.Core.Csrf
+                ? window.App.Core.Csrf.getHeader()
+                : {};
+
+        return {
             Accept: 'application/json',
+            ...csrfHeaders,
             ...headers
         };
-
-        const csrfToken = getCsrfToken();
-
-        if (csrfToken) {
-            result['X-CSRF-TOKEN'] = csrfToken;
-        }
-
-        return result;
     }
 
-    /**
-     * Normalize the request configuration.
-     *
-     * @param {Object} options
-     * @returns {Object}
-     */
     function normalizeOptions(options = {}) {
         const method = String(
-            options.method || options.type || 'GET'
+            options.method ||
+            options.type ||
+            'GET'
         ).toUpperCase();
 
-        const config = {
+        return {
             url: options.url || '',
             method,
-            headers: buildHeaders(options.headers || {}),
-            timeout: options.timeout ?? DEFAULT_TIMEOUT,
-            dataType: options.dataType || 'json',
-            processData: options.processData ?? true,
-            contentType: options.contentType,
+            headers: buildHeaders(
+                options.headers || {}
+            ),
+            timeout:
+                options.timeout ??
+                DEFAULT_TIMEOUT,
+            dataType:
+                options.dataType ||
+                'json',
+            processData:
+                options.processData ??
+                true,
+            contentType:
+                options.contentType,
             data: options.data,
-            cache: options.cache ?? false
+            cache:
+                options.cache ??
+                false
         };
-
-        if (config.contentType === undefined) {
-            config.contentType = 'application/json; charset=UTF-8';
-        }
-
-        return config;
     }
 
-    /**
-     * Prepare request data.
-     *
-     * GET/HEAD requests should use query parameters.
-     * JSON API requests use a JSON request body.
-     *
-     * @param {Object} config
-     * @returns {Object}
-     */
     function prepareData(config) {
         if (
             config.data === undefined ||
@@ -134,35 +89,36 @@
             return config;
         }
 
-        if (
-            config.data instanceof FormData
-        ) {
+        if (config.data instanceof FormData) {
             config.processData = false;
             config.contentType = false;
 
             return config;
         }
 
-        if (
-            typeof config.data === 'string'
-        ) {
+        if (typeof config.data === 'string') {
             return config;
         }
 
-        config.data = JSON.stringify(config.data);
+        config.data = JSON.stringify(
+            config.data
+        );
+
         config.processData = false;
+
+        if (
+            config.contentType === undefined
+        ) {
+            config.contentType =
+                'application/json; charset=UTF-8';
+        }
 
         return config;
     }
 
-    /**
-     * Execute an AJAX request.
-     *
-     * @param {Object} options
-     * @returns {jqXHR}
-     */
     function request(options = {}) {
-        let config = normalizeOptions(options);
+        let config =
+            normalizeOptions(options);
 
         if (!config.url) {
             throw new Error(
@@ -175,15 +131,11 @@
         return $.ajax(config);
     }
 
-    /**
-     * Perform GET request.
-     *
-     * @param {string} url
-     * @param {Object} data
-     * @param {Object} options
-     * @returns {jqXHR}
-     */
-    function get(url, data = {}, options = {}) {
+    function get(
+        url,
+        data = {},
+        options = {}
+    ) {
         return request({
             ...options,
             url,
@@ -192,15 +144,11 @@
         });
     }
 
-    /**
-     * Perform POST request.
-     *
-     * @param {string} url
-     * @param {Object|FormData|string} data
-     * @param {Object} options
-     * @returns {jqXHR}
-     */
-    function post(url, data = {}, options = {}) {
+    function post(
+        url,
+        data = {},
+        options = {}
+    ) {
         return request({
             ...options,
             url,
@@ -209,15 +157,11 @@
         });
     }
 
-    /**
-     * Perform PUT request.
-     *
-     * @param {string} url
-     * @param {Object|FormData|string} data
-     * @param {Object} options
-     * @returns {jqXHR}
-     */
-    function put(url, data = {}, options = {}) {
+    function put(
+        url,
+        data = {},
+        options = {}
+    ) {
         return request({
             ...options,
             url,
@@ -226,15 +170,11 @@
         });
     }
 
-    /**
-     * Perform PATCH request.
-     *
-     * @param {string} url
-     * @param {Object|FormData|string} data
-     * @param {Object} options
-     * @returns {jqXHR}
-     */
-    function patch(url, data = {}, options = {}) {
+    function patch(
+        url,
+        data = {},
+        options = {}
+    ) {
         return request({
             ...options,
             url,
@@ -243,15 +183,11 @@
         });
     }
 
-    /**
-     * Perform DELETE request.
-     *
-     * @param {string} url
-     * @param {Object} data
-     * @param {Object} options
-     * @returns {jqXHR}
-     */
-    function remove(url, data = {}, options = {}) {
+    function remove(
+        url,
+        data = {},
+        options = {}
+    ) {
         return request({
             ...options,
             url,
