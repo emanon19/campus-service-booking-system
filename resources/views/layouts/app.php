@@ -31,6 +31,13 @@ $baseUrl = $baseUrl ?? '';
         content="Campus Service Booking System"
     >
 
+    <?php if (!empty($csrfToken)): ?>
+        <meta
+            name="csrf-token"
+            content="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>"
+        >
+    <?php endif; ?>
+
     <title><?= htmlspecialchars($title, ENT_QUOTES, 'UTF-8') ?></title>
 
     <!-- Bootstrap 5.3 -->
@@ -126,6 +133,10 @@ $baseUrl = $baseUrl ?? '';
 <!-- Application core -->
 <script
     src="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/assets/js/core/jquery.js"
+></script>
+
+<script
+    src="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/assets/js/core/ajax.js"
 ></script>
 
 <!-- Application JavaScript -->
