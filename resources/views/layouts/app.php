@@ -53,7 +53,65 @@ $baseUrl = $baseUrl ?? '';
 
 <body>
 
-<?= $content ?>
+<header class="app-header">
+    <nav
+        class="navbar navbar-expand-lg bg-white border-bottom"
+        aria-label="Main navigation"
+    >
+        <div class="container-fluid app-content">
+
+            <a
+                class="navbar-brand fw-semibold"
+                href="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/"
+            >
+                Campus Booking
+            </a>
+
+            <button
+                class="navbar-toggler"
+                type="button"
+                data-bs-toggle="collapse"
+                data-bs-target="#mainNavigation"
+                aria-controls="mainNavigation"
+                aria-expanded="false"
+                aria-label="Toggle navigation"
+            >
+                <span class="navbar-toggler-icon"></span>
+            </button>
+
+            <div
+                class="collapse navbar-collapse"
+                id="mainNavigation"
+            >
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item">
+                        <a
+                            class="nav-link"
+                            href="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/"
+                        >
+                            Home
+                        </a>
+                    </li>
+                </ul>
+            </div>
+
+        </div>
+    </nav>
+</header>
+
+<main class="app-main">
+    <div class="container-fluid app-content py-4">
+        <?= $content ?>
+    </div>
+</main>
+
+<footer class="app-footer border-top bg-white">
+    <div class="container-fluid app-content py-3">
+        <p class="text-muted small text-center mb-0">
+            Campus Service Booking System
+        </p>
+    </div>
+</footer>
 
 <!-- jQuery -->
 <script

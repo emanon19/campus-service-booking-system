@@ -69,6 +69,9 @@ body {
     min-height: 100vh;
     margin: 0;
 
+    display: flex;
+    flex-direction: column;
+
     background-color: var(--app-page-bg);
     color: var(--app-text);
 
@@ -78,6 +81,25 @@ body {
 
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+}
+
+.app-main {
+    flex: 1 0 auto;
+}
+
+.app-footer {
+    flex-shrink: 0;
+}
+
+/* ============================================================
+   Application Container
+   ============================================================ */
+
+.app-content {
+    width: 100%;
+    max-width: var(--app-content-max-width);
+    margin-right: auto;
+    margin-left: auto;
 }
 
 /* ============================================================
@@ -137,6 +159,24 @@ a:hover {
 }
 
 /* ============================================================
+   Navigation
+   ============================================================ */
+
+.app-header {
+    position: relative;
+    z-index: 1000;
+}
+
+.app-header .navbar-brand {
+    color: var(--app-text);
+}
+
+.app-header .navbar-brand:hover {
+    color: var(--app-text);
+    text-decoration: none;
+}
+
+/* ============================================================
    Forms
    ============================================================ */
 
@@ -167,11 +207,6 @@ textarea:disabled {
     box-shadow: var(--app-focus-ring);
 }
 
-/*
- * Bootstrap already provides accessible focus styling for
- * most components. This rule mainly covers native elements
- * and application-specific controls introduced later.
- */
 .btn:focus-visible,
 .form-control:focus-visible,
 .form-select:focus-visible,
@@ -204,13 +239,6 @@ table {
 /* ============================================================
    Utility
    ============================================================ */
-
-.app-content {
-    width: 100%;
-    max-width: var(--app-content-max-width);
-    margin-right: auto;
-    margin-left: auto;
-}
 
 .text-muted {
     color: var(--app-text-muted) !important;
@@ -249,5 +277,10 @@ table {
 @media (max-width: 575.98px) {
     body {
         font-size: 0.95rem;
+    }
+
+    .app-main .container-fluid {
+        padding-right: 1rem;
+        padding-left: 1rem;
     }
 }
