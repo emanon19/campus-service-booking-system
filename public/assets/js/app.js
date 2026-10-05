@@ -1,14 +1,22 @@
 'use strict';
 
-(function ($) {
-    if (!$) {
-        throw new Error('jQuery is required by the application.');
-    }
+/**
+ * Campus Service Booking System
+ *
+ * Global frontend bootstrap.
+ *
+ * Feature-specific JavaScript must live under pages/.
+ */
 
-    $(function () {
-        // Application frontend bootstrap.
-        //
-        // Feature-specific initialization will be added later.
-        // Business logic must remain on the backend.
-    });
-})(jQuery);
+window.App = window.App || {};
+
+window.App.Components = window.App.Components || {};
+
+$(function () {
+    /*
+     * Global application initialization.
+     *
+     * Feature-specific initialization will be handled
+     * by page modules in later phases.
+     */
+});

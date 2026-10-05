@@ -128,5 +128,26 @@ $baseUrl = $baseUrl ?? '';
     src="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/assets/js/app.js"
 ></script>
 
+<!-- Reusable components -->
+<script
+    src="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/assets/js/components/alert.js"
+></script>
+
+<script
+    src="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/assets/js/components/form.js"
+></script>
+
+<script
+    src="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/assets/js/components/modal.js"
+></script>
+
+<script
+    src="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/assets/js/components/table.js"
+></script>
+
+<script
+    src="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/assets/js/components/pagination.js"
+></script>
+
 </body>
 </html>

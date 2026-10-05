@@ -1,13 +1,13 @@
 /**
  * Campus Service Booking System
  *
- * Shared component foundation.
+ * Shared reusable component styles.
  *
- * Detailed component styling belongs to Phase 5.5.
+ * Feature-specific styles must not be placed here.
  */
 
 /* ============================================================
-   Shared Component Base
+   Surface
    ============================================================ */
 
 .app-surface {
@@ -17,7 +17,7 @@
 }
 
 /* ============================================================
-   Responsive Helpers
+   Layout Helpers
    ============================================================ */
 
 .app-stack {
@@ -34,7 +34,163 @@
 }
 
 /* ============================================================
-   Screen Reader Utility
+   Alerts
+   ============================================================ */
+
+.app-alert {
+    position: relative;
+}
+
+.app-alert-dismissible {
+    padding-right: 3rem;
+}
+
+.app-alert .btn-close {
+    position: absolute;
+    top: 50%;
+    right: 1rem;
+    transform: translateY(-50%);
+}
+
+/* ============================================================
+   Forms
+   ============================================================ */
+
+.app-form-group {
+    margin-bottom: 1rem;
+}
+
+.app-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.app-field-error {
+    display: block;
+    margin-top: 0.375rem;
+
+    color: var(--bs-danger);
+    font-size: 0.875rem;
+}
+
+.app-field-invalid {
+    border-color: var(--bs-danger) !important;
+}
+
+.app-field-invalid:focus {
+    border-color: var(--bs-danger);
+    box-shadow:
+        0 0 0 0.25rem rgba(220, 53, 69, 0.25);
+}
+
+/* ============================================================
+   Modals
+   ============================================================ */
+
+.app-modal-content {
+    border: 0;
+    border-radius: var(--app-radius-lg);
+}
+
+.app-modal-header {
+    border-bottom-color: var(--app-border);
+}
+
+.app-modal-footer {
+    border-top-color: var(--app-border);
+}
+
+/* ============================================================
+   Tables
+   ============================================================ */
+
+.app-table-wrapper {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.app-table {
+    min-width: 640px;
+    margin-bottom: 0;
+}
+
+.app-table th {
+    white-space: nowrap;
+    vertical-align: middle;
+}
+
+.app-table td {
+    vertical-align: middle;
+}
+
+/* ============================================================
+   Pagination
+   ============================================================ */
+
+.app-pagination {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.app-pagination-info {
+    color: var(--app-text-muted);
+    font-size: 0.875rem;
+}
+
+/* ============================================================
+   Loading State
+   ============================================================ */
+
+.app-loading {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+}
+
+.app-loading-overlay {
+    position: absolute;
+    inset: 0;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    background-color: rgba(255, 255, 255, 0.75);
+    z-index: 10;
+}
+
+.app-loading-container {
+    position: relative;
+}
+
+/* ============================================================
+   Empty State
+   ============================================================ */
+
+.app-empty-state {
+    padding: 3rem 1rem;
+    text-align: center;
+}
+
+.app-empty-state-title {
+    margin-bottom: 0.5rem;
+    font-weight: 600;
+}
+
+.app-empty-state-message {
+    margin-bottom: 0;
+    color: var(--app-text-muted);
+}
+
+/* ============================================================
+   Visually Hidden
    ============================================================ */
 
 .app-visually-hidden {
@@ -47,4 +203,28 @@
     clip: rect(0, 0, 0, 0) !important;
     white-space: nowrap !important;
     border: 0 !important;
+}
+
+/* ============================================================
+   Responsive
+   ============================================================ */
+
+@media (max-width: 575.98px) {
+    .app-form-actions {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .app-form-actions .btn {
+        width: 100%;
+    }
+
+    .app-pagination {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .app-pagination .pagination {
+        justify-content: center;
+    }
 }
