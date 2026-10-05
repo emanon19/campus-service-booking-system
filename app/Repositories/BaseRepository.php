@@ -9,7 +9,7 @@ use PDO;
 use PDOStatement;
 use RuntimeException;
 
-abstract class BaseRepository
+abstract class BaseRepository implements RepositoryInterface
 {
     protected PDO $db;
 
