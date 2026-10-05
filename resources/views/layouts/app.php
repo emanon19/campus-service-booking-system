@@ -113,14 +113,19 @@ $baseUrl = $baseUrl ?? '';
     </div>
 </footer>
 
-<!-- jQuery -->
+<!-- Local jQuery 4.0.0 -->
 <script
-    src="https://code.jquery.com/jquery-3.7.1.min.js"
+    src="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/assets/js/vendor/jquery-4.0.0.min.js"
 ></script>
 
 <!-- Bootstrap JavaScript Bundle -->
 <script
     src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"
+></script>
+
+<!-- Application core -->
+<script
+    src="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/assets/js/core/jquery.js"
 ></script>
 
 <!-- Application JavaScript -->

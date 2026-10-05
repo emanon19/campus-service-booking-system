@@ -10,9 +10,10 @@
 
 window.App = window.App || {};
 
+window.App.Core = window.App.Core || {};
 window.App.Components = window.App.Components || {};
 
-$(function () {
+App.Core.ready(function () {
     /*
      * Global application initialization.
      *
