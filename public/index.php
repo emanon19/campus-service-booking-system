@@ -34,9 +34,6 @@ $router->get(
 
         return Response::success(
             $result['checks'],
-            $result['healthy']
-                ? 'Application is healthy.'
-                : 'Application health check failed.',
             $statusCode
         );
     }

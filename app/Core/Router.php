@@ -156,7 +156,7 @@ final class Router
     public function dispatch(
         Request $request
     ): Response {
-        $path = $request->path();
+        $path = $request->routePath();
         $method = $request->method();
 
         $methodMatched = false;

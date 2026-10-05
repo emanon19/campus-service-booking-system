@@ -45,67 +45,69 @@ final class Response
         ];
 
         return new self(
-            json_encode(
-                $payload,
-                JSON_UNESCAPED_UNICODE
-                | JSON_UNESCAPED_SLASHES
-                | JSON_THROW_ON_ERROR
-            ),
+            self::encode($payload),
             $statusCode,
-            array_merge(
-                [
-                    'Content-Type' => 'application/json; charset=UTF-8',
-                ],
-                $headers
-            )
+            self::jsonHeaders($headers)
         );
     }
 
     public static function success(
         mixed $data = null,
-        string $message = 'Request completed successfully.',
-        int $statusCode = 200
+        int $statusCode = 200,
+        array $headers = []
     ): self {
         return new self(
-            json_encode(
-                [
-                    'success' => true,
-                    'message' => $message,
-                    'data' => $data,
-                ],
-                JSON_UNESCAPED_UNICODE
-                | JSON_UNESCAPED_SLASHES
-                | JSON_THROW_ON_ERROR
-            ),
+            self::encode([
+                'success' => true,
+                'data' => $data,
+            ]),
             $statusCode,
-            [
-                'Content-Type' => 'application/json; charset=UTF-8',
-            ]
+            self::jsonHeaders($headers)
         );
     }
 
     public static function error(
+        string $code,
         string $message,
+        array $details = [],
         int $statusCode = 400,
-        array $errors = [],
-        mixed $data = null
+        array $headers = []
     ): self {
         return new self(
-            json_encode(
-                [
-                    'success' => false,
+            self::encode([
+                'success' => false,
+                'error' => [
+                    'code' => $code,
                     'message' => $message,
-                    'errors' => $errors,
-                    'data' => $data,
+                    'details' => $details,
                 ],
-                JSON_UNESCAPED_UNICODE
-                | JSON_UNESCAPED_SLASHES
-                | JSON_THROW_ON_ERROR
-            ),
+            ]),
             $statusCode,
-            [
-                'Content-Type' => 'application/json; charset=UTF-8',
-            ]
+            self::jsonHeaders($headers)
+        );
+    }
+
+    public static function fromResult(
+        Result $result,
+        int $statusCode = 200,
+        array $headers = []
+    ): self {
+        if ($result->isSuccess()) {
+            return self::success(
+                $result->data(),
+                $statusCode,
+                $headers
+            );
+        }
+
+        return self::error(
+            $result->errorCode() ?? 'APPLICATION_ERROR',
+            $result->message(),
+            self::buildErrorDetails($result),
+            self::resolveErrorStatusCode(
+                $result->errorCode()
+            ),
+            $headers
         );
     }
 
@@ -187,5 +189,95 @@ final class Response
         if ($this->statusCode !== 204) {
             echo (string) $this->content;
         }
+    }
+
+    private static function encode(
+        array $payload
+    ): string {
+        return json_encode(
+            $payload,
+            JSON_UNESCAPED_UNICODE
+            | JSON_UNESCAPED_SLASHES
+            | JSON_THROW_ON_ERROR
+        );
+    }
+
+    private static function jsonHeaders(
+        array $headers
+    ): array {
+        return array_merge(
+            [
+                'Content-Type' => 'application/json; charset=UTF-8',
+            ],
+            $headers
+        );
+    }
+
+    private static function buildErrorDetails(
+        Result $result
+    ): array {
+        $details = $result->errors();
+
+        if ($result->data() !== null) {
+            $details['data'] = $result->data();
+        }
+
+        if ($result->meta() !== []) {
+            $details['meta'] = $result->meta();
+        }
+
+        return $details;
+    }
+
+    private static function resolveErrorStatusCode(
+        ?string $errorCode
+    ): int {
+        return match ($errorCode) {
+            'MALFORMED_REQUEST',
+            'INVALID_PARAMETER' => 400,
+
+            'AUTHENTICATION_REQUIRED',
+            'INVALID_CREDENTIALS',
+            'ACCOUNT_INACTIVE',
+            'SESSION_EXPIRED' => 401,
+
+            'FORBIDDEN',
+            'INSUFFICIENT_ROLE',
+            'RESOURCE_ACCESS_DENIED',
+            'APPROVAL_NOT_AUTHORIZED',
+            'SELF_APPROVAL_FORBIDDEN' => 403,
+
+            'RESOURCE_NOT_FOUND',
+            'BOOKING_NOT_FOUND',
+            'APPROVAL_NOT_FOUND' => 404,
+
+            'METHOD_NOT_ALLOWED' => 405,
+
+            'CONFLICT',
+            'BOOKING_CONFLICT',
+            'BOOKING_NOT_CANCELLABLE',
+            'BOOKING_ALREADY_CANCELLED',
+            'APPROVAL_NOT_PENDING',
+            'APPROVAL_CONFLICT',
+            'BOOKING_NOT_APPROVABLE',
+            'RESOURCE_NOT_BOOKABLE',
+            'RESOURCE_INACTIVE',
+            'POLICY_VIOLATION',
+            'BOOKING_POLICY_VIOLATION',
+            'PEAK_HOUR_LIMIT_EXCEEDED' => 409,
+
+            'VALIDATION_ERROR',
+            'INVALID_DATE',
+            'INVALID_DATE_RANGE',
+            'CSRF_TOKEN_INVALID' => 422,
+
+            'SERVICE_UNAVAILABLE' => 503,
+
+            'DATABASE_ERROR',
+            'TRANSACTION_ERROR',
+            'INTERNAL_SERVER_ERROR' => 500,
+
+            default => 400,
+        };
     }
 }

@@ -300,4 +300,56 @@ final class Request
     {
         return $this->isMethod('DELETE');
     }
+
+    public function basePath(): string
+    {
+        $scriptName = $this->server['SCRIPT_NAME'] ?? '';
+
+        if ($scriptName === '') {
+            return '';
+        }
+
+        $scriptPath = str_replace(
+            '\\',
+            '/',
+            $scriptName
+        );
+
+        $basePath = dirname($scriptPath);
+
+        if ($basePath === '/' || $basePath === '.') {
+            return '';
+        }
+
+        return rtrim($basePath, '/');
+    }
+
+    public function routePath(): string
+    {
+        $path = $this->path();
+        $basePath = $this->basePath();
+
+        if ($basePath === '') {
+            return '/' . ltrim($path, '/');
+        }
+
+        if (
+            $path === $basePath
+            || str_starts_with(
+                $path,
+                $basePath . '/'
+            )
+        ) {
+            $path = substr(
+                $path,
+                strlen($basePath)
+            );
+        }
+
+        if ($path === '' || $path === false) {
+            return '/';
+        }
+
+        return '/' . ltrim($path, '/');
+    }
 }

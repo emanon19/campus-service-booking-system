@@ -21,20 +21,20 @@ final class ExceptionHandler
             $exception
         );
 
-        $errors = $this->resolveErrors(
+        $errorCode = $this->resolveErrorCode(
             $exception
         );
 
-        $data = $this->resolveData(
+        $details = $this->resolveDetails(
             $exception
         );
 
         if ($this->expectsJson($request)) {
             return Response::error(
+                $errorCode,
                 $message,
-                $statusCode,
-                $errors,
-                $data
+                $details,
+                $statusCode
             );
         }
 
@@ -96,7 +96,17 @@ final class ExceptionHandler
         return 'An unexpected server error occurred.';
     }
 
-    private function resolveErrors(
+    private function resolveErrorCode(
+        Throwable $exception
+    ): string {
+        if ($exception instanceof AppException) {
+            return $exception->errorCode();
+        }
+
+        return 'INTERNAL_SERVER_ERROR';
+    }
+
+    private function resolveDetails(
         Throwable $exception
     ): array {
         if ($exception instanceof AppException) {
@@ -104,16 +114,6 @@ final class ExceptionHandler
         }
 
         return [];
-    }
-
-    private function resolveData(
-        Throwable $exception
-    ): mixed {
-        if ($exception instanceof AppException) {
-            return $exception->data();
-        }
-
-        return null;
     }
 
     private function expectsJson(
@@ -199,6 +199,7 @@ HTML;
             409 => 'Conflict',
             422 => 'Unprocessable Entity',
             500 => 'Internal Server Error',
+            503 => 'Service Unavailable',
             default => 'Error',
         };
     }
