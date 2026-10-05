@@ -24,7 +24,9 @@ final class Database
 
     public function __wakeup(): void
     {
-        throw new RuntimeException('Cannot unserialize Database singleton.');
+        throw new RuntimeException(
+            'Cannot unserialize Database singleton.'
+        );
     }
 
     public static function getInstance(): self
@@ -49,18 +51,20 @@ final class Database
     {
         $config = require dirname(__DIR__, 2) . '/config/database.php';
 
-        $connection = $config['connection'] ?? 'pgsql';
+        $driver = $config['driver'] ?? 'pgsql';
         $host = $config['host'] ?? '127.0.0.1';
         $port = $config['port'] ?? 5432;
         $database = $config['database'] ?? '';
         $username = $config['username'] ?? '';
         $password = $config['password'] ?? '';
+        $charset = $config['charset'] ?? 'utf8';
+        $options = $config['options'] ?? [];
 
-        if ($connection !== 'pgsql') {
+        if ($driver !== 'pgsql') {
             throw new RuntimeException(
                 sprintf(
-                    'Unsupported database connection: %s',
-                    $connection
+                    'Unsupported database driver: %s',
+                    $driver
                 )
             );
         }
@@ -71,11 +75,18 @@ final class Database
             );
         }
 
+        if ($username === '') {
+            throw new RuntimeException(
+                'Database username is not configured.'
+            );
+        }
+
         $dsn = sprintf(
-            'pgsql:host=%s;port=%d;dbname=%s',
+            'pgsql:host=%s;port=%d;dbname=%s;options=\'--client_encoding=%s\'',
             $host,
             $port,
-            $database
+            $database,
+            $charset
         );
 
         try {
@@ -83,15 +94,11 @@ final class Database
                 $dsn,
                 $username,
                 $password,
-                [
-                    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-                    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-                    PDO::ATTR_EMULATE_PREPARES => false,
-                ]
+                $options
             );
         } catch (PDOException $exception) {
             throw new RuntimeException(
-                'Unable to connect to the database.',
+                'Unable to connect to the PostgreSQL database.',
                 0,
                 $exception
             );
