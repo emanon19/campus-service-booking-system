@@ -78,7 +78,7 @@ final class AuthController extends Controller
 
         if ($user === null) {
             return Response::error(
-                'UNAUTHENTICATED',
+                'AUTHENTICATION_REQUIRED',
                 'Authentication required.',
                 [],
                 401
