@@ -120,6 +120,10 @@ $baseUrl = $baseUrl ?? '';
     </div>
 </footer>
 
+<!-- ============================================================
+     Third-party JavaScript
+     ============================================================ -->
+
 <!-- Local jQuery 4.0.0 -->
 <script
     src="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/assets/js/vendor/jquery-4.0.0.min.js"
@@ -130,7 +134,10 @@ $baseUrl = $baseUrl ?? '';
     src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"
 ></script>
 
-<!-- Application core -->
+<!-- ============================================================
+     Application core
+     ============================================================ -->
+
 <script
     src="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/assets/js/core/jquery.js"
 ></script>
@@ -143,12 +150,14 @@ $baseUrl = $baseUrl ?? '';
     src="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/assets/js/core/ajax.js"
 ></script>
 
-<!-- Application JavaScript -->
 <script
-    src="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/assets/js/app.js"
+    src="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/assets/js/core/response.js"
 ></script>
 
-<!-- Reusable components -->
+<!-- ============================================================
+     Reusable components
+     ============================================================ -->
+
 <script
     src="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/assets/js/components/alert.js"
 ></script>
@@ -171,6 +180,15 @@ $baseUrl = $baseUrl ?? '';
 
 <script
     src="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/assets/js/components/pagination.js"
+></script>
+
+<!-- ============================================================
+     Application bootstrap
+     Must be loaded after core + components.
+     ============================================================ -->
+
+<script
+    src="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/assets/js/app.js"
 ></script>
 
 </body>
