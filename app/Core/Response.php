@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Core;
 
+use App\Support\ApiResponse;
+
 final class Response
 {
     private mixed $content;
@@ -34,6 +36,14 @@ final class Response
         );
     }
 
+    /**
+     * Create a generic JSON response.
+     *
+     * @param mixed $data Response data.
+     * @param int $statusCode HTTP status code.
+     * @param array<string, string> $headers Additional response headers.
+     * @return self JSON response instance.
+     */
     public static function json(
         mixed $data = null,
         int $statusCode = 200,
@@ -51,21 +61,38 @@ final class Response
         );
     }
 
+    /**
+     * Create a successful JSON API response.
+     *
+     * @param mixed $data Response data.
+     * @param int $statusCode HTTP status code.
+     * @param array<string, string> $headers Additional response headers.
+     * @return self JSON response instance.
+     */
     public static function success(
         mixed $data = null,
         int $statusCode = 200,
         array $headers = []
     ): self {
         return new self(
-            self::encode([
-                'success' => true,
-                'data' => $data,
-            ]),
+            self::encode(
+                ApiResponse::success($data)
+            ),
             $statusCode,
             self::jsonHeaders($headers)
         );
     }
 
+    /**
+     * Create an error JSON API response.
+     *
+     * @param string $code Application error code.
+     * @param string $message Human-readable error message.
+     * @param array<string, mixed> $details Additional error details.
+     * @param int $statusCode HTTP status code.
+     * @param array<string, string> $headers Additional response headers.
+     * @return self JSON response instance.
+     */
     public static function error(
         string $code,
         string $message,
@@ -74,19 +101,26 @@ final class Response
         array $headers = []
     ): self {
         return new self(
-            self::encode([
-                'success' => false,
-                'error' => [
-                    'code' => $code,
-                    'message' => $message,
-                    'details' => $details,
-                ],
-            ]),
+            self::encode(
+                ApiResponse::error(
+                    $code,
+                    $message,
+                    $details
+                )
+            ),
             $statusCode,
             self::jsonHeaders($headers)
         );
     }
 
+    /**
+     * Create a response from an application result.
+     *
+     * @param Result $result Application result.
+     * @param int $statusCode HTTP status code for successful results.
+     * @param array<string, string> $headers Additional response headers.
+     * @return self Response instance.
+     */
     public static function fromResult(
         Result $result,
         int $statusCode = 200,
@@ -191,9 +225,14 @@ final class Response
         }
     }
 
-    private static function encode(
-        array $payload
-    ): string {
+    /**
+     * Encode an API payload as JSON.
+     *
+     * @param array<string, mixed> $payload API response payload.
+     * @return string JSON-encoded payload.
+     */
+    private static function encode(array $payload): string
+    {
         return json_encode(
             $payload,
             JSON_UNESCAPED_UNICODE
@@ -202,9 +241,14 @@ final class Response
         );
     }
 
-    private static function jsonHeaders(
-        array $headers
-    ): array {
+    /**
+     * Build JSON response headers.
+     *
+     * @param array<string, string> $headers Additional headers.
+     * @return array<string, string> JSON response headers.
+     */
+    private static function jsonHeaders(array $headers): array
+    {
         return array_merge(
             [
                 'Content-Type' => 'application/json; charset=UTF-8',
@@ -213,6 +257,12 @@ final class Response
         );
     }
 
+    /**
+     * Build error details from an application result.
+     *
+     * @param Result $result Application result.
+     * @return array<string, mixed> Error details.
+     */
     private static function buildErrorDetails(
         Result $result
     ): array {
@@ -229,6 +279,12 @@ final class Response
         return $details;
     }
 
+    /**
+     * Resolve an HTTP status code from an application error code.
+     *
+     * @param string|null $errorCode Application error code.
+     * @return int HTTP status code.
+     */
     private static function resolveErrorStatusCode(
         ?string $errorCode
     ): int {
