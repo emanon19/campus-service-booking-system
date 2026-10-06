@@ -7,7 +7,7 @@ namespace App\Policies;
 interface Policy
 {
     /**
-     * Evaluate a business rule.
+     * Evaluate whether an operation is allowed.
      *
      * @param array<string, mixed> $context
      */
