@@ -23,6 +23,9 @@ final class AuthService
     /**
      * Authenticate a user using email and password.
      *
+     * @param string $email User email address.
+     * @param string $password Plain-text password.
+     * @return User Authenticated user.
      * @throws AuthenticationException When credentials are invalid
      *                                 or the account is inactive.
      */
@@ -70,25 +73,32 @@ final class AuthService
 
     /**
      * Get the currently authenticated user.
+     *
+     * @return User|null Authenticated user or null when the session
+     *                   does not contain a valid user ID.
      */
     public function getAuthenticatedUser(): ?User
     {
-        $userId = Session::get(self::SESSION_USER_ID);
+        $userId = Session::get(
+            self::SESSION_USER_ID
+        );
 
-        if ($userId === null) {
+        if (!$this->isValidUserId($userId)) {
+            Session::forget(
+                self::SESSION_USER_ID
+            );
+
             return null;
         }
 
-        if (!is_int($userId) && !ctype_digit((string) $userId)) {
-            Session::forget(self::SESSION_USER_ID);
-
-            return null;
-        }
-
-        $user = $this->userRepository->findById((int) $userId);
+        $user = $this->userRepository->findById(
+            (int) $userId
+        );
 
         if ($user === null) {
-            Session::forget(self::SESSION_USER_ID);
+            Session::forget(
+                self::SESSION_USER_ID
+            );
 
             return null;
         }
@@ -97,11 +107,49 @@ final class AuthService
     }
 
     /**
-     * Determine whether an authenticated user exists in the session.
+     * Determine whether a valid authenticated user ID exists
+     * in the current session.
+     *
+     * @return bool True when the session contains a valid user ID.
      */
     public function isAuthenticated(): bool
     {
-        return Session::has(self::SESSION_USER_ID);
+        $userId = Session::get(
+            self::SESSION_USER_ID
+        );
+
+        if (!$this->isValidUserId($userId)) {
+            Session::forget(
+                self::SESSION_USER_ID
+            );
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Determine whether a session value is a valid user ID.
+     *
+     * @param mixed $userId Session user ID value.
+     * @return bool True when the value is an integer or numeric string
+     *              representing a positive user ID.
+     */
+    private function isValidUserId(
+        mixed $userId
+    ): bool {
+        if (
+            !is_int($userId)
+            && !(
+                is_string($userId)
+                && ctype_digit($userId)
+            )
+        ) {
+            return false;
+        }
+
+        return (int) $userId > 0;
     }
 
     /**
@@ -109,6 +157,8 @@ final class AuthService
      *
      * This intentionally does not reveal whether the email address
      * exists in the database.
+     *
+     * @return AuthenticationException Invalid credentials exception.
      */
     private function invalidCredentialsException(): AuthenticationException
     {
