@@ -66,25 +66,68 @@ final class ResourcePolicy extends AbstractPolicy
 
     /**
      * Determine whether the user may update a resource.
+     *
+     * A non-admin must have both the resource permission and the
+     * resource-management scope supplied by the caller.
      */
     private function canUpdate(
         AuthorizationContext $context
     ): bool {
-        return $this->authorizationService->hasPermission(
+        if (!$this->authorizationService->hasPermission(
             $context->userId(),
             PermissionNames::RESOURCES_UPDATE
-        );
+        )) {
+            return false;
+        }
+
+        return $this->hasResourceScope($context);
     }
 
     /**
      * Determine whether the user may delete a resource.
+     *
+     * A non-admin must have both the resource permission and the
+     * resource-management scope supplied by the caller.
      */
     private function canDelete(
         AuthorizationContext $context
     ): bool {
-        return $this->authorizationService->hasPermission(
+        if (!$this->authorizationService->hasPermission(
             $context->userId(),
             PermissionNames::RESOURCES_DELETE
-        );
+        )) {
+            return false;
+        }
+
+        return $this->hasResourceScope($context);
+    }
+
+    /**
+     * Determine whether the resource is within the user's management scope.
+     */
+    private function hasResourceScope(
+        AuthorizationContext $context
+    ): bool {
+        if (
+            $context->attribute('manager_id') !== null
+            && ResourceOwnership::isInScope(
+                $context,
+                'manager_id'
+            )
+        ) {
+            return true;
+        }
+
+        if (
+            $context->attribute('supervisor_id') !== null
+            && ResourceOwnership::isInScope(
+                $context,
+                'supervisor_id'
+            )
+        ) {
+            return true;
+        }
+
+        return false;
     }
 }

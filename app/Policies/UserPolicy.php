@@ -101,8 +101,7 @@ final class UserPolicy extends AbstractPolicy
     }
 
     /**
-     * Determine whether the authorization context targets the
-     * authenticated user's own account.
+     * Determine whether the authenticated user owns the target user record.
      */
     private function isSelf(
         AuthorizationContext $context

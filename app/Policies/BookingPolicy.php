@@ -46,7 +46,7 @@ final class BookingPolicy extends AbstractPolicy
     private function canView(
         AuthorizationContext $context
     ): bool {
-        if ($this->isOwner($context)) {
+        if (ResourceOwnership::isOwner($context)) {
             return true;
         }
 
@@ -77,7 +77,7 @@ final class BookingPolicy extends AbstractPolicy
     private function canUpdate(
         AuthorizationContext $context
     ): bool {
-        return $this->isOwner($context);
+        return ResourceOwnership::isOwner($context);
     }
 
     /**
@@ -86,30 +86,6 @@ final class BookingPolicy extends AbstractPolicy
     private function canCancel(
         AuthorizationContext $context
     ): bool {
-        return $this->isOwner($context);
-    }
-
-    /**
-     * Determine whether the authenticated user owns the booking.
-     *
-     * @param AuthorizationContext $context Authorization context.
-     * @return bool True when the authenticated user owns the booking.
-     */
-    private function isOwner(
-        AuthorizationContext $context
-    ): bool {
-        $ownerId = $context->attribute('owner_id');
-
-        if (
-            !is_int($ownerId)
-            && !(
-                is_string($ownerId)
-                && ctype_digit($ownerId)
-            )
-        ) {
-            return false;
-        }
-
-        return (int) $ownerId === $context->userId();
+        return ResourceOwnership::isOwner($context);
     }
 }
