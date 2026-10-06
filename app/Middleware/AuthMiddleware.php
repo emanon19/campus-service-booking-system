@@ -10,11 +10,23 @@ use App\Exceptions\AuthenticationException;
 
 final class AuthMiddleware implements Middleware
 {
+    private const SESSION_USER_ID = 'auth.user_id';
+
+    /**
+     * Verify that the request has an authenticated user session.
+     *
+     * @param Request $request Current HTTP request.
+     * @param callable $next Next middleware or route handler.
+     * @return mixed Result returned by the next middleware or route handler.
+     * @throws AuthenticationException When no authenticated user exists.
+     */
     public function handle(
         Request $request,
         callable $next
     ): mixed {
-        $userId = Session::get('auth_user_id');
+        $userId = Session::get(
+            self::SESSION_USER_ID
+        );
 
         if (
             !is_int($userId)
