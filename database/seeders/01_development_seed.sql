@@ -118,6 +118,130 @@ ON CONFLICT (user_id, role_id) DO NOTHING;
 
 
 -- ============================================================
+-- 4. PERMISSIONS
+-- ============================================================
+
+INSERT INTO permissions (
+    name,
+    description
+)
+VALUES
+    ('users.view', 'View users'),
+    ('users.create', 'Create users'),
+    ('users.update', 'Update users'),
+    ('users.delete', 'Delete users'),
+
+    ('roles.view', 'View roles'),
+    ('roles.assign', 'Assign roles to users'),
+
+    ('resources.view', 'View resources'),
+    ('resources.create', 'Create resources'),
+    ('resources.update', 'Update resources'),
+    ('resources.delete', 'Delete resources'),
+
+    ('resource_types.view', 'View resource types'),
+    ('resource_types.create', 'Create resource types'),
+    ('resource_types.update', 'Update resource types'),
+    ('resource_types.delete', 'Delete resource types'),
+
+    ('locations.view', 'View locations'),
+    ('locations.create', 'Create locations'),
+    ('locations.update', 'Update locations'),
+    ('locations.delete', 'Delete locations'),
+
+    ('time_slots.view', 'View time slots'),
+    ('time_slots.create', 'Create time slots'),
+    ('time_slots.update', 'Update time slots'),
+    ('time_slots.delete', 'Delete time slots'),
+
+    ('bookings.view', 'View bookings'),
+    ('bookings.create', 'Create bookings'),
+    ('bookings.update', 'Update bookings'),
+    ('bookings.cancel', 'Cancel bookings'),
+    ('bookings.approve', 'Approve bookings'),
+    ('bookings.reject', 'Reject bookings'),
+
+    ('approvals.view', 'View booking approvals'),
+    ('approvals.approve', 'Approve booking approvals'),
+    ('approvals.reject', 'Reject booking approvals'),
+
+    ('notifications.view', 'View notifications'),
+    ('notifications.manage', 'Manage notifications'),
+
+    ('audit_logs.view', 'View audit logs'),
+
+    ('reports.view', 'View reports'),
+    ('reports.export', 'Export reports'),
+
+    ('system_settings.view', 'View system settings'),
+    ('system_settings.update', 'Update system settings')
+ON CONFLICT (name) DO NOTHING;
+
+
+-- ============================================================
+-- 5. ROLE PERMISSIONS
+-- ============================================================
+
+-- USER
+INSERT INTO role_permissions (role_id, permission_id)
+SELECT
+    r.id,
+    p.id
+FROM roles r
+CROSS JOIN permissions p
+WHERE r.name = 'user'
+  AND p.name IN (
+      'resources.view',
+      'resource_types.view',
+      'locations.view',
+      'time_slots.view',
+      'bookings.view',
+      'bookings.create',
+      'bookings.update',
+      'bookings.cancel',
+      'notifications.view'
+  )
+ON CONFLICT (role_id, permission_id) DO NOTHING;
+
+
+-- SUPERVISOR
+INSERT INTO role_permissions (role_id, permission_id)
+SELECT
+    r.id,
+    p.id
+FROM roles r
+CROSS JOIN permissions p
+WHERE r.name = 'supervisor'
+  AND p.name IN (
+      'resources.view',
+      'resource_types.view',
+      'locations.view',
+      'time_slots.view',
+      'bookings.view',
+      'bookings.create',
+      'bookings.update',
+      'bookings.cancel',
+      'bookings.approve',
+      'bookings.reject',
+      'approvals.view',
+      'approvals.approve',
+      'approvals.reject',
+      'notifications.view'
+  )
+ON CONFLICT (role_id, permission_id) DO NOTHING;
+
+
+-- ADMIN
+INSERT INTO role_permissions (role_id, permission_id)
+SELECT
+    r.id,
+    p.id
+FROM roles r
+CROSS JOIN permissions p
+WHERE r.name = 'admin'
+ON CONFLICT (role_id, permission_id) DO NOTHING;
+
+-- ============================================================
 -- 4. RESOURCE TYPES
 -- ============================================================
 

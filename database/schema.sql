@@ -82,6 +82,46 @@ CREATE TABLE user_roles (
         ON DELETE CASCADE
 );
 
+-- ============================================================
+-- 4. PERMISSIONS
+-- ============================================================
+
+CREATE TABLE permissions (
+    id SMALLSERIAL PRIMARY KEY,
+
+    name VARCHAR(100) NOT NULL,
+    description VARCHAR(255),
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT uq_permissions_name
+        UNIQUE (name)
+);
+
+
+-- ============================================================
+-- 5. ROLE PERMISSIONS
+-- ============================================================
+
+CREATE TABLE role_permissions (
+    role_id SMALLINT NOT NULL,
+    permission_id SMALLINT NOT NULL,
+
+    assigned_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    PRIMARY KEY (role_id, permission_id),
+
+    CONSTRAINT fk_role_permissions_role
+        FOREIGN KEY (role_id)
+        REFERENCES roles (id)
+        ON DELETE CASCADE,
+
+    CONSTRAINT fk_role_permissions_permission
+        FOREIGN KEY (permission_id)
+        REFERENCES permissions (id)
+        ON DELETE CASCADE
+);
+
 
 -- ============================================================
 -- 4. RESOURCE TYPES
@@ -529,6 +569,11 @@ CREATE INDEX idx_users_is_active
 -- USER ROLES
 CREATE INDEX idx_user_roles_role_id
     ON user_roles (role_id);
+
+
+-- ROLE PERMISSIONS
+CREATE INDEX idx_role_permissions_permission_id
+    ON role_permissions (permission_id);
 
 
 -- RESOURCES
