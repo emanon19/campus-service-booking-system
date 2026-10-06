@@ -6,6 +6,8 @@ namespace App\Repositories;
 
 use App\Database\Database;
 use App\Models\ResourceType;
+use App\Support\SearchCriteria;
+use App\Support\SearchCriteriaBuilder;
 use PDO;
 use RuntimeException;
 
@@ -15,9 +17,26 @@ final class ResourceTypeRepository implements ResourceTypeRepositoryInterface
 
     private string $table = 'resource_types';
 
+    private SearchCriteriaBuilder $criteriaBuilder;
+
     public function __construct()
     {
         $this->db = Database::getInstance()->getConnection();
+
+        $this->criteriaBuilder = new SearchCriteriaBuilder(
+            [
+                'id' => 'id',
+                'name' => 'name',
+                'requires_approval' => 'requires_approval',
+                'is_active' => 'is_active',
+                'created_at' => 'created_at',
+                'updated_at' => 'updated_at',
+            ],
+            [
+                'name',
+                'description',
+            ]
+        );
     }
 
     /**
@@ -34,6 +53,7 @@ final class ResourceTypeRepository implements ResourceTypeRepositoryInterface
         );
 
         $statement = $this->db->prepare($sql);
+
         $statement->execute([
             'id' => $id,
         ]);
@@ -59,6 +79,7 @@ final class ResourceTypeRepository implements ResourceTypeRepositoryInterface
         );
 
         $statement = $this->db->prepare($sql);
+
         $statement->execute([
             'name' => $name,
         ]);
@@ -68,6 +89,105 @@ final class ResourceTypeRepository implements ResourceTypeRepositoryInterface
         return $row !== false
             ? $this->hydrate($row)
             : null;
+    }
+
+    /**
+     * @param SearchCriteria $criteria
+     * @return array{
+     *     items: ResourceType[],
+     *     total: int,
+     *     limit: ?int,
+     *     offset: ?int
+     * }
+     */
+    public function search(SearchCriteria $criteria): array
+    {
+        $filterMap = [
+            'id' => 'id',
+            'requires_approval' => 'requires_approval',
+            'is_active' => 'is_active',
+        ];
+
+        $filterResult = $this->criteriaBuilder->buildFilters(
+            $criteria->filters(),
+            $filterMap
+        );
+
+        $searchResult = $this->criteriaBuilder->buildSearch(
+            $criteria->search()
+        );
+
+        $conditions = [];
+
+        if ($filterResult['sql'] !== '') {
+            $conditions[] = substr(
+                $filterResult['sql'],
+                strlen('WHERE ')
+            );
+        }
+
+        if ($searchResult['sql'] !== '') {
+            $conditions[] = $searchResult['sql'];
+        }
+
+        $whereClause = $conditions !== []
+            ? ' WHERE ' . implode(' AND ', $conditions)
+            : '';
+
+        $parameters = array_merge(
+            $filterResult['parameters'],
+            $searchResult['parameters']
+        );
+
+        $countSql = sprintf(
+            'SELECT COUNT(*)
+             FROM %s%s',
+            $this->quoteIdentifier($this->table),
+            $whereClause
+        );
+
+        $countStatement = $this->db->prepare($countSql);
+        $countStatement->execute($parameters);
+
+        $total = (int) $countStatement->fetchColumn();
+
+        $sql = sprintf(
+            'SELECT id, name, description, requires_approval, is_active, created_at, updated_at
+             FROM %s%s',
+            $this->quoteIdentifier($this->table),
+            $whereClause
+        );
+
+        $sortClause = $this->criteriaBuilder->buildSort($criteria);
+
+        if ($sortClause !== '') {
+            $sql .= ' ' . $sortClause;
+        } else {
+            $sql .= ' ORDER BY id ASC';
+        }
+
+        $paginationClause = $this->criteriaBuilder->buildPagination(
+            $criteria
+        );
+
+        if ($paginationClause !== '') {
+            $sql .= ' ' . $paginationClause;
+        }
+
+        $statement = $this->db->prepare($sql);
+        $statement->execute($parameters);
+
+        $items = array_map(
+            fn (array $row): ResourceType => $this->hydrate($row),
+            $statement->fetchAll()
+        );
+
+        return [
+            'items' => $items,
+            'total' => $total,
+            'limit' => $criteria->limit(),
+            'offset' => $criteria->offset(),
+        ];
     }
 
     /**
@@ -84,54 +204,34 @@ final class ResourceTypeRepository implements ResourceTypeRepositoryInterface
     public function paginate(int $page, int $perPage): array
     {
         if ($page < 1) {
-            throw new RuntimeException('Page must be greater than zero.');
+            throw new RuntimeException(
+                'Page must be greater than zero.'
+            );
         }
 
         if ($perPage < 1) {
-            throw new RuntimeException('Per-page value must be greater than zero.');
+            throw new RuntimeException(
+                'Per-page value must be greater than zero.'
+            );
         }
 
-        $countSql = sprintf(
-            'SELECT COUNT(*)
-             FROM %s',
-            $this->quoteIdentifier($this->table)
+        $criteria = new SearchCriteria(
+            limit: $perPage,
+            offset: ($page - 1) * $perPage
         );
 
-        $countStatement = $this->db->prepare($countSql);
-        $countStatement->execute();
+        $result = $this->search($criteria);
 
-        $total = (int) $countStatement->fetchColumn();
-
-        $totalPages = $total === 0
-            ? 0
-            : (int) ceil($total / $perPage);
-
-        $offset = ($page - 1) * $perPage;
-
-        $sql = sprintf(
-            'SELECT id, name, description, requires_approval, is_active, created_at, updated_at
-             FROM %s
-             ORDER BY id ASC
-             LIMIT :limit OFFSET :offset',
-            $this->quoteIdentifier($this->table)
-        );
-
-        $statement = $this->db->prepare($sql);
-        $statement->bindValue('limit', $perPage, PDO::PARAM_INT);
-        $statement->bindValue('offset', $offset, PDO::PARAM_INT);
-        $statement->execute();
-
-        $rows = $statement->fetchAll();
+        $total = $result['total'];
 
         return [
-            'items' => array_map(
-                fn (array $row): ResourceType => $this->hydrate($row),
-                $rows
-            ),
+            'items' => $result['items'],
             'total' => $total,
             'page' => $page,
             'per_page' => $perPage,
-            'total_pages' => $totalPages,
+            'total_pages' => $total === 0
+                ? 0
+                : (int) ceil($total / $perPage),
         ];
     }
 
@@ -141,25 +241,13 @@ final class ResourceTypeRepository implements ResourceTypeRepositoryInterface
      */
     public function findAll(bool $activeOnly = false): array
     {
-        $sql = sprintf(
-            'SELECT id, name, description, requires_approval, is_active, created_at, updated_at
-             FROM %s',
-            $this->quoteIdentifier($this->table)
+        $criteria = new SearchCriteria(
+            filters: $activeOnly
+                ? ['is_active' => true]
+                : []
         );
 
-        if ($activeOnly) {
-            $sql .= ' WHERE is_active = TRUE';
-        }
-
-        $sql .= ' ORDER BY id ASC';
-
-        $statement = $this->db->prepare($sql);
-        $statement->execute();
-
-        return array_map(
-            fn (array $row): ResourceType => $this->hydrate($row),
-            $statement->fetchAll()
-        );
+        return $this->search($criteria)['items'];
     }
 
     /**
@@ -176,6 +264,7 @@ final class ResourceTypeRepository implements ResourceTypeRepositoryInterface
         );
 
         $statement = $this->db->prepare($sql);
+
         $statement->execute([
             'id' => $id,
         ]);
@@ -211,6 +300,7 @@ final class ResourceTypeRepository implements ResourceTypeRepositoryInterface
         $sql .= ' LIMIT 1';
 
         $statement = $this->db->prepare($sql);
+
         $statement->execute($parameters);
 
         return $statement->fetchColumn() !== false;
@@ -239,6 +329,7 @@ final class ResourceTypeRepository implements ResourceTypeRepositoryInterface
         );
 
         $statement = $this->db->prepare($sql);
+
         $statement->execute([
             'name' => $resourceType->getName(),
             'description' => $resourceType->getDescription(),
@@ -284,6 +375,7 @@ final class ResourceTypeRepository implements ResourceTypeRepositoryInterface
         );
 
         $statement = $this->db->prepare($sql);
+
         $statement->execute([
             'id' => $id,
             'name' => $resourceType->getName(),
@@ -337,6 +429,7 @@ final class ResourceTypeRepository implements ResourceTypeRepositoryInterface
         );
 
         $statement = $this->db->prepare($sql);
+
         $statement->execute([
             'id' => $id,
             'is_active' => $isActive,

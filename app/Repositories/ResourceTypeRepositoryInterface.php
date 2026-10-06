@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Repositories;
 
 use App\Models\ResourceType;
+use App\Support\SearchCriteria;
 
 interface ResourceTypeRepositoryInterface
 {
@@ -17,6 +18,17 @@ interface ResourceTypeRepositoryInterface
      * @param string $name
      */
     public function findByName(string $name): ?ResourceType;
+
+    /**
+     * @param SearchCriteria $criteria
+     * @return array{
+     *     items: ResourceType[],
+     *     total: int,
+     *     limit: ?int,
+     *     offset: ?int
+     * }
+     */
+    public function search(SearchCriteria $criteria): array;
 
     /**
      * @param int $page
