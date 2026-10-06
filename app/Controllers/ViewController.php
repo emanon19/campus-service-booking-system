@@ -40,6 +40,39 @@ final class ViewController
         );
     }
 
+    /**
+     * Render the login page.
+     *
+     * @param Request $request Current HTTP request.
+     * @return Response Login page response.
+     */
+    public function login(
+        Request $request
+    ): Response {
+        return Response::make(
+            $this->view->render(
+                'auth/login',
+                [
+                    'title' => 'Login',
+                    'baseUrl' => $this->resolveBaseUrl(
+                        $request
+                    ),
+                ]
+            ),
+            200,
+            [
+                'Content-Type' =>
+                    'text/html; charset=UTF-8',
+            ]
+        );
+    }
+
+    /**
+     * Resolve the application base URL.
+     *
+     * @param Request $request Current HTTP request.
+     * @return string Application base URL.
+     */
     private function resolveBaseUrl(
         Request $request
     ): string {
