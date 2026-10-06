@@ -20,6 +20,16 @@ window.App.Boot = {
         ) {
             window.App.Components.Modal.bindAll();
         }
+
+        if (
+            window.App.Pages &&
+            window.App.Pages.Auth &&
+            window.App.Pages.Auth.Login &&
+            typeof window.App.Pages.Auth.Login.init ===
+                'function'
+        ) {
+            window.App.Pages.Auth.Login.init();
+        }
     }
 };
 

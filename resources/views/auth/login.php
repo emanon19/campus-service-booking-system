@@ -134,5 +134,13 @@ declare(strict_types=1);
             'UTF-8'
         ) ?>/assets/js/app.js"
     ></script>
+
+    <script
+        src="<?= htmlspecialchars(
+            $baseUrl,
+            ENT_QUOTES,
+            'UTF-8'
+        ) ?>/assets/js/pages/auth/login.js"
+    ></script>
 </body>
 </html>
