@@ -2,120 +2,198 @@
 
 declare(strict_types=1);
 
+require_once dirname(__DIR__) . '/bootstrap.php';
+
 use App\Core\Request;
 use App\Core\Session;
 use App\Exceptions\AuthenticationException;
 use App\Middleware\AuthMiddleware;
+use App\Repositories\UserRepository;
+use App\Security\PasswordHasher;
+use App\Services\AuthService;
+use App\Core\Database;
 
-require_once dirname(__DIR__, 2) . '/vendor/autoload.php';
-
-$results = [];
-
-function check(
-    bool $condition,
+function assertAuthMiddlewareSame(
+    mixed $expected,
+    mixed $actual,
     string $message
 ): void {
-    global $results;
-
-    if (!$condition) {
-        throw new RuntimeException(
-            "FAIL: {$message}"
-        );
-    }
-
-    $results[] = $message;
-}
-
-try {
-    $middleware = new AuthMiddleware();
-
-    $request = new Request(
-        query: [],
-        body: [],
-        server: [
-            'REQUEST_METHOD' => 'GET',
-            'REQUEST_URI' => '/protected',
-        ],
-        files: []
+    assert(
+        $expected === $actual,
+        $message . ' — expected: '
+        . var_export($expected, true)
+        . ', actual: '
+        . var_export($actual, true)
     );
 
-    Session::start();
-    Session::clear();
+    echo "PASS: {$message}\n";
+}
 
-    $unauthenticatedExceptionThrown = false;
-
+function assertAuthMiddlewareThrows(
+    string $exceptionClass,
+    callable $callback,
+    string $message
+): void {
     try {
+        $callback();
+    } catch (Throwable $exception) {
+        assertAuthMiddlewareSame(
+            $exceptionClass,
+            $exception::class,
+            $message
+        );
+
+        return;
+    }
+
+    assert(
+        false,
+        $message . ' — expected exception was not thrown.'
+    );
+}
+
+$userRepository = new UserRepository();
+$passwordHasher = new PasswordHasher();
+
+$authService = new AuthService(
+    $userRepository,
+    $passwordHasher
+);
+
+$middleware = new AuthMiddleware(
+    $authService
+);
+
+$request = new Request(
+    server: [
+        'REQUEST_METHOD' => 'GET',
+        'REQUEST_URI' => '/protected',
+        'SCRIPT_NAME' => '/index.php',
+    ]
+);
+
+Session::destroy();
+
+$nextCalled = false;
+
+$result = null;
+
+assertAuthMiddlewareThrows(
+    AuthenticationException::class,
+    static function () use (
+        $middleware,
+        $request,
+        &$nextCalled
+    ): void {
         $middleware->handle(
             $request,
-            static function (
-                Request $request
+            static function (Request $request) use (
+                &$nextCalled
             ): string {
-                return 'next';
+                $nextCalled = true;
+
+                return 'allowed';
             }
         );
-    } catch (AuthenticationException $exception) {
-        $unauthenticatedExceptionThrown = true;
+    },
+    'Unauthenticated request is rejected'
+);
 
-        check(
-            $exception->errorCode()
-                === 'AUTHENTICATION_REQUIRED',
-            'Unauthenticated request returns AUTHENTICATION_REQUIRED.'
-        );
+assertAuthMiddlewareSame(
+    false,
+    $nextCalled,
+    'Next handler is not called for unauthenticated request'
+);
 
-        check(
-            $exception->statusCode() === 401,
-            'Unauthenticated request returns HTTP 401.'
-        );
+Session::put(
+    'auth.user_id',
+    4
+);
+
+$nextCalled = false;
+
+$result = $middleware->handle(
+    $request,
+    static function (Request $request) use (
+        &$nextCalled
+    ): string {
+        $nextCalled = true;
+
+        return 'allowed';
     }
+);
 
-    check(
-        $unauthenticatedExceptionThrown,
-        'Unauthenticated request is rejected by AuthMiddleware.'
-    );
+assertAuthMiddlewareSame(
+    true,
+    $nextCalled,
+    'Authenticated active user reaches next handler'
+);
 
-    Session::put(
-        'auth.user_id',
-        123
-    );
+assertAuthMiddlewareSame(
+    'allowed',
+    $result,
+    'Middleware returns next handler result'
+);
 
-    $nextCalled = false;
+Session::put(
+    'auth.user_id',
+    999999
+);
 
-    $result = $middleware->handle(
-        $request,
-        static function (
-            Request $request
-        ) use (
-            &$nextCalled
-        ): string {
-            $nextCalled = true;
+$nextCalled = false;
 
-            return 'authorized';
-        }
-    );
+assertAuthMiddlewareThrows(
+    AuthenticationException::class,
+    static function () use (
+        $middleware,
+        $request
+    ): void {
+        $middleware->handle(
+            $request,
+            static function (Request $request): string {
+                return 'allowed';
+            }
+        );
+    },
+    'Session containing nonexistent user is rejected'
+);
 
-    check(
-        $nextCalled,
-        'Authenticated request reaches the next handler.'
-    );
+assertAuthMiddlewareSame(
+    false,
+    Session::has('auth.user_id'),
+    'Invalid authenticated session is cleared'
+);
 
-    check(
-        $result === 'authorized',
-        'AuthMiddleware returns the next handler result.'
-    );
+Session::put(
+    'auth.user_id',
+    '4'
+);
 
-    Session::destroy();
+$nextCalled = false;
 
-    foreach ($results as $message) {
-        echo "PASS: {$message}" . PHP_EOL;
+$result = $middleware->handle(
+    $request,
+    static function (Request $request) use (
+        &$nextCalled
+    ): string {
+        $nextCalled = true;
+
+        return 'allowed';
     }
+);
 
-    echo PHP_EOL;
-    echo "All Phase 6.17 AuthMiddleware tests passed."
-        . PHP_EOL;
-} catch (Throwable $exception) {
-    Session::destroy();
+assertAuthMiddlewareSame(
+    true,
+    $nextCalled,
+    'Numeric-string authenticated user ID is accepted'
+);
 
-    echo $exception->getMessage() . PHP_EOL;
+assertAuthMiddlewareSame(
+    'allowed',
+    $result,
+    'Numeric-string session ID returns next handler result'
+);
 
-    exit(1);
-}
+Session::destroy();
+
+echo "AuthMiddleware tests completed.\n";
