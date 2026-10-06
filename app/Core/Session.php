@@ -16,15 +16,21 @@ final class Session
 
         if (session_status() === PHP_SESSION_ACTIVE) {
             self::$started = true;
+
             return;
         }
 
         $name = $_ENV['SESSION_NAME'] ?? 'campus_booking_session';
         $lifetime = (int) ($_ENV['SESSION_LIFETIME'] ?? 120);
+        $secure = filter_var(
+            $_ENV['SESSION_SECURE'] ?? false,
+            FILTER_VALIDATE_BOOLEAN
+        );
 
         ini_set('session.use_only_cookies', '1');
         ini_set('session.use_strict_mode', '1');
         ini_set('session.cookie_httponly', '1');
+        ini_set('session.cookie_secure', $secure ? '1' : '0');
         ini_set('session.cookie_samesite', 'Lax');
 
         if ($lifetime > 0) {
@@ -145,6 +151,7 @@ final class Session
     {
         if (session_status() !== PHP_SESSION_ACTIVE) {
             self::$started = false;
+
             return;
         }
 

@@ -12,6 +12,8 @@ use App\Repositories\UserRepository;
 use App\Security\PasswordHasher;
 use App\Services\AuthService;
 
+use App\Validators\AuthValidator;
+
 $app = Application::getInstance();
 $app->boot();
 
@@ -22,6 +24,8 @@ $authService = new AuthService(
     $userRepository,
     $passwordHasher
 );
+
+$authValidator = new AuthValidator();
 
 $results = [];
 
@@ -71,7 +75,8 @@ $request = new Request(
 
 $controller = new AuthController(
     $request,
-    $authService
+    $authService,
+    $authValidator
 );
 
 $response = $controller->me();
@@ -175,7 +180,8 @@ $logoutRequest = new Request(
 
 $logoutController = new AuthController(
     $logoutRequest,
-    $authService
+    $authService,
+    $authValidator
 );
 
 $logoutResponse = $logoutController->logout();

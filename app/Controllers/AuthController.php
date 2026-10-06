@@ -8,21 +8,20 @@ use App\Core\Request;
 use App\Core\Response;
 use App\Models\User;
 use App\Services\AuthService;
+use App\Validators\AuthValidator;
 
 final class AuthController extends Controller
 {
     public function __construct(
         Request $request,
-        private AuthService $authService
+        private AuthService $authService,
+        private AuthValidator $authValidator
     ) {
         parent::__construct($request);
     }
 
     /**
      * Authenticate the user.
-     *
-     * Validation is intentionally handled by AuthValidator
-     * in Phase 6.11.
      *
      * @return Response Authentication result.
      */
@@ -33,9 +32,20 @@ final class AuthController extends Controller
             'password',
         ]);
 
+        $errors = $this->authValidator->validateLogin($input);
+
+        if ($errors !== []) {
+            return Response::error(
+                'VALIDATION_ERROR',
+                'The provided login data is invalid.',
+                $errors,
+                422
+            );
+        }
+
         $user = $this->authService->authenticate(
-            (string) ($input['email'] ?? ''),
-            (string) ($input['password'] ?? '')
+            trim((string) $input['email']),
+            (string) $input['password']
         );
 
         return $this->json([
