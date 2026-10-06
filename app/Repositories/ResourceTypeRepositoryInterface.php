@@ -6,7 +6,7 @@ namespace App\Repositories;
 
 use App\Models\ResourceType;
 
-interface ResourceTypeRepositoryInterface extends RepositoryInterface
+interface ResourceTypeRepositoryInterface
 {
     /**
      * @param int $id
@@ -56,7 +56,7 @@ interface ResourceTypeRepositoryInterface extends RepositoryInterface
     /**
      * @param ResourceType $resourceType
      */
-    public function update(ResourceType $resourceType): ResourceType;
+    public function save(ResourceType $resourceType): ResourceType;
 
     /**
      * @param int $id
