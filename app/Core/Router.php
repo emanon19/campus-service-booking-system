@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Core;
 
+use App\Middleware\Middleware;
 use RuntimeException;
 
 final class Router
@@ -14,13 +15,18 @@ final class Router
      *     path: string,
      *     pattern: string,
      *     handler: callable,
-     *     middleware: array<int, callable>
+     *     middleware: array<int, callable|Middleware>
      * }>
      */
     private array $routes = [];
 
     /**
      * Register a GET route.
+     *
+     * @param string $path Route path.
+     * @param callable $handler Route handler.
+     * @param array<int, callable|Middleware> $middleware Route middleware.
+     * @return self
      */
     public function get(
         string $path,
@@ -37,6 +43,11 @@ final class Router
 
     /**
      * Register a POST route.
+     *
+     * @param string $path Route path.
+     * @param callable $handler Route handler.
+     * @param array<int, callable|Middleware> $middleware Route middleware.
+     * @return self
      */
     public function post(
         string $path,
@@ -53,6 +64,11 @@ final class Router
 
     /**
      * Register a PUT route.
+     *
+     * @param string $path Route path.
+     * @param callable $handler Route handler.
+     * @param array<int, callable|Middleware> $middleware Route middleware.
+     * @return self
      */
     public function put(
         string $path,
@@ -69,6 +85,11 @@ final class Router
 
     /**
      * Register a PATCH route.
+     *
+     * @param string $path Route path.
+     * @param callable $handler Route handler.
+     * @param array<int, callable|Middleware> $middleware Route middleware.
+     * @return self
      */
     public function patch(
         string $path,
@@ -85,6 +106,11 @@ final class Router
 
     /**
      * Register a DELETE route.
+     *
+     * @param string $path Route path.
+     * @param callable $handler Route handler.
+     * @param array<int, callable|Middleware> $middleware Route middleware.
+     * @return self
      */
     public function delete(
         string $path,
@@ -101,6 +127,12 @@ final class Router
 
     /**
      * Register a route for any supported HTTP method.
+     *
+     * @param array<int, string> $methods HTTP methods.
+     * @param string $path Route path.
+     * @param callable $handler Route handler.
+     * @param array<int, callable|Middleware> $middleware Route middleware.
+     * @return self
      */
     public function match(
         array $methods,
@@ -122,6 +154,12 @@ final class Router
 
     /**
      * Register a route.
+     *
+     * @param string $method HTTP method.
+     * @param string $path Route path.
+     * @param callable $handler Route handler.
+     * @param array<int, callable|Middleware> $middleware Route middleware.
+     * @return self
      */
     public function add(
         string $method,
@@ -135,6 +173,17 @@ final class Router
             throw new RuntimeException(
                 'Route method cannot be empty.'
             );
+        }
+
+        foreach ($middleware as $item) {
+            if (
+                !is_callable($item)
+                && !$item instanceof Middleware
+            ) {
+                throw new RuntimeException(
+                    'Route middleware must be callable or implement Middleware.'
+                );
+            }
         }
 
         $path = $this->normalizePath($path);
@@ -152,6 +201,9 @@ final class Router
 
     /**
      * Dispatch the request through the registered routes.
+     *
+     * @param Request $request Current HTTP request.
+     * @return Response Route response.
      */
     public function dispatch(
         Request $request
@@ -205,6 +257,8 @@ final class Router
 
     /**
      * Return all registered routes.
+     *
+     * @return array<int, array<string, mixed>> Registered routes.
      */
     public function routes(): array
     {
@@ -213,6 +267,11 @@ final class Router
 
     /**
      * Execute the matched route and its middleware.
+     *
+     * @param array<string, mixed> $route Matched route definition.
+     * @param Request $request Current HTTP request.
+     * @param array<int, string> $parameters Route parameters.
+     * @return Response Route response.
      */
     private function runRoute(
         array $route,
@@ -226,19 +285,18 @@ final class Router
             array_reverse($middleware),
             function (
                 callable $next,
-                callable $middleware
+                callable|Middleware $middleware
             ): callable {
                 return function (
-                    Request $request,
-                    array $parameters
+                    Request $request
                 ) use (
                     $middleware,
                     $next
                 ): Response {
-                    $result = $middleware(
+                    $result = $this->invokeMiddleware(
+                        $middleware,
                         $request,
-                        $next,
-                        $parameters
+                        $next
                     );
 
                     return $this->normalizeResponse(
@@ -247,9 +305,11 @@ final class Router
                 };
             },
             function (
-                Request $request,
-                array $parameters
-            ) use ($handler): Response {
+                Request $request
+            ) use (
+                $handler,
+                $parameters
+            ): Response {
                 $result = $this->invokeHandler(
                     $handler,
                     $request,
@@ -262,21 +322,46 @@ final class Router
             }
         );
 
-        return $pipeline(
+        return $pipeline($request);
+    }
+
+    /**
+     * Invoke route middleware.
+     *
+     * Middleware objects receive the standard two-argument
+     * middleware contract. Callable middleware receives the
+     * request and next handler.
+     *
+     * @param callable|Middleware $middleware Middleware instance/callable.
+     * @param Request $request Current HTTP request.
+     * @param callable $next Next pipeline handler.
+     * @return mixed Middleware result.
+     */
+    private function invokeMiddleware(
+        callable|Middleware $middleware,
+        Request $request,
+        callable $next
+    ): mixed {
+        if ($middleware instanceof Middleware) {
+            return $middleware->handle(
+                $request,
+                $next
+            );
+        }
+
+        return $middleware(
             $request,
-            $parameters
+            $next
         );
     }
 
     /**
      * Invoke a route handler.
      *
-     * Supported handler styles:
-     *
-     * function (Request $request)
-     * function (Request $request, array $parameters)
-     * function (Request $request, string $id)
-     * function ()
+     * @param callable $handler Route handler.
+     * @param Request $request Current HTTP request.
+     * @param array<int, string> $parameters Route parameters.
+     * @return mixed Handler result.
      */
     private function invokeHandler(
         callable $handler,
@@ -295,6 +380,9 @@ final class Router
 
     /**
      * Convert handler/middleware results to Response.
+     *
+     * @param mixed $result Result returned by a handler or middleware.
+     * @return Response Normalized response.
      */
     private function normalizeResponse(
         mixed $result
@@ -327,13 +415,8 @@ final class Router
     /**
      * Convert a route path into a regular expression.
      *
-     * Example:
-     *
-     * /resources/{id}
-     *
-     * becomes:
-     *
-     * #^/resources/([^/]+)$#
+     * @param string $path Normalized route path.
+     * @return string Compiled route pattern.
      */
     private function compilePattern(
         string $path
@@ -390,7 +473,10 @@ final class Router
     }
 
     /**
-     * Extract named route parameters from the route definition.
+     * Extract route parameters from a regular-expression match.
+     *
+     * @param array<int, string> $matches Regex matches.
+     * @return array<int, string> Route parameter values.
      */
     private function extractParameters(
         array $matches
@@ -408,6 +494,9 @@ final class Router
 
     /**
      * Normalize route paths.
+     *
+     * @param string $path Route path.
+     * @return string Normalized route path.
      */
     private function normalizePath(
         string $path
