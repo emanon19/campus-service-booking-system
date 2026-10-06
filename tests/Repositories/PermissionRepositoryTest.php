@@ -85,7 +85,7 @@ $tests = [
     'userHasPermission returns false for unassigned permission' => function () use ($repository): void {
         assert(
             $repository->userHasPermission(
-                1,
+                4,
                 'system_settings.update'
             ) === false
         );
