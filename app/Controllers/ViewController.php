@@ -90,4 +90,38 @@ final class ViewController
             '/'
         );
     }
+
+    /**
+     * Render the Resource Type management page.
+     *
+     * @param Request $request Current HTTP request.
+     * @return Response Resource Type page response.
+     */
+    public function resourceTypes(
+        Request $request
+    ): Response {
+        return Response::make(
+            $this->view->renderLayout(
+                'pages/resource-types',
+                [
+                    'title' => 'Resource Types',
+                    'baseUrl' => $this->resolveBaseUrl(
+                        $request
+                    ),
+                    'styles' => [
+                        'assets/css/resource-types.css',
+                    ],
+                    'scripts' => [
+                        'assets/js/pages/resources/resource-types.js',
+                        'assets/js/pages/resources/resources.js',
+                    ],
+                ]
+            ),
+            200,
+            [
+                'Content-Type' =>
+                    'text/html; charset=UTF-8',
+            ]
+        );
+    }
 }

@@ -9,11 +9,17 @@ declare(strict_types=1);
  * - $title
  * - $content
  * - $baseUrl
+ * - $csrfToken
+ * - $styles
+ * - $scripts
  */
 
 $title = $title ?? 'Campus Service Booking System';
 $content = $content ?? '';
 $baseUrl = $baseUrl ?? '';
+$csrfToken = $csrfToken ?? null;
+$styles = $styles ?? [];
+$scripts = $scripts ?? [];
 ?>
 
 <!DOCTYPE html>
@@ -56,6 +62,17 @@ $baseUrl = $baseUrl ?? '';
         rel="stylesheet"
         href="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/assets/css/components.css"
     >
+
+    <?php foreach ($styles as $style): ?>
+        <link
+            rel="stylesheet"
+            href="<?= htmlspecialchars(
+                $baseUrl . '/' . ltrim($style, '/'),
+                ENT_QUOTES,
+                'UTF-8'
+            ) ?>"
+        >
+    <?php endforeach; ?>
 </head>
 
 <body>
@@ -120,23 +137,17 @@ $baseUrl = $baseUrl ?? '';
     </div>
 </footer>
 
-<!-- ============================================================
-     Third-party JavaScript
-     ============================================================ -->
+<!-- Third-party JavaScript -->
 
-<!-- Local jQuery 4.0.0 -->
 <script
     src="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/assets/js/vendor/jquery-4.0.0.min.js"
 ></script>
 
-<!-- Bootstrap JavaScript Bundle -->
 <script
     src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"
 ></script>
 
-<!-- ============================================================
-     Application core
-     ============================================================ -->
+<!-- Application core -->
 
 <script
     src="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/assets/js/core/jquery.js"
@@ -154,9 +165,7 @@ $baseUrl = $baseUrl ?? '';
     src="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/assets/js/core/response.js"
 ></script>
 
-<!-- ============================================================
-     Reusable components
-     ============================================================ -->
+<!-- Reusable components -->
 
 <script
     src="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/assets/js/components/alert.js"
@@ -182,10 +191,17 @@ $baseUrl = $baseUrl ?? '';
     src="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/assets/js/components/pagination.js"
 ></script>
 
-<!-- ============================================================
-     Application bootstrap
-     Must be loaded after core + components.
-     ============================================================ -->
+<?php foreach ($scripts as $script): ?>
+    <script
+        src="<?= htmlspecialchars(
+            $baseUrl . '/' . ltrim($script, '/'),
+            ENT_QUOTES,
+            'UTF-8'
+        ) ?>"
+    ></script>
+<?php endforeach; ?>
+
+<!-- Application bootstrap -->
 
 <script
     src="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/assets/js/app.js"
