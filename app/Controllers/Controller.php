@@ -44,6 +44,14 @@ abstract class Controller
         );
     }
 
+    /**
+     * Create a successful API response.
+     *
+     * @param mixed $data Response data.
+     * @param string $message Unused compatibility parameter.
+     * @param int $statusCode HTTP status code.
+     * @return Response JSON response.
+     */
     protected function success(
         mixed $data = null,
         string $message = 'Request completed successfully.',
@@ -51,11 +59,19 @@ abstract class Controller
     ): Response {
         return Response::success(
             $data,
-            $message,
             $statusCode
         );
     }
 
+    /**
+     * Create an error API response.
+     *
+     * @param string $message Human-readable error message.
+     * @param int $statusCode HTTP status code.
+     * @param array<string, mixed> $errors Validation or application errors.
+     * @param mixed $data Optional response data.
+     * @return Response JSON error response.
+     */
     protected function error(
         string $message,
         int $statusCode = 400,
@@ -63,11 +79,30 @@ abstract class Controller
         mixed $data = null
     ): Response {
         return Response::error(
+            $this->resolveErrorCode($statusCode),
             $message,
-            $statusCode,
             $errors,
-            $data
+            $statusCode
         );
+    }
+
+    /**
+     * Resolve the default API error code from an HTTP status.
+     *
+     * @param int $statusCode HTTP status code.
+     * @return string API error code.
+     */
+    private function resolveErrorCode(int $statusCode): string
+    {
+        return match ($statusCode) {
+            401 => 'UNAUTHENTICATED',
+            403 => 'FORBIDDEN',
+            404 => 'NOT_FOUND',
+            409 => 'CONFLICT',
+            422 => 'VALIDATION_ERROR',
+            429 => 'TOO_MANY_REQUESTS',
+            default => 'REQUEST_ERROR',
+        };
     }
 
     protected function redirect(

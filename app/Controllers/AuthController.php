@@ -48,7 +48,7 @@ final class AuthController extends Controller
             (string) $input['password']
         );
 
-        return $this->json([
+        return Response::success([
             'user' => $this->safeUserData($user),
         ]);
     }
@@ -62,7 +62,7 @@ final class AuthController extends Controller
     {
         $this->authService->logout();
 
-        return $this->json([
+        return Response::success([
             'message' => 'Logout successful.',
         ]);
     }
@@ -85,7 +85,7 @@ final class AuthController extends Controller
             );
         }
 
-        return $this->json([
+        return Response::success([
             'user' => $this->safeUserData($user),
         ]);
     }
