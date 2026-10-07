@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Repositories;
 
 use App\Models\Resource;
+use InvalidArgumentException;
 use RuntimeException;
 
 final class ResourceRepository extends BaseRepository implements ResourceRepositoryInterface
@@ -12,8 +13,6 @@ final class ResourceRepository extends BaseRepository implements ResourceReposit
     protected string $table = 'resources';
 
     /**
-     * Find a resource by ID.
-     *
      * @param int $id
      * @return Resource|null
      */
@@ -21,27 +20,17 @@ final class ResourceRepository extends BaseRepository implements ResourceReposit
     {
         $row = $this->fetchOne(
             sprintf(
-                'SELECT id, resource_type_id, location_id, name, code,
-                        description, capacity, status, is_active,
-                        created_at, updated_at
-                 FROM %s
-                 WHERE id = :id
-                 LIMIT 1',
-                $this->quoteIdentifier($this->table)
+                'SELECT * FROM %s WHERE %s = :id LIMIT 1',
+                $this->quoteIdentifier($this->table),
+                $this->quoteIdentifier($this->primaryKey)
             ),
-            [
-                'id' => $id,
-            ]
+            ['id' => $id]
         );
 
-        return $row !== null
-            ? $this->hydrate($row)
-            : null;
+        return $row !== null ? $this->hydrate($row) : null;
     }
 
     /**
-     * Find a resource by unique code.
-     *
      * @param string $code
      * @return Resource|null
      */
@@ -49,75 +38,54 @@ final class ResourceRepository extends BaseRepository implements ResourceReposit
     {
         $row = $this->fetchOne(
             sprintf(
-                'SELECT id, resource_type_id, location_id, name, code,
-                        description, capacity, status, is_active,
-                        created_at, updated_at
-                 FROM %s
-                 WHERE code = :code
-                 LIMIT 1',
+                'SELECT * FROM %s WHERE "code" = :code LIMIT 1',
                 $this->quoteIdentifier($this->table)
             ),
-            [
-                'code' => $code,
-            ]
+            ['code' => $code]
         );
 
-        return $row !== null
-            ? $this->hydrate($row)
-            : null;
+        return $row !== null ? $this->hydrate($row) : null;
     }
 
     /**
-     * Check whether resources use a resource type.
-     *
      * @param int $resourceTypeId
      * @return bool
      */
-    public function existsByResourceTypeId(
-        int $resourceTypeId
-    ): bool {
+    public function existsByResourceTypeId(int $resourceTypeId): bool
+    {
         return (bool) $this->fetchColumn(
             sprintf(
-                'SELECT EXISTS (
+                'SELECT EXISTS(
                     SELECT 1
                     FROM %s
-                    WHERE resource_type_id = :resource_type_id
+                    WHERE "resource_type_id" = :resource_type_id
                 )',
                 $this->quoteIdentifier($this->table)
             ),
-            [
-                'resource_type_id' => $resourceTypeId,
-            ]
+            ['resource_type_id' => $resourceTypeId]
         );
     }
 
     /**
-     * Check whether resources use a location.
-     *
      * @param int $locationId
      * @return bool
      */
-    public function existsByLocationId(
-        int $locationId
-    ): bool {
+    public function existsByLocationId(int $locationId): bool
+    {
         return (bool) $this->fetchColumn(
             sprintf(
-                'SELECT EXISTS (
+                'SELECT EXISTS(
                     SELECT 1
                     FROM %s
-                    WHERE location_id = :location_id
+                    WHERE "location_id" = :location_id
                 )',
                 $this->quoteIdentifier($this->table)
             ),
-            [
-                'location_id' => $locationId,
-            ]
+            ['location_id' => $locationId]
         );
     }
 
     /**
-     * Create a resource.
-     *
      * @param Resource $resource
      * @return Resource
      */
@@ -134,15 +102,20 @@ final class ResourceRepository extends BaseRepository implements ResourceReposit
             'is_active' => $resource->isActive(),
         ]);
 
-        return $this->findById((int) $id)
-            ?? throw new RuntimeException(
-                'Created resource could not be retrieved.'
-            );
+        if (!is_int($id) && !ctype_digit((string) $id)) {
+            throw new RuntimeException('Failed to create resource.');
+        }
+
+        $created = $this->findById((int) $id);
+
+        if ($created === null) {
+            throw new RuntimeException('Resource was created but could not be retrieved.');
+        }
+
+        return $created;
     }
 
     /**
-     * Update a resource.
-     *
      * @param Resource $resource
      * @return Resource
      */
@@ -151,41 +124,39 @@ final class ResourceRepository extends BaseRepository implements ResourceReposit
         $id = $resource->getId();
 
         if ($id === null) {
-            throw new RuntimeException(
-                'Resource ID is required for update.'
+            throw new InvalidArgumentException(
+                'Cannot update a resource without an ID.'
             );
         }
 
-        $affectedRows = $this->updateRecord(
-            $id,
-            [
-                'resource_type_id' => $resource->getResourceTypeId(),
-                'location_id' => $resource->getLocationId(),
-                'name' => $resource->getName(),
-                'code' => $resource->getCode(),
-                'description' => $resource->getDescription(),
-                'capacity' => $resource->getCapacity(),
-                'status' => $resource->getStatus(),
-                'is_active' => $resource->isActive(),
-                'updated_at' => date('Y-m-d H:i:s'),
-            ]
-        );
+        $affectedRows = $this->updateRecord($id, [
+            'resource_type_id' => $resource->getResourceTypeId(),
+            'location_id' => $resource->getLocationId(),
+            'name' => $resource->getName(),
+            'code' => $resource->getCode(),
+            'description' => $resource->getDescription(),
+            'capacity' => $resource->getCapacity(),
+            'status' => $resource->getStatus(),
+            'is_active' => $resource->isActive(),
+            'updated_at' => date('Y-m-d H:i:s'),
+        ]);
 
         if ($affectedRows === 0 && !$this->recordExists($id)) {
             throw new RuntimeException(
-                'Resource not found.'
+                sprintf('Resource with ID %d was not found.', $id)
             );
         }
 
-        return $this->findById($id)
-            ?? throw new RuntimeException(
-                'Updated resource could not be retrieved.'
-            );
+        $updated = $this->findById($id);
+
+        if ($updated === null) {
+            throw new RuntimeException('Resource could not be retrieved after update.');
+        }
+
+        return $updated;
     }
 
     /**
-     * Delete a resource.
-     *
      * @param int $id
      * @return bool
      */
@@ -195,8 +166,6 @@ final class ResourceRepository extends BaseRepository implements ResourceReposit
     }
 
     /**
-     * Check whether a resource exists.
-     *
      * @param int $id
      * @return bool
      */
@@ -206,20 +175,16 @@ final class ResourceRepository extends BaseRepository implements ResourceReposit
     }
 
     /**
-     * Find all active resources.
-     *
      * @return Resource[]
      */
     public function findActive(): array
     {
         $rows = $this->fetchAll(
             sprintf(
-                'SELECT id, resource_type_id, location_id, name, code,
-                        description, capacity, status, is_active,
-                        created_at, updated_at
+                'SELECT *
                  FROM %s
-                 WHERE is_active = TRUE
-                 ORDER BY name ASC, id ASC',
+                 WHERE "is_active" = TRUE
+                 ORDER BY "name" ASC, "id" ASC',
                 $this->quoteIdentifier($this->table)
             )
         );
@@ -231,33 +196,31 @@ final class ResourceRepository extends BaseRepository implements ResourceReposit
     }
 
     /**
-     * Hydrate a resource model from a database row.
-     *
      * @param array<string, mixed> $row
      * @return Resource
      */
     private function hydrate(array $row): Resource
     {
         return new Resource(
-            id: (int) $row['id'],
-            resourceTypeId: (int) $row['resource_type_id'],
-            locationId: (int) $row['location_id'],
-            name: (string) $row['name'],
-            code: (string) $row['code'],
-            description: $row['description'] !== null
+            isset($row['id']) ? (int) $row['id'] : null,
+            (int) $row['resource_type_id'],
+            (int) $row['location_id'],
+            (string) $row['name'],
+            (string) $row['code'],
+            $row['description'] !== null
                 ? (string) $row['description']
                 : null,
-            capacity: $row['capacity'] !== null
+            $row['capacity'] !== null
                 ? (int) $row['capacity']
                 : null,
-            status: (string) $row['status'],
-            isActive: (bool) $row['is_active'],
-            createdAt: $row['created_at'] !== null
+            (string) $row['status'],
+            (bool) $row['is_active'],
+            $row['created_at'] !== null
                 ? (string) $row['created_at']
                 : null,
-            updatedAt: $row['updated_at'] !== null
+            $row['updated_at'] !== null
                 ? (string) $row['updated_at']
-                : null,
+                : null
         );
     }
 }
