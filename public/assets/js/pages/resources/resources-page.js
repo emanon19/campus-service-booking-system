@@ -25,6 +25,7 @@ window.App.Pages.Resources.ResourcesPage = {
         }
 
         this.bindEvents();
+        this.loadFilterOptions();
         this.load();
     },
 
@@ -100,6 +101,193 @@ window.App.Pages.Resources.ResourcesPage = {
         this.load();
     },
 
+    loadFilterOptions: function () {
+        var page =
+            document.getElementById(
+                'resourcesPage'
+            );
+
+        if (
+            !page ||
+            !page.dataset ||
+            typeof page.dataset.apiUrl !== 'string' ||
+            page.dataset.apiUrl.trim() === ''
+        ) {
+            return;
+        }
+
+        var resourcesApiUrl =
+            page.dataset.apiUrl.replace(
+                /\/+$/,
+                ''
+            );
+
+        var apiRoot =
+            resourcesApiUrl.replace(
+                /\/api\/resources$/,
+                ''
+            );
+
+        var resourceTypesRequest =
+            window.App.Core.Ajax.request({
+                method: 'GET',
+                url:
+                    apiRoot +
+                    '/api/resource-types',
+                data: {
+                    limit: 100
+                }
+            });
+
+        window.App.Core.Response.handle(
+            resourceTypesRequest,
+            {
+                success:
+                    this.handleResourceTypesLoaded.bind(
+                        this
+                    ),
+                error:
+                    this.handleFilterOptionsError.bind(
+                        this
+                    ),
+                network:
+                    this.handleFilterOptionsError.bind(
+                        this
+                    )
+            }
+        );
+
+        var locationsRequest =
+            window.App.Core.Ajax.request({
+                method: 'GET',
+                url:
+                    apiRoot +
+                    '/api/locations',
+                data: {
+                    limit: 100
+                }
+            });
+
+        window.App.Core.Response.handle(
+            locationsRequest,
+            {
+                success:
+                    this.handleLocationsLoaded.bind(
+                        this
+                    ),
+                error:
+                    this.handleFilterOptionsError.bind(
+                        this
+                    ),
+                network:
+                    this.handleFilterOptionsError.bind(
+                        this
+                    )
+            }
+        );
+    },
+
+    handleResourceTypesLoaded: function (response) {
+        var data =
+            window.App.Core.Response.getData(
+                response
+            );
+
+        var items =
+            Array.isArray(data)
+                ? data
+                : [];
+
+        var select =
+            document.getElementById(
+                'resource-type-filter'
+            );
+
+        if (!select) {
+            return;
+        }
+
+        items.forEach(
+            function (resourceType) {
+                if (
+                    !resourceType ||
+                    !this.isValidId(
+                        resourceType.id
+                    )
+                ) {
+                    return;
+                }
+
+                var option =
+                    document.createElement(
+                        'option'
+                    );
+
+                option.value =
+                    String(resourceType.id);
+
+                option.textContent =
+                    resourceType.name || '';
+
+                select.appendChild(option);
+            }.bind(this)
+        );
+    },
+
+    handleLocationsLoaded: function (response) {
+        var data =
+            window.App.Core.Response.getData(
+                response
+            );
+
+        var items =
+            Array.isArray(data)
+                ? data
+                : [];
+
+        var select =
+            document.getElementById(
+                'resource-location-filter'
+            );
+
+        if (!select) {
+            return;
+        }
+
+        items.forEach(
+            function (location) {
+                if (
+                    !location ||
+                    !this.isValidId(
+                        location.id
+                    )
+                ) {
+                    return;
+                }
+
+                var option =
+                    document.createElement(
+                        'option'
+                    );
+
+                option.value =
+                    String(location.id);
+
+                option.textContent =
+                    location.name || '';
+
+                select.appendChild(option);
+            }.bind(this)
+        );
+    },
+
+    handleFilterOptionsError: function () {
+        this.showAlert(
+            'Unable to load resource filter options.',
+            'warning'
+        );
+    },
+
     load: function () {
         this.showLoading();
 
@@ -141,9 +329,12 @@ window.App.Pages.Resources.ResourcesPage = {
         window.App.Pages.Resources.Resources.handle(
             request,
             {
-                success: this.handleSuccess.bind(this),
-                error: this.handleError.bind(this),
-                network: this.handleError.bind(this)
+                success:
+                    this.handleSuccess.bind(this),
+                error:
+                    this.handleError.bind(this),
+                network:
+                    this.handleError.bind(this)
             }
         );
     },
@@ -179,7 +370,8 @@ window.App.Pages.Resources.ResourcesPage = {
             );
 
         this.showAlert(
-            message || 'Unable to load resources.',
+            message ||
+            'Unable to load resources.',
             'danger'
         );
 
@@ -209,11 +401,14 @@ window.App.Pages.Resources.ResourcesPage = {
             return;
         }
 
-        body.innerHTML = resources.map(
-            function (resource) {
-                return this.renderRow(resource);
-            }.bind(this)
-        ).join('');
+        body.innerHTML =
+            resources.map(
+                function (resource) {
+                    return this.renderRow(
+                        resource
+                    );
+                }.bind(this)
+            ).join('');
     },
 
     renderRow: function (resource) {
@@ -299,10 +494,14 @@ window.App.Pages.Resources.ResourcesPage = {
             ) +
             '</td>' +
             '<td>' +
-            this.renderStatusBadge(status) +
+            this.renderStatusBadge(
+                status
+            ) +
             '</td>' +
             '<td>' +
-            this.renderActiveBadge(isActive) +
+            this.renderActiveBadge(
+                isActive
+            ) +
             '</td>' +
             '<td>' +
             this.renderAvailabilityBadge(
@@ -313,7 +512,8 @@ window.App.Pages.Resources.ResourcesPage = {
             '<a href="' +
             this.escapeHtml(viewUrl) +
             '" ' +
-            'class="btn btn-sm btn-outline-primary">' +
+            'class="btn btn-sm ' +
+            'btn-outline-primary">' +
             'View' +
             '</a>' +
             '</td>' +
@@ -392,7 +592,9 @@ window.App.Pages.Resources.ResourcesPage = {
 
     renderStatusBadge: function (status) {
         var normalized =
-            String(status || '').toLowerCase();
+            String(
+                status || ''
+            ).toLowerCase();
 
         var labels = {
             available: 'Available',
@@ -435,7 +637,11 @@ window.App.Pages.Resources.ResourcesPage = {
                     : 'text-bg-secondary'
             ) +
             '">' +
-            (active ? 'Active' : 'Inactive') +
+            (
+                active
+                    ? 'Active'
+                    : 'Inactive'
+            ) +
             '</span>'
         );
     },
@@ -445,8 +651,27 @@ window.App.Pages.Resources.ResourcesPage = {
             return '#';
         }
 
+        var page =
+            document.getElementById(
+                'resourcesPage'
+            );
+
+        if (
+            !page ||
+            !page.dataset ||
+            typeof page.dataset.pageUrl !==
+                'string' ||
+            page.dataset.pageUrl.trim() === ''
+        ) {
+            return '#';
+        }
+
         return (
-            '/resources/' +
+            page.dataset.pageUrl.replace(
+                /\/+$/,
+                ''
+            ) +
+            '/' +
             encodeURIComponent(id)
         );
     },
@@ -476,7 +701,8 @@ window.App.Pages.Resources.ResourcesPage = {
 
         var html =
             '<nav aria-label="Resource pages">' +
-            '<ul class="pagination justify-content-end">';
+            '<ul class="pagination ' +
+            'justify-content-end">';
 
         html +=
             '<li class="page-item ' +
@@ -569,7 +795,9 @@ window.App.Pages.Resources.ResourcesPage = {
                             );
 
                         if (
-                            !Number.isInteger(page) ||
+                            !Number.isInteger(
+                                page
+                            ) ||
                             page < 1 ||
                             page > totalPages ||
                             page === currentPage
@@ -577,7 +805,9 @@ window.App.Pages.Resources.ResourcesPage = {
                             return;
                         }
 
-                        this.state.page = page;
+                        this.state.page =
+                            page;
+
                         this.load();
                     }.bind(this)
                 );
@@ -622,7 +852,8 @@ window.App.Pages.Resources.ResourcesPage = {
             type +
             ' mb-3';
 
-        alert.textContent = message;
+        alert.textContent =
+            message;
     },
 
     clearAlert: function () {
@@ -676,15 +907,11 @@ window.App.Pages.Resources.ResourcesPage = {
             return value;
         }
 
-        if (
-            typeof value === 'number'
-        ) {
+        if (typeof value === 'number') {
             return value === 1;
         }
 
-        if (
-            typeof value === 'string'
-        ) {
+        if (typeof value === 'string') {
             return (
                 value === '1' ||
                 value.toLowerCase() === 'true'
@@ -721,24 +948,42 @@ window.App.Pages.Resources.ResourcesPage = {
         }
 
         return String(value)
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;')
-            .replace(/'/g, '&#039;');
+            .replace(
+                /&/g,
+                '&amp;'
+            )
+            .replace(
+                /</g,
+                '&lt;'
+            )
+            .replace(
+                />/g,
+                '&gt;'
+            )
+            .replace(
+                /"/g,
+                '&quot;'
+            )
+            .replace(
+                /'/g,
+                '&#039;'
+            );
     }
 };
 
 (function () {
     var init =
         function () {
-            window.App.Pages.Resources.ResourcesPage.init();
+            window.App.Pages.Resources
+                .ResourcesPage
+                .init();
         };
 
     if (
         window.App &&
         window.App.Core &&
-        typeof window.App.Core.ready === 'function'
+        typeof window.App.Core.ready ===
+            'function'
     ) {
         window.App.Core.ready(init);
         return;

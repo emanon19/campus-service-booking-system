@@ -11,6 +11,11 @@ declare(strict_types=1);
         ENT_QUOTES,
         'UTF-8'
     ) ?>"
+    data-page-url="<?= htmlspecialchars(
+        $baseUrl . '/resources',
+        ENT_QUOTES,
+        'UTF-8'
+    ) ?>"
 >
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
         <div>

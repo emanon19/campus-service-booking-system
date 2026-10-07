@@ -117,18 +117,88 @@ final class ViewController
     public function resources(
         Request $request
     ): Response {
+        $baseUrl = $this->resolveBaseUrl($request);
+
         return Response::make(
             $this->view->renderLayout(
                 'resources/index',
                 [
                     'title' => 'Resources',
-                    'baseUrl' => $this->resolveBaseUrl(
-                        $request
-                    ),
+                    'baseUrl' => $baseUrl,
+                    'createUrl' => $baseUrl . '/resources/create',
                     'csrfToken' => null,
                     'scripts' => [
                         'assets/js/pages/resources/resources.js',
                         'assets/js/pages/resources/resources-page.js',
+                    ],
+                ]
+            ),
+            200,
+            [
+                'Content-Type' =>
+                    'text/html; charset=UTF-8',
+            ]
+        );
+    }
+
+    /**
+     * Render the resource creation page.
+     *
+     * @param Request $request Current HTTP request.
+     * @return Response Resource creation page response.
+     */
+    public function createResource(
+        Request $request
+    ): Response {
+        $baseUrl = $this->resolveBaseUrl($request);
+
+        return Response::make(
+            $this->view->renderLayout(
+                'resources/form',
+                [
+                    'title' => 'Add Resource',
+                    'baseUrl' => $baseUrl,
+                    'formAction' => $baseUrl . '/api/resources',
+                    'resourceId' => null,
+                    'csrfToken' => null,
+                    'scripts' => [
+                        'assets/js/pages/resources/resources.js',
+                        'assets/js/pages/resources/resources-form.js',
+                    ],
+                ]
+            ),
+            200,
+            [
+                'Content-Type' =>
+                    'text/html; charset=UTF-8',
+            ]
+        );
+    }
+
+    /**
+     * Render a resource detail page.
+     *
+     * @param Request $request Current HTTP request.
+     * @param string $id Resource ID.
+     * @return Response Resource detail page response.
+     */
+    public function showResource(
+        Request $request,
+        string $id
+    ): Response {
+        $baseUrl = $this->resolveBaseUrl($request);
+
+        return Response::make(
+            $this->view->renderLayout(
+                'resources/show',
+                [
+                    'title' => 'Resource',
+                    'baseUrl' => $baseUrl,
+                    'resourceId' => $id,
+                    'csrfToken' => null,
+                    'scripts' => [
+                        'assets/js/pages/resources/resources.js',
+                        'assets/js/pages/resources/resources-show.js',
                     ],
                 ]
             ),

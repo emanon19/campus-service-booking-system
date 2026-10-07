@@ -189,6 +189,28 @@ $router->get(
     [$authMiddleware]
 );
 
+$router->get(
+    '/resources/create',
+    function (Request $request) use ($viewController): Response {
+        return $viewController->createResource($request);
+    },
+    [$authMiddleware]
+);
+
+$router->get(
+    '/resources/{id}',
+    function (
+        Request $request,
+        string $id
+    ) use ($viewController): Response {
+        return $viewController->showResource(
+            $request,
+            $id
+        );
+    },
+    [$authMiddleware]
+);
+
 $registerApiRoutes = require dirname(__DIR__) . '/routes/api.php';
 
 $registerApiRoutes(
