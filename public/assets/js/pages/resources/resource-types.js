@@ -35,11 +35,14 @@ window.App.Pages.Resources.ResourceTypes = {
      * @return {jqXHR} AJAX request.
      */
     list: function (params) {
+        var cleanedParams =
+            this.cleanParams(params || {});
+
         return this.request(
             'GET',
             this.getApiBase(),
             {
-                data: this.cleanParams(params || {})
+                data: cleanedParams
             }
         );
     },
@@ -126,7 +129,6 @@ window.App.Pages.Resources.ResourceTypes = {
      */
     request: function (method, url, options) {
         options = options || {};
-
         options.method = method;
         options.url = url;
 
@@ -221,7 +223,10 @@ window.App.Pages.Resources.ResourceTypes = {
     },
 
     /**
-     * Remove empty query parameters.
+     * Remove invalid or empty query parameters.
+     *
+     * Boolean filters are included only when they are
+     * actual boolean values.
      *
      * @param {Object} params Query parameters.
      * @return {Object} Clean query parameters.
@@ -238,6 +243,15 @@ window.App.Pages.Resources.ResourceTypes = {
                 value === ''
             ) {
                 return;
+            }
+
+            if (
+                key === 'is_active' ||
+                key === 'requires_approval'
+            ) {
+                if (typeof value !== 'boolean') {
+                    return;
+                }
             }
 
             cleaned[key] = value;

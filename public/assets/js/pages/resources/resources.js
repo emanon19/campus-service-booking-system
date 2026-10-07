@@ -35,63 +35,35 @@ window.App.Pages.Resources.ResourceTypesPage = {
      */
     cacheElements: function () {
         this.elements = {
-            page: document.getElementById(
-                'resourceTypesPage'
-            ),
-            search: document.getElementById(
-                'resourceTypeSearch'
-            ),
-            status: document.getElementById(
-                'resourceTypeStatus'
-            ),
-            approval: document.getElementById(
-                'resourceTypeApproval'
-            ),
-            reset: document.getElementById(
-                'resourceTypeResetFilters'
-            ),
-            tableBody: document.getElementById(
-                'resourceTypeTableBody'
-            ),
+            page: document.getElementById('resourceTypesPage'),
+            search: document.getElementById('resourceTypeSearch'),
+            status: document.getElementById('resourceTypeStatus'),
+            approval: document.getElementById('resourceTypeApproval'),
+            reset: document.getElementById('resourceTypeResetFilters'),
+            tableBody: document.getElementById('resourceTypeTableBody'),
             tableContainer: document.getElementById(
                 'resourceTypeTableContainer'
             ),
-            loading: document.getElementById(
-                'resourceTypeLoading'
-            ),
-            empty: document.getElementById(
-                'resourceTypeEmpty'
-            ),
+            loading: document.getElementById('resourceTypeLoading'),
+            empty: document.getElementById('resourceTypeEmpty'),
             pagination: document.getElementById(
                 'resourceTypePagination'
             ),
-            alert: document.getElementById(
-                'resourceTypeAlert'
-            ),
-            modal: document.getElementById(
-                'resourceTypeModal'
-            ),
-            form: document.getElementById(
-                'resourceTypeForm'
-            ),
+            alert: document.getElementById('resourceTypeAlert'),
+            modal: document.getElementById('resourceTypeModal'),
+            form: document.getElementById('resourceTypeForm'),
             modalTitle: document.getElementById(
                 'resourceTypeModalLabel'
             ),
-            id: document.getElementById(
-                'resourceTypeId'
-            ),
-            name: document.getElementById(
-                'resourceTypeName'
-            ),
+            id: document.getElementById('resourceTypeId'),
+            name: document.getElementById('resourceTypeName'),
             description: document.getElementById(
                 'resourceTypeDescription'
             ),
             requiresApproval: document.getElementById(
                 'resourceTypeRequiresApproval'
             ),
-            isActive: document.getElementById(
-                'resourceTypeIsActive'
-            ),
+            isActive: document.getElementById('resourceTypeIsActive'),
             submit: document.getElementById(
                 'resourceTypeSubmitButton'
             )
@@ -216,8 +188,8 @@ window.App.Pages.Resources.ResourceTypesPage = {
                         this.state.requiresApproval
                     )
             })
-            .done(function (jqXHR) {
-                self.handleSuccess(jqXHR);
+            .done(function (response) {
+                self.handleSuccess(response);
             })
             .fail(function (jqXHR) {
                 self.handleError(jqXHR);
@@ -230,30 +202,18 @@ window.App.Pages.Resources.ResourceTypesPage = {
     /**
      * Handle a successful API response.
      *
-     * @param {jqXHR} jqXHR AJAX response.
+     * @param {Object} response API response data.
      */
-    handleSuccess: function (jqXHR) {
-        var self = this;
+    handleSuccess: function (response) {
+        var items =
+            Array.isArray(response.data)
+                ? response.data
+                : [];
 
-        window.App.Core.Response.handle(
-            jqXHR,
-            {
-                success: function (response) {
-                    var items =
-                        Array.isArray(response.data)
-                            ? response.data
-                            : [];
+        var meta =
+            response.meta || {};
 
-                    var meta =
-                        response.meta || {};
-
-                    self.render(
-                        items,
-                        meta
-                    );
-                }
-            }
-        );
+        this.render(items, meta);
     },
 
     /**
@@ -273,42 +233,49 @@ window.App.Pages.Resources.ResourceTypesPage = {
                         'danger'
                     );
                 },
+
                 authentication: function (response) {
                     self.showAlert(
                         response.message,
                         'danger'
                     );
                 },
+
                 authorization: function (response) {
                     self.showAlert(
                         response.message,
                         'danger'
                     );
                 },
+
                 not_found: function (response) {
                     self.showAlert(
                         response.message,
                         'danger'
                     );
                 },
+
                 conflict: function (response) {
                     self.showAlert(
                         response.message,
                         'danger'
                     );
                 },
+
                 server: function (response) {
                     self.showAlert(
                         response.message,
                         'danger'
                     );
                 },
+
                 network: function (response) {
                     self.showAlert(
                         response.message,
                         'danger'
                     );
                 },
+
                 unknown: function (response) {
                     self.showAlert(
                         response.message,
@@ -411,8 +378,7 @@ window.App.Pages.Resources.ResourceTypesPage = {
         actionsCell.className = 'text-end';
 
         var actions = document.createElement('div');
-        actions.className =
-            'resource-type-actions';
+        actions.className = 'resource-type-actions';
 
         actions.appendChild(
             this.createActionButton(
@@ -551,25 +517,17 @@ window.App.Pages.Resources.ResourceTypesPage = {
 
         window.App.Pages.Resources.ResourceTypes
             .find(id)
-            .done(function (jqXHR) {
-                window.App.Core.Response.handle(
-                    jqXHR,
-                    {
-                        success: function (response) {
-                            var item =
-                                response.data;
+            .done(function (response) {
+                var item = response.data;
 
-                            if (!item) {
-                                return;
-                            }
+                if (!item) {
+                    return;
+                }
 
-                            self.populateForm(item);
+                self.populateForm(item);
 
-                            window.App.Components.Modal.show(
-                                self.elements.modal
-                            );
-                        }
-                    }
+                window.App.Components.Modal.show(
+                    self.elements.modal
                 );
             })
             .fail(function (jqXHR) {
@@ -647,28 +605,8 @@ window.App.Pages.Resources.ResourceTypesPage = {
         }
 
         request
-            .done(function (jqXHR) {
-                window.App.Core.Response.handle(
-                    jqXHR,
-                    {
-                        success: function (response) {
-                            self.showAlert(
-                                response.message ||
-                                    'Resource type saved successfully.',
-                                'success'
-                            );
-
-                            self.hideModal();
-                            self.load();
-                        },
-                        validation: function (response) {
-                            self.showAlert(
-                                response.message,
-                                'danger'
-                            );
-                        }
-                    }
-                );
+            .done(function (response) {
+                self.handleMutationSuccess(response);
             })
             .fail(function (jqXHR) {
                 self.handleError(jqXHR);
@@ -676,6 +614,22 @@ window.App.Pages.Resources.ResourceTypesPage = {
             .always(function () {
                 self.setSubmitting(false);
             });
+    },
+
+    /**
+     * Handle a successful create/update response.
+     *
+     * @param {Object} response API response data.
+     */
+    handleMutationSuccess: function (response) {
+        this.showAlert(
+            response.message ||
+                'Resource type saved successfully.',
+            'success'
+        );
+
+        this.hideModal();
+        this.load();
     },
 
     /**
@@ -694,25 +648,27 @@ window.App.Pages.Resources.ResourceTypesPage = {
                 .deactivate(id);
 
         request
-            .done(function (jqXHR) {
-                window.App.Core.Response.handle(
-                    jqXHR,
-                    {
-                        success: function (response) {
-                            self.showAlert(
-                                response.message ||
-                                    'Resource type status updated.',
-                                'success'
-                            );
-
-                            self.load();
-                        }
-                    }
-                );
+            .done(function (response) {
+                self.handleStatusSuccess(response);
             })
             .fail(function (jqXHR) {
                 self.handleError(jqXHR);
             });
+    },
+
+    /**
+     * Handle a successful status change response.
+     *
+     * @param {Object} response API response data.
+     */
+    handleStatusSuccess: function (response) {
+        this.showAlert(
+            response.message ||
+                'Resource type status updated.',
+            'success'
+        );
+
+        this.load();
     },
 
     /**

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Controllers\AuthController;
 use App\Controllers\ResourceTypeController;
 use App\Controllers\ViewController;
 use App\Core\Application;
@@ -11,6 +12,8 @@ use App\Core\Request;
 use App\Core\Response;
 use App\Core\Router;
 use App\Middleware\AuthMiddleware;
+use App\Policies\PolicyEngine;
+use App\Policies\ResourceTypePolicy;
 use App\Repositories\PermissionRepository;
 use App\Repositories\ResourceTypeRepository;
 use App\Repositories\RoleRepository;
@@ -19,8 +22,7 @@ use App\Security\PasswordHasher;
 use App\Services\AuthService;
 use App\Services\AuthorizationService;
 use App\Services\ResourceTypeService;
-use App\Policies\PolicyEngine;
-use App\Policies\ResourceTypePolicy;
+use App\Validators\AuthValidator;
 use App\Validators\ResourceTypeValidator;
 
 require dirname(__DIR__) . '/vendor/autoload.php';
@@ -52,15 +54,25 @@ $authService = new AuthService(
     $passwordHasher
 );
 
+$authValidator = new AuthValidator();
+
+$authController = new AuthController(
+    $request,
+    $authService,
+    $authValidator
+);
+
 $authMiddleware = new AuthMiddleware(
     $authService
 );
 
 $resourceTypeRepository = new ResourceTypeRepository();
 $resourceTypeValidator = new ResourceTypeValidator();
+
 $resourceTypePolicy = new ResourceTypePolicy(
     $authorizationService
 );
+
 $policyEngine = new PolicyEngine();
 
 $resourceTypeService = new ResourceTypeService(
@@ -81,6 +93,28 @@ $router->get(
     function (Request $request) use ($viewController): Response {
         return $viewController->home($request);
     }
+);
+
+$router->get(
+    '/login',
+    function (Request $request) use ($viewController): Response {
+        return $viewController->login($request);
+    }
+);
+
+$router->post(
+    '/api/auth/login',
+    [$authController, 'login']
+);
+
+$router->post(
+    '/api/auth/logout',
+    [$authController, 'logout']
+);
+
+$router->get(
+    '/api/auth/me',
+    [$authController, 'me']
 );
 
 $router->get(

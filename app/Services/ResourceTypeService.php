@@ -102,43 +102,57 @@ final class ResourceTypeService implements ServiceInterface
         $userId = $this->requireUserId($input);
         $isAdmin = $this->isAdmin($userId);
 
+        $policyContext = [
+            'user_id' => $userId,
+            'action' => 'view',
+            'resource_type' => 'resource_type',
+        ];
+
+        if (!$isAdmin) {
+            $policyContext['attributes'] = [
+                'is_active' => true,
+            ];
+        }
+
         $this->policyEngine->enforce(
             $this->policy,
-            [
-                'user_id' => $userId,
-                'action' => 'view',
-                'resource_type' => 'resource_type',
-                'attributes' => [
-                    'is_active' => true,
-                ],
-            ]
+            $policyContext
         );
 
         $filters = [];
 
-        if ($isAdmin && array_key_exists('is_active', $input)) {
-            if (!is_bool($input['is_active'])) {
-                return Result::failure(
-                    'The is_active filter must be a boolean.',
-                    'INVALID_FILTER'
+        if ($isAdmin) {
+            if (array_key_exists('is_active', $input)) {
+                $isActive = $this->normalizeBooleanFilter(
+                    $input['is_active']
                 );
-            }
 
-            $filters['is_active'] = $input['is_active'];
+                if ($isActive === null) {
+                    return Result::failure(
+                        'The is_active filter must be a boolean.',
+                        'INVALID_FILTER'
+                    );
+                }
+
+                $filters['is_active'] = $isActive;
+            }
         } else {
             $filters['is_active'] = true;
         }
 
         if (array_key_exists('requires_approval', $input)) {
-            if (!is_bool($input['requires_approval'])) {
+            $requiresApproval = $this->normalizeBooleanFilter(
+                $input['requires_approval']
+            );
+
+            if ($requiresApproval === null) {
                 return Result::failure(
                     'The requires_approval filter must be a boolean.',
                     'INVALID_FILTER'
                 );
             }
 
-            $filters['requires_approval'] =
-                $input['requires_approval'];
+            $filters['requires_approval'] = $requiresApproval;
         }
 
         $limit = $this->normalizeLimit(
@@ -161,7 +175,9 @@ final class ResourceTypeService implements ServiceInterface
 
         $criteria = new SearchCriteria(
             filters: $filters,
-            sort: $this->normalizeSort($input['sort'] ?? []),
+            sort: $this->normalizeSort(
+                $input['sort'] ?? []
+            ),
             limit: $limit,
             offset: $offset,
             search: $this->normalizeSearch(
@@ -181,8 +197,9 @@ final class ResourceTypeService implements ServiceInterface
 
         return Result::success(
             array_map(
-                static fn (ResourceType $resourceType): array =>
-                    $resourceType->toArray(),
+                static fn (
+                    ResourceType $resourceType
+                ): array => $resourceType->toArray(),
                 $result['items']
             ),
             'Resource types retrieved successfully.',
@@ -238,7 +255,9 @@ final class ResourceTypeService implements ServiceInterface
             isActive: $data['is_active']
         );
 
-        $created = $this->repository->create($resourceType);
+        $created = $this->repository->create(
+            $resourceType
+        );
 
         return Result::success(
             $created->toArray(),
@@ -310,7 +329,9 @@ final class ResourceTypeService implements ServiceInterface
             $data['is_active']
         );
 
-        $updated = $this->repository->save($resourceType);
+        $updated = $this->repository->save(
+            $resourceType
+        );
 
         return Result::success(
             $updated->toArray(),
@@ -342,6 +363,7 @@ final class ResourceTypeService implements ServiceInterface
      * Change the active state of a resource type.
      *
      * @param array<string, mixed> $input
+     * @param bool $isActive
      */
     private function setActiveState(
         array $input,
@@ -422,7 +444,8 @@ final class ResourceTypeService implements ServiceInterface
             'description' => $input['description'] ?? null,
             'requires_approval' =>
                 $input['requires_approval'] ?? false,
-            'is_active' => $input['is_active'] ?? true,
+            'is_active' =>
+                $input['is_active'] ?? true,
         ];
     }
 
@@ -438,28 +461,58 @@ final class ResourceTypeService implements ServiceInterface
         ResourceType $resourceType
     ): array {
         return [
-            'name' => array_key_exists('name', $input)
+            'name' => array_key_exists(
+                'name',
+                $input
+            )
                 ? $input['name']
                 : $resourceType->getName(),
 
-            'description' =>
-                array_key_exists('description', $input)
-                    ? $input['description']
-                    : $resourceType->getDescription(),
+            'description' => array_key_exists(
+                'description',
+                $input
+            )
+                ? $input['description']
+                : $resourceType->getDescription(),
 
-            'requires_approval' =>
-                array_key_exists(
-                    'requires_approval',
-                    $input
-                )
-                    ? $input['requires_approval']
-                    : $resourceType->requiresApproval(),
+            'requires_approval' => array_key_exists(
+                'requires_approval',
+                $input
+            )
+                ? $input['requires_approval']
+                : $resourceType->requiresApproval(),
 
-            'is_active' =>
-                array_key_exists('is_active', $input)
-                    ? $input['is_active']
-                    : $resourceType->isActive(),
+            'is_active' => array_key_exists(
+                'is_active',
+                $input
+            )
+                ? $input['is_active']
+                : $resourceType->isActive(),
         ];
+    }
+
+    /**
+     * Normalize a boolean filter received through HTTP input.
+     *
+     * @param mixed $value
+     * @return bool|null
+     */
+    private function normalizeBooleanFilter(
+        mixed $value
+    ): ?bool {
+        if (is_bool($value)) {
+            return $value;
+        }
+
+        if (!is_string($value)) {
+            return null;
+        }
+
+        return match (strtolower(trim($value))) {
+            'true', '1' => true,
+            'false', '0' => false,
+            default => null,
+        };
     }
 
     /**
@@ -642,7 +695,8 @@ final class ResourceTypeService implements ServiceInterface
                 continue;
             }
 
-            $normalized[$column] = strtoupper($direction);
+            $normalized[$column] =
+                strtoupper($direction);
         }
 
         return $normalized;
