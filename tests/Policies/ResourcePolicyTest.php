@@ -10,6 +10,13 @@ use App\Repositories\PermissionRepository;
 use App\Repositories\RoleRepository;
 use App\Services\AuthorizationService;
 
+/**
+ * Assert that two resource policy results are identical.
+ *
+ * @param mixed $expected Expected policy result.
+ * @param mixed $actual Actual policy result.
+ * @param string $message Test description.
+ */
 function assertResourcePolicySame(
     mixed $expected,
     mixed $actual,
@@ -173,7 +180,7 @@ assertResourcePolicySame(
             'resource_id' => 1,
         ])
     ),
-    'Supervisor cannot update resources without permission'
+    'Supervisor cannot update resources without scope'
 );
 
 assertResourcePolicySame(
@@ -186,7 +193,35 @@ assertResourcePolicySame(
             'resource_id' => 1,
         ])
     ),
-    'Supervisor cannot delete resources without permission'
+    'Supervisor cannot delete resources without scope'
+);
+
+assertResourcePolicySame(
+    false,
+    $policy->can(
+        AuthorizationContext::fromArray([
+            'user_id' => 2,
+            'action' => 'update',
+            'resource_type' => 'resource',
+            'resource_id' => 1,
+            'manager_id' => 3,
+        ])
+    ),
+    'User cannot update resources outside manager scope'
+);
+
+assertResourcePolicySame(
+    false,
+    $policy->can(
+        AuthorizationContext::fromArray([
+            'user_id' => 2,
+            'action' => 'delete',
+            'resource_type' => 'resource',
+            'resource_id' => 1,
+            'supervisor_id' => 3,
+        ])
+    ),
+    'User cannot delete resources outside supervisor scope'
 );
 
 assertResourcePolicySame(
