@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Controllers\AuthController;
 use App\Controllers\LocationController;
+use App\Controllers\ResourceController;
 use App\Controllers\ResourceTypeController;
 use App\Controllers\ViewController;
 use App\Core\Application;
@@ -15,9 +16,11 @@ use App\Core\Router;
 use App\Middleware\AuthMiddleware;
 use App\Policies\LocationPolicy;
 use App\Policies\PolicyEngine;
+use App\Policies\ResourcePolicy;
 use App\Policies\ResourceTypePolicy;
 use App\Repositories\LocationRepository;
 use App\Repositories\PermissionRepository;
+use App\Repositories\ResourceRepository;
 use App\Repositories\ResourceTypeRepository;
 use App\Repositories\RoleRepository;
 use App\Repositories\UserRepository;
@@ -25,9 +28,11 @@ use App\Security\PasswordHasher;
 use App\Services\AuthService;
 use App\Services\AuthorizationService;
 use App\Services\LocationService;
+use App\Services\ResourceService;
 use App\Services\ResourceTypeService;
 use App\Validators\AuthValidator;
 use App\Validators\LocationValidator;
+use App\Validators\ResourceValidator;
 use App\Validators\ResourceTypeValidator;
 
 require dirname(__DIR__) . '/vendor/autoload.php';
@@ -113,6 +118,25 @@ $locationController = new LocationController(
     $locationService
 );
 
+$resourceRepository = new ResourceRepository();
+$resourceValidator = new ResourceValidator();
+
+$resourcePolicy = new ResourcePolicy(
+    $authorizationService
+);
+
+$resourceService = new ResourceService(
+    $resourceRepository,
+    $resourceValidator,
+    $resourcePolicy,
+    $policyEngine
+);
+
+$resourceController = new ResourceController(
+    $request,
+    $resourceService
+);
+
 $router->get(
     '/',
     function (Request $request) use ($viewController): Response {
@@ -157,6 +181,14 @@ $router->get(
     [$authMiddleware]
 );
 
+$router->get(
+    '/resources',
+    function (Request $request) use ($viewController): Response {
+        return $viewController->resources($request);
+    },
+    [$authMiddleware]
+);
+
 $registerApiRoutes = require dirname(__DIR__) . '/routes/api.php';
 
 $registerApiRoutes(
@@ -164,6 +196,7 @@ $registerApiRoutes(
     $authController,
     $resourceTypeController,
     $locationController,
+    $resourceController,
     $authMiddleware
 );
 
