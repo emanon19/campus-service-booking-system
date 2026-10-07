@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Repositories;
 
 use App\Models\Resource;
+use App\Support\SearchCriteria;
 
 interface ResourceRepositoryInterface
 {
@@ -31,6 +32,19 @@ interface ResourceRepositoryInterface
      * @return bool
      */
     public function existsByLocationId(int $locationId): bool;
+
+    /**
+     * Search resources using the supplied criteria.
+     *
+     * @param SearchCriteria $criteria Search criteria.
+     * @return array{
+     *     items: Resource[],
+     *     total: int,
+     *     limit: ?int,
+     *     offset: ?int
+     * }
+     */
+    public function search(SearchCriteria $criteria): array;
 
     /**
      * @param Resource $resource

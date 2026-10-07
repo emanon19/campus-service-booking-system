@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Repositories;
 
 use App\Models\Resource;
+use App\Support\SearchCriteria;
+use App\Support\SearchCriteriaBuilder;
 use InvalidArgumentException;
 use RuntimeException;
 
@@ -86,6 +88,107 @@ final class ResourceRepository extends BaseRepository implements ResourceReposit
     }
 
     /**
+     * Search resources using filters, search, sorting and pagination.
+     *
+     * @param SearchCriteria $criteria Search criteria.
+     * @return array{
+     *     items: Resource[],
+     *     total: int,
+     *     limit: ?int,
+     *     offset: ?int
+     * }
+     */
+    public function search(SearchCriteria $criteria): array
+    {
+        $criteriaBuilder = new SearchCriteriaBuilder(
+            [
+                'name' => '"name"',
+                'code' => '"code"',
+                'status' => '"status"',
+                'created_at' => '"created_at"',
+                'updated_at' => '"updated_at"',
+            ],
+            [
+                '"name"',
+                '"code"',
+            ]
+        );
+
+        $filterResult = $criteriaBuilder->buildFilters(
+            $criteria->filters(),
+            [
+                'resource_type_id' => '"resource_type_id"',
+                'location_id' => '"location_id"',
+                'status' => '"status"',
+                'is_active' => '"is_active"',
+            ]
+        );
+
+        $searchResult = $criteriaBuilder->buildSearch(
+            $criteria->search()
+        );
+
+        $conditions = [];
+
+        if ($filterResult['sql'] !== '') {
+            $conditions[] = substr(
+                $filterResult['sql'],
+                strlen('WHERE ')
+            );
+        }
+
+        if ($searchResult['sql'] !== '') {
+            $conditions[] = $searchResult['sql'];
+        }
+
+        $whereSql = $conditions !== []
+            ? 'WHERE ' . implode(' AND ', $conditions)
+            : '';
+
+        $parameters = array_merge(
+            $filterResult['parameters'],
+            $searchResult['parameters']
+        );
+
+        $table = $this->quoteIdentifier($this->table);
+
+        $total = (int) $this->fetchColumn(
+            sprintf(
+                'SELECT COUNT(*)
+                 FROM %s
+                 %s',
+                $table,
+                $whereSql
+            ),
+            $parameters
+        );
+
+        $sql = sprintf(
+            'SELECT *
+             FROM %s
+             %s
+             %s
+             %s',
+            $table,
+            $whereSql,
+            $criteriaBuilder->buildSort($criteria),
+            $criteriaBuilder->buildPagination($criteria)
+        );
+
+        $rows = $this->fetchAll($sql, $parameters);
+
+        return [
+            'items' => array_map(
+                fn (array $row): Resource => $this->hydrate($row),
+                $rows
+            ),
+            'total' => $total,
+            'limit' => $criteria->limit(),
+            'offset' => $criteria->offset(),
+        ];
+    }
+
+    /**
      * @param Resource $resource
      * @return Resource
      */
@@ -109,7 +212,9 @@ final class ResourceRepository extends BaseRepository implements ResourceReposit
         $created = $this->findById((int) $id);
 
         if ($created === null) {
-            throw new RuntimeException('Resource was created but could not be retrieved.');
+            throw new RuntimeException(
+                'Resource was created but could not be retrieved.'
+            );
         }
 
         return $created;
@@ -150,7 +255,9 @@ final class ResourceRepository extends BaseRepository implements ResourceReposit
         $updated = $this->findById($id);
 
         if ($updated === null) {
-            throw new RuntimeException('Resource could not be retrieved after update.');
+            throw new RuntimeException(
+                'Resource could not be retrieved after update.'
+            );
         }
 
         return $updated;
