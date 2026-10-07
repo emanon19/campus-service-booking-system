@@ -1,0 +1,55 @@
+.locations-page {
+    width: 100%;
+}
+
+.locations-toolbar {
+    padding-bottom: 0.25rem;
+}
+
+.locations-loading {
+    padding: 2rem 1rem;
+    text-align: center;
+    color: var(--bs-secondary-color);
+}
+
+.locations-page .table th {
+    white-space: nowrap;
+}
+
+.locations-page .table td {
+    vertical-align: middle;
+}
+
+.location-description {
+    max-width: 320px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.location-actions {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.375rem;
+}
+
+.location-actions .btn {
+    white-space: nowrap;
+}
+
+.location-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+@media (max-width: 767.98px) {
+    .location-description {
+        max-width: 180px;
+    }
+
+    .location-actions {
+        flex-wrap: wrap;
+    }
+}

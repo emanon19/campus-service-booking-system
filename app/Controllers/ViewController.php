@@ -109,6 +109,41 @@ final class ViewController
     }
 
     /**
+     * Render the location management page.
+     *
+     * @param Request $request Current HTTP request.
+     * @return Response Location page response.
+     */
+    public function locations(
+        Request $request
+    ): Response {
+        return Response::make(
+            $this->view->renderLayout(
+                'pages/locations',
+                [
+                    'title' => 'Locations',
+                    'baseUrl' => $this->resolveBaseUrl(
+                        $request
+                    ),
+                    'csrfToken' => null,
+                    'styles' => [
+                        'assets/css/locations.css',
+                    ],
+                    'scripts' => [
+                        'assets/js/pages/resources/locations.js',
+                        'assets/js/pages/resources/locations-ui.js',
+                    ],
+                ]
+            ),
+            200,
+            [
+                'Content-Type' =>
+                    'text/html; charset=UTF-8',
+            ]
+        );
+    }
+
+    /**
      * Resolve the application base URL.
      *
      * @param Request $request Current HTTP request.

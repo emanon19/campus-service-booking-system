@@ -149,6 +149,14 @@ $router->get(
     [$authMiddleware]
 );
 
+$router->get(
+    '/locations',
+    function (Request $request) use ($viewController): Response {
+        return $viewController->locations($request);
+    },
+    [$authMiddleware]
+);
+
 $registerApiRoutes = require dirname(__DIR__) . '/routes/api.php';
 
 $registerApiRoutes(
