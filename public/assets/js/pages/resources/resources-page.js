@@ -154,18 +154,16 @@ window.App.Pages.Resources.ResourcesPage = {
                 response
             );
 
-        if (!data) {
-            data = {};
-        }
-
         var items =
-            Array.isArray(data.items)
-                ? data.items
+            Array.isArray(data)
+                ? data
                 : [];
 
         var total =
-            Number.isInteger(data.total)
-                ? data.total
+            Number.isInteger(
+                response.raw?.meta?.total
+            )
+                ? response.raw.meta.total
                 : 0;
 
         this.renderRows(items);
@@ -202,7 +200,7 @@ window.App.Pages.Resources.ResourcesPage = {
         if (resources.length === 0) {
             body.innerHTML =
                 '<tr data-resource-state="empty">' +
-                '<td colspan="8" ' +
+                '<td colspan="9" ' +
                 'class="text-center py-5 text-muted">' +
                 'No resources found.' +
                 '</td>' +
@@ -599,7 +597,7 @@ window.App.Pages.Resources.ResourcesPage = {
 
         body.innerHTML =
             '<tr data-resource-state="loading">' +
-            '<td colspan="8" ' +
+            '<td colspan="9" ' +
             'class="text-center py-5 text-muted">' +
             'Loading resources...' +
             '</td>' +

@@ -21,7 +21,26 @@ window.App.Pages.Resources.Resources = {
             return page.dataset.apiUrl.replace(/\/+$/, '');
         }
 
-        return this.API_BASE;
+        var pathname =
+            window.location.pathname || '';
+
+        var resourcesPath =
+            pathname.replace(
+                /\/resources\/?$/,
+                ''
+            );
+
+        if (resourcesPath === '') {
+            return this.API_BASE;
+        }
+
+        return (
+            resourcesPath +
+            '/api/resources'
+        ).replace(
+            /\/{2,}/g,
+            '/'
+        );
     },
 
     list: function (params) {
@@ -71,12 +90,22 @@ window.App.Pages.Resources.Resources = {
         );
     },
 
+    deactivate: function (id) {
+        return this.request(
+            'PATCH',
+            this.buildUrl(id) +
+            '/deactivate'
+        );
+    },
+
     request: function (method, url, options) {
         options = options || {};
         options.method = method;
         options.url = url;
 
-        return window.App.Core.Ajax.request(options);
+        return window.App.Core.Ajax.request(
+            options
+        );
     },
 
     handle: function (jqXHR, handlers) {

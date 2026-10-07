@@ -6,7 +6,11 @@ declare(strict_types=1);
 <div
     class="container-fluid py-4"
     id="resourcesPage"
-    data-api-url="/api/resources"
+    data-api-url="<?= htmlspecialchars(
+        $baseUrl . '/api/resources',
+        ENT_QUOTES,
+        'UTF-8'
+    ) ?>"
 >
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
         <div>
