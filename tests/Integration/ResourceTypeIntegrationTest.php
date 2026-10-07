@@ -38,7 +38,8 @@ $service = new ResourceTypeService(
     $repository,
     $validator,
     $policy,
-    $policyEngine
+    $policyEngine,
+    $authorizationService
 );
 
 $db = Database::getInstance()->getConnection();

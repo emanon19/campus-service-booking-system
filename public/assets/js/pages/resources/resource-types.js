@@ -8,15 +8,40 @@ window.App.Pages.Resources.ResourceTypes = {
     API_BASE: '/api/resource-types',
 
     /**
+     * Resolve the resource type API base URL.
+     *
+     * @return {string} API base URL.
+     */
+    getApiBase: function () {
+        var page =
+            document.getElementById('resourceTypesPage');
+
+        if (
+            page &&
+            page.dataset &&
+            typeof page.dataset.apiUrl === 'string' &&
+            page.dataset.apiUrl.trim() !== ''
+        ) {
+            return page.dataset.apiUrl.replace(/\/+$/, '');
+        }
+
+        return this.API_BASE;
+    },
+
+    /**
      * List resource types.
      *
      * @param {Object} params Query parameters.
      * @return {jqXHR} AJAX request.
      */
     list: function (params) {
-        return this.request('GET', this.API_BASE, {
-            data: this.cleanParams(params || {})
-        });
+        return this.request(
+            'GET',
+            this.getApiBase(),
+            {
+                data: this.cleanParams(params || {})
+            }
+        );
     },
 
     /**
@@ -41,7 +66,7 @@ window.App.Pages.Resources.ResourceTypes = {
     create: function (data) {
         return this.request(
             'POST',
-            this.API_BASE,
+            this.getApiBase(),
             {
                 data: data
             }
@@ -134,7 +159,11 @@ window.App.Pages.Resources.ResourceTypes = {
             );
         }
 
-        return this.API_BASE + '/' + encodeURIComponent(id);
+        return (
+            this.getApiBase() +
+            '/' +
+            encodeURIComponent(id)
+        );
     },
 
     /**
@@ -174,9 +203,7 @@ window.App.Pages.Resources.ResourceTypes = {
      * @return {boolean} True when valid.
      */
     isValidId: function (id) {
-        if (
-            typeof id === 'number'
-        ) {
+        if (typeof id === 'number') {
             return (
                 Number.isInteger(id) &&
                 id > 0

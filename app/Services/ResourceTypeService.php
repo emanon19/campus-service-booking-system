@@ -11,6 +11,7 @@ use App\Models\ResourceType;
 use App\Policies\PolicyEngine;
 use App\Policies\ResourceTypePolicy;
 use App\Repositories\ResourceTypeRepositoryInterface;
+use App\Security\RoleNames;
 use App\Support\SearchCriteria;
 use App\Validators\ResourceTypeValidator;
 
@@ -20,7 +21,8 @@ final class ResourceTypeService implements ServiceInterface
         private readonly ResourceTypeRepositoryInterface $repository,
         private readonly ResourceTypeValidator $validator,
         private readonly ResourceTypePolicy $policy,
-        private readonly PolicyEngine $policyEngine
+        private readonly PolicyEngine $policyEngine,
+        private readonly AuthorizationService $authorizationService
     ) {
     }
 
@@ -98,6 +100,7 @@ final class ResourceTypeService implements ServiceInterface
     public function list(array $input): Result
     {
         $userId = $this->requireUserId($input);
+        $isAdmin = $this->isAdmin($userId);
 
         $this->policyEngine->enforce(
             $this->policy,
@@ -113,7 +116,7 @@ final class ResourceTypeService implements ServiceInterface
 
         $filters = [];
 
-        if (array_key_exists('is_active', $input)) {
+        if ($isAdmin && array_key_exists('is_active', $input)) {
             if (!is_bool($input['is_active'])) {
                 return Result::failure(
                     'The is_active filter must be a boolean.',
@@ -122,7 +125,7 @@ final class ResourceTypeService implements ServiceInterface
             }
 
             $filters['is_active'] = $input['is_active'];
-        } elseif (!$this->isAdmin($userId)) {
+        } else {
             $filters['is_active'] = true;
         }
 
@@ -134,18 +137,47 @@ final class ResourceTypeService implements ServiceInterface
                 );
             }
 
-            $filters['requires_approval'] = $input['requires_approval'];
+            $filters['requires_approval'] =
+                $input['requires_approval'];
+        }
+
+        $limit = $this->normalizeLimit(
+            $input['limit'] ?? null
+        );
+
+        $page = $this->normalizePage(
+            $input['page'] ?? null
+        );
+
+        $offset = $this->normalizeOffset(
+            $input['offset'] ?? null
+        );
+
+        if ($page !== null && $limit !== null) {
+            $offset = ($page - 1) * $limit;
+        } elseif ($limit !== null && $offset !== null) {
+            $page = (int) floor($offset / $limit) + 1;
         }
 
         $criteria = new SearchCriteria(
             filters: $filters,
             sort: $this->normalizeSort($input['sort'] ?? []),
-            limit: $this->normalizeLimit($input['limit'] ?? null),
-            offset: $this->normalizeOffset($input['offset'] ?? null),
-            search: $this->normalizeSearch($input['search'] ?? null)
+            limit: $limit,
+            offset: $offset,
+            search: $this->normalizeSearch(
+                $input['search'] ?? null
+            )
         );
 
         $result = $this->repository->search($criteria);
+
+        $total = $result['total'];
+
+        $currentPage = $page ?? 1;
+
+        $totalPages = $limit !== null && $limit > 0
+            ? (int) ceil($total / $limit)
+            : 1;
 
         return Result::success(
             array_map(
@@ -155,7 +187,10 @@ final class ResourceTypeService implements ServiceInterface
             ),
             'Resource types retrieved successfully.',
             [
-                'total' => $result['total'],
+                'total' => $total,
+                'page' => $currentPage,
+                'per_page' => $limit,
+                'total_pages' => $totalPages,
                 'limit' => $result['limit'],
                 'offset' => $result['offset'],
             ]
@@ -199,8 +234,8 @@ final class ResourceTypeService implements ServiceInterface
             description: $this->normalizeDescription(
                 $data['description'] ?? null
             ),
-            requiresApproval: $data['requires_approval'] ?? false,
-            isActive: $data['is_active'] ?? true
+            requiresApproval: $data['requires_approval'],
+            isActive: $data['is_active']
         );
 
         $created = $this->repository->create($resourceType);
@@ -241,7 +276,11 @@ final class ResourceTypeService implements ServiceInterface
             ]
         );
 
-        $data = $this->resourceData($input);
+        $data = $this->updateData(
+            $input,
+            $resourceType
+        );
+
         $data['id'] = $id;
 
         $this->validator->validate($data);
@@ -256,16 +295,19 @@ final class ResourceTypeService implements ServiceInterface
         }
 
         $resourceType->setName($name);
+
         $resourceType->setDescription(
             $this->normalizeDescription(
-                $data['description'] ?? null
+                $data['description']
             )
         );
+
         $resourceType->setRequiresApproval(
-            $data['requires_approval'] ?? false
+            $data['requires_approval']
         );
+
         $resourceType->setActive(
-            $data['is_active'] ?? $resourceType->isActive()
+            $data['is_active']
         );
 
         $updated = $this->repository->save($resourceType);
@@ -378,8 +420,45 @@ final class ResourceTypeService implements ServiceInterface
         return [
             'name' => $input['name'] ?? null,
             'description' => $input['description'] ?? null,
-            'requires_approval' => $input['requires_approval'] ?? false,
+            'requires_approval' =>
+                $input['requires_approval'] ?? false,
             'is_active' => $input['is_active'] ?? true,
+        ];
+    }
+
+    /**
+     * Extract update data while preserving omitted fields.
+     *
+     * @param array<string, mixed> $input
+     * @param ResourceType $resourceType
+     * @return array<string, mixed>
+     */
+    private function updateData(
+        array $input,
+        ResourceType $resourceType
+    ): array {
+        return [
+            'name' => array_key_exists('name', $input)
+                ? $input['name']
+                : $resourceType->getName(),
+
+            'description' =>
+                array_key_exists('description', $input)
+                    ? $input['description']
+                    : $resourceType->getDescription(),
+
+            'requires_approval' =>
+                array_key_exists(
+                    'requires_approval',
+                    $input
+                )
+                    ? $input['requires_approval']
+                    : $resourceType->requiresApproval(),
+
+            'is_active' =>
+                array_key_exists('is_active', $input)
+                    ? $input['is_active']
+                    : $resourceType->isActive(),
         ];
     }
 
@@ -463,9 +542,11 @@ final class ResourceTypeService implements ServiceInterface
             return null;
         }
 
-        return trim((string) $description) === ''
+        $description = trim((string) $description);
+
+        return $description === ''
             ? null
-            : trim((string) $description);
+            : $description;
     }
 
     /**
@@ -480,9 +561,11 @@ final class ResourceTypeService implements ServiceInterface
             return null;
         }
 
-        return trim((string) $search) === ''
+        $search = trim((string) $search);
+
+        return $search === ''
             ? null
-            : trim((string) $search);
+            : $search;
     }
 
     /**
@@ -500,6 +583,23 @@ final class ResourceTypeService implements ServiceInterface
         $limit = (int) $limit;
 
         return $limit > 0 ? $limit : null;
+    }
+
+    /**
+     * Normalize the search page.
+     *
+     * @param mixed $page
+     */
+    private function normalizePage(
+        mixed $page
+    ): ?int {
+        if ($page === null || $page === '') {
+            return null;
+        }
+
+        $page = (int) $page;
+
+        return $page > 0 ? $page : null;
     }
 
     /**
@@ -555,13 +655,9 @@ final class ResourceTypeService implements ServiceInterface
      */
     private function isAdmin(int $userId): bool
     {
-        return $this->policyEngine->check(
-            $this->policy,
-            [
-                'user_id' => $userId,
-                'action' => 'update',
-                'resource_type' => 'resource_type',
-            ]
+        return $this->authorizationService->hasRole(
+            $userId,
+            RoleNames::ADMIN
         );
     }
 }

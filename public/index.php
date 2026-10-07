@@ -67,7 +67,8 @@ $resourceTypeService = new ResourceTypeService(
     $resourceTypeRepository,
     $resourceTypeValidator,
     $resourceTypePolicy,
-    $policyEngine
+    $policyEngine,
+    $authorizationService
 );
 
 $resourceTypeController = new ResourceTypeController(

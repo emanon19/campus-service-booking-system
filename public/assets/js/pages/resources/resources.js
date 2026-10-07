@@ -239,17 +239,17 @@ window.App.Pages.Resources.ResourceTypesPage = {
             jqXHR,
             {
                 success: function (response) {
-                    var data =
-                        response.data || {};
-
                     var items =
-                        Array.isArray(data.items)
-                            ? data.items
+                        Array.isArray(response.data)
+                            ? response.data
                             : [];
+
+                    var meta =
+                        response.meta || {};
 
                     self.render(
                         items,
-                        data.meta || {}
+                        meta
                     );
                 }
             }
