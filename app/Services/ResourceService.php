@@ -6,10 +6,10 @@ namespace App\Services;
 
 use App\Core\Result;
 use App\Models\Resource;
-use App\Policies\AuthorizationContext;
 use App\Policies\PolicyEngine;
 use App\Policies\ResourcePolicy;
 use App\Repositories\ResourceRepositoryInterface;
+use App\Support\SearchCriteria;
 use App\Validators\ResourceValidator;
 use InvalidArgumentException;
 
@@ -53,6 +53,7 @@ final class ResourceService implements ServiceInterface
         }
 
         return match ($action) {
+            'list' => $this->list((int) $userId, $input),
             'view' => $this->view((int) $userId, $input),
             'create' => $this->create((int) $userId, $input),
             'update' => $this->update((int) $userId, $input),
@@ -65,6 +66,258 @@ final class ResourceService implements ServiceInterface
                 )
             ),
         };
+    }
+
+    /**
+     * List resources.
+     *
+     * @param int $userId Authenticated user ID.
+     * @param array<string, mixed> $input Service input.
+     * @return Result Operation result.
+     */
+    private function list(
+        int $userId,
+        array $input
+    ): Result {
+        $this->authorize(
+            $userId,
+            'view',
+            null,
+            null,
+            $this->authorizationAttributes($input)
+        );
+
+        $criteria = new SearchCriteria(
+            $this->listFilters($input),
+            $this->listSort($input),
+            $this->listLimit($input),
+            $this->listOffset($input),
+            $this->listSearch($input)
+        );
+
+        $result = $this->repository->search($criteria);
+
+        return Result::success(
+            array_map(
+                static fn (Resource $resource): array =>
+                    $resource->toArray(),
+                $result['items']
+            ),
+            'Resources retrieved successfully.',
+            [
+                'total' => $result['total'],
+                'limit' => $result['limit'],
+                'offset' => $result['offset'],
+            ]
+        );
+    }
+
+    /**
+     * Build resource list filters.
+     *
+     * @param array<string, mixed> $input Service input.
+     * @return array<string, mixed> Resource filters.
+     */
+    private function listFilters(
+        array $input
+    ): array {
+        $filters = [];
+
+        foreach (
+            [
+                'resource_type_id',
+                'location_id',
+                'status',
+                'is_active',
+            ] as $field
+        ) {
+            if (array_key_exists($field, $input)) {
+                $filters[$field] = $input[$field];
+            }
+        }
+
+        return $filters;
+    }
+
+    /**
+     * Build resource list sorting.
+     *
+     * @param array<string, mixed> $input Service input.
+     * @return array<string, string> Resource sorting.
+     */
+    private function listSort(
+        array $input
+    ): array {
+        $sortBy = $input['sort_by'] ?? null;
+        $sortDirection = $input['sort_direction'] ?? null;
+
+        if ($sortBy === null && $sortDirection === null) {
+            return [];
+        }
+
+        if (
+            !is_string($sortBy)
+            || trim($sortBy) === ''
+        ) {
+            throw new InvalidArgumentException(
+                'Resource sort field must be a non-empty string.'
+            );
+        }
+
+        if (
+            !is_string($sortDirection)
+            || trim($sortDirection) === ''
+        ) {
+            throw new InvalidArgumentException(
+                'Resource sort direction must be a non-empty string.'
+            );
+        }
+
+        return [
+            $sortBy => strtoupper(trim($sortDirection)),
+        ];
+    }
+
+    /**
+     * Get the resource list search term.
+     *
+     * @param array<string, mixed> $input Service input.
+     * @return string|null Search term.
+     */
+    private function listSearch(
+        array $input
+    ): ?string {
+        if (!array_key_exists('search', $input)) {
+            return null;
+        }
+
+        if (!is_string($input['search'])) {
+            throw new InvalidArgumentException(
+                'Resource search must be a string.'
+            );
+        }
+
+        $search = trim($input['search']);
+
+        return $search !== '' ? $search : null;
+    }
+
+    /**
+     * Get the resource list limit.
+     *
+     * @param array<string, mixed> $input Service input.
+     * @return int|null Pagination limit.
+     */
+    private function listLimit(
+        array $input
+    ): ?int {
+        return $this->optionalPositiveInt(
+            $input['limit'] ?? null,
+            'Resource list limit'
+        );
+    }
+
+    /**
+     * Get the resource list offset.
+     *
+     * @param array<string, mixed> $input Service input.
+     * @return int|null Pagination offset.
+     */
+    private function listOffset(
+        array $input
+    ): ?int {
+        return $this->optionalNonNegativeInt(
+            $input['offset'] ?? null,
+            'Resource list offset'
+        );
+    }
+
+    /**
+     * Convert an optional value to a positive integer.
+     *
+     * @param mixed $value Input value.
+     * @param string $field Field name.
+     * @return int|null Normalized value.
+     */
+    private function optionalPositiveInt(
+        mixed $value,
+        string $field
+    ): ?int {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        if (
+            !is_int($value)
+            && !(
+                is_string($value)
+                && ctype_digit($value)
+            )
+        ) {
+            throw new InvalidArgumentException(
+                sprintf(
+                    '%s must be a positive integer.',
+                    $field
+                )
+            );
+        }
+
+        $value = (int) $value;
+
+        if ($value <= 0) {
+            throw new InvalidArgumentException(
+                sprintf(
+                    '%s must be a positive integer.',
+                    $field
+                )
+            );
+        }
+
+        return $value;
+    }
+
+    /**
+     * Convert an optional value to a non-negative integer.
+     *
+     * @param mixed $value Input value.
+     * @param string $field Field name.
+     * @return int|null Normalized value.
+     */
+    private function optionalNonNegativeInt(
+        mixed $value,
+        string $field
+    ): ?int {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        if (
+            !is_int($value)
+            && !(
+                is_string($value)
+                && ctype_digit($value)
+            )
+        ) {
+            throw new InvalidArgumentException(
+                sprintf(
+                    '%s must be a non-negative integer.',
+                    $field
+                )
+            );
+        }
+
+        $value = (int) $value;
+
+        if ($value < 0) {
+            throw new InvalidArgumentException(
+                sprintf(
+                    '%s must be a non-negative integer.',
+                    $field
+                )
+            );
+        }
+
+        return $value;
     }
 
     /**

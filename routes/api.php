@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Controllers\AuthController;
 use App\Controllers\LocationController;
+use App\Controllers\ResourceController;
 use App\Controllers\ResourceTypeController;
 use App\Core\Router;
 use App\Middleware\AuthMiddleware;
@@ -15,6 +16,7 @@ use App\Middleware\AuthMiddleware;
  * @param AuthController $authController Authentication controller.
  * @param ResourceTypeController $resourceTypeController Resource type controller.
  * @param LocationController $locationController Location controller.
+ * @param ResourceController $resourceController Resource controller.
  * @param AuthMiddleware $authMiddleware Authentication middleware.
  */
 return static function (
@@ -22,6 +24,7 @@ return static function (
     AuthController $authController,
     ResourceTypeController $resourceTypeController,
     LocationController $locationController,
+    ResourceController $resourceController,
     AuthMiddleware $authMiddleware
 ): void {
     $router->post(
@@ -108,6 +111,42 @@ return static function (
     $router->patch(
         '/api/locations/{id}/deactivate',
         [$locationController, 'deactivate'],
+        [$authMiddleware]
+    );
+
+    $router->get(
+        '/api/resources',
+        [$resourceController, 'index'],
+        [$authMiddleware]
+    );
+
+    $router->get(
+        '/api/resources/{id}',
+        [$resourceController, 'show'],
+        [$authMiddleware]
+    );
+
+    $router->post(
+        '/api/resources',
+        [$resourceController, 'store'],
+        [$authMiddleware]
+    );
+
+    $router->put(
+        '/api/resources/{id}',
+        [$resourceController, 'update'],
+        [$authMiddleware]
+    );
+
+    $router->delete(
+        '/api/resources/{id}',
+        [$resourceController, 'destroy'],
+        [$authMiddleware]
+    );
+
+    $router->patch(
+        '/api/resources/{id}/deactivate',
+        [$resourceController, 'deactivate'],
         [$authMiddleware]
     );
 };
