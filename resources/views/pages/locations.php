@@ -63,7 +63,7 @@ declare(strict_types=1);
 
                 <div class="col-12 col-md-3">
                     <label
-                        for="locationBuilding"
+                        for="locationBuildingFilter"
                         class="form-label"
                     >
                         Building
@@ -72,7 +72,7 @@ declare(strict_types=1);
                     <input
                         type="text"
                         class="form-control"
-                        id="locationBuilding"
+                        id="locationBuildingFilter"
                         placeholder="Building"
                         maxlength="150"
                     >
@@ -80,7 +80,7 @@ declare(strict_types=1);
 
                 <div class="col-12 col-md-2">
                     <label
-                        for="locationFloor"
+                        for="locationFloorFilter"
                         class="form-label"
                     >
                         Floor
@@ -89,7 +89,7 @@ declare(strict_types=1);
                     <input
                         type="text"
                         class="form-control"
-                        id="locationFloor"
+                        id="locationFloorFilter"
                         placeholder="Floor"
                         maxlength="50"
                     >

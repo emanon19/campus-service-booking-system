@@ -64,7 +64,7 @@ window.App.Pages.Resources.LocationsUI = {
             }
         );
 
-        $('#locationBuilding').on(
+        $('#locationBuildingFilter').on(
             'input',
             function () {
                 self.state.page = 1;
@@ -72,7 +72,7 @@ window.App.Pages.Resources.LocationsUI = {
             }
         );
 
-        $('#locationFloor').on(
+        $('#locationFloorFilter').on(
             'input',
             function () {
                 self.state.page = 1;
@@ -101,7 +101,10 @@ window.App.Pages.Resources.LocationsUI = {
                 }
 
                 if (action === 'toggle') {
-                    self.toggle(id, button.data('active'));
+                    self.toggle(
+                        id,
+                        button.data('active')
+                    );
                 }
             }
         );
@@ -168,15 +171,19 @@ window.App.Pages.Resources.LocationsUI = {
 
         var params = {
             page: this.state.page,
-            per_page: this.state.perPage,
+            limit: this.state.perPage,
             sort: this.state.sort,
             direction: this.state.direction,
-            keyword:
+            search:
                 $('#locationSearch').val().trim(),
             building:
-                $('#locationBuilding').val().trim(),
+                $('#locationBuildingFilter')
+                    .val()
+                    .trim(),
             floor:
-                $('#locationFloor').val().trim()
+                $('#locationFloorFilter')
+                    .val()
+                    .trim()
         };
 
         if (status === 'true') {
@@ -200,9 +207,11 @@ window.App.Pages.Resources.LocationsUI = {
         var data =
             window.App.Core.Response.getData(response);
 
-        var items = Array.isArray(data?.items)
-            ? data.items
+        var items = Array.isArray(data)
+            ? data
             : [];
+
+        var meta = response?.meta || null;
 
         this.renderTable(items);
 
@@ -214,7 +223,7 @@ window.App.Pages.Resources.LocationsUI = {
             $('#locationTableContainer').removeClass('d-none');
         }
 
-        this.renderPagination(data);
+        this.renderPagination(meta);
     },
 
     /**
@@ -224,7 +233,6 @@ window.App.Pages.Resources.LocationsUI = {
      * @return {void}
      */
     renderTable: function (items) {
-        var self = this;
         var tbody = $('#locationTableBody');
 
         tbody.empty();
@@ -240,16 +248,9 @@ window.App.Pages.Resources.LocationsUI = {
                 ? 'text-bg-success'
                 : 'text-bg-secondary';
 
-            var toggleAction = active
-                ? 'deactivate'
-                : 'activate';
-
             var toggleLabel = active
                 ? 'Deactivate'
                 : 'Activate';
-
-            var description =
-                location.description || '';
 
             var row = $('<tr>');
 
@@ -343,24 +344,24 @@ window.App.Pages.Resources.LocationsUI = {
     /**
      * Render pagination.
      *
-     * @param {Object|null} data API data.
+     * @param {Object|null} meta API pagination metadata.
      * @return {void}
      */
-    renderPagination: function (data) {
+    renderPagination: function (meta) {
         var container =
             $('#locationPagination');
 
         container.empty();
 
-        if (!data) {
+        if (!meta) {
             return;
         }
 
         var currentPage =
-            Number(data.page || this.state.page);
+            Number(meta.page || this.state.page);
 
         var totalPages =
-            Number(data.total_pages || 1);
+            Number(meta.total_pages || 1);
 
         if (totalPages <= 1) {
             return;
@@ -824,11 +825,39 @@ window.App.Pages.Resources.LocationsUI = {
      */
     resetFilters: function () {
         $('#locationSearch').val('');
-        $('#locationBuilding').val('');
-        $('#locationFloor').val('');
+        $('#locationBuildingFilter').val('');
+        $('#locationFloorFilter').val('');
         $('#locationStatus').val('');
 
         this.state.page = 1;
         this.load();
     }
 };
+
+(function () {
+    var init = function () {
+        window.App.Pages.Resources.LocationsUI
+            .init();
+    };
+
+    if (
+        window.App.Core &&
+        typeof window.App.Core.ready === 'function'
+    ) {
+        window.App.Core.ready(init);
+        return;
+    }
+
+    if (
+        document.readyState === 'loading'
+    ) {
+        document.addEventListener(
+            'DOMContentLoaded',
+            init
+        );
+
+        return;
+    }
+
+    init();
+})();
