@@ -16,6 +16,9 @@ window.App.Pages.Resources.ResourceTypesPage = {
 
     elements: {},
 
+    /**
+     * Initialize the resource type page.
+     */
     init: function () {
         this.cacheElements();
 
@@ -27,30 +30,59 @@ window.App.Pages.Resources.ResourceTypesPage = {
         this.load();
     },
 
+    /**
+     * Cache page elements.
+     */
     cacheElements: function () {
         this.elements = {
-            page: document.getElementById('resourceTypesPage'),
-            search: document.getElementById('resourceTypeSearch'),
-            status: document.getElementById('resourceTypeStatus'),
-            approval: document.getElementById('resourceTypeApproval'),
-            reset: document.getElementById('resourceTypeResetFilters'),
-            tableBody: document.getElementById('resourceTypeTableBody'),
+            page: document.getElementById(
+                'resourceTypesPage'
+            ),
+            search: document.getElementById(
+                'resourceTypeSearch'
+            ),
+            status: document.getElementById(
+                'resourceTypeStatus'
+            ),
+            approval: document.getElementById(
+                'resourceTypeApproval'
+            ),
+            reset: document.getElementById(
+                'resourceTypeResetFilters'
+            ),
+            tableBody: document.getElementById(
+                'resourceTypeTableBody'
+            ),
             tableContainer: document.getElementById(
                 'resourceTypeTableContainer'
             ),
-            loading: document.getElementById('resourceTypeLoading'),
-            empty: document.getElementById('resourceTypeEmpty'),
+            loading: document.getElementById(
+                'resourceTypeLoading'
+            ),
+            empty: document.getElementById(
+                'resourceTypeEmpty'
+            ),
             pagination: document.getElementById(
                 'resourceTypePagination'
             ),
-            alert: document.getElementById('resourceTypeAlert'),
-            modal: document.getElementById('resourceTypeModal'),
-            form: document.getElementById('resourceTypeForm'),
+            alert: document.getElementById(
+                'resourceTypeAlert'
+            ),
+            modal: document.getElementById(
+                'resourceTypeModal'
+            ),
+            form: document.getElementById(
+                'resourceTypeForm'
+            ),
             modalTitle: document.getElementById(
                 'resourceTypeModalLabel'
             ),
-            id: document.getElementById('resourceTypeId'),
-            name: document.getElementById('resourceTypeName'),
+            id: document.getElementById(
+                'resourceTypeId'
+            ),
+            name: document.getElementById(
+                'resourceTypeName'
+            ),
             description: document.getElementById(
                 'resourceTypeDescription'
             ),
@@ -66,6 +98,9 @@ window.App.Pages.Resources.ResourceTypesPage = {
         };
     },
 
+    /**
+     * Bind page events.
+     */
     bindEvents: function () {
         var self = this;
 
@@ -74,6 +109,7 @@ window.App.Pages.Resources.ResourceTypesPage = {
             function () {
                 self.state.search =
                     self.elements.search.value.trim();
+
                 self.state.page = 1;
                 self.load();
             }
@@ -84,6 +120,7 @@ window.App.Pages.Resources.ResourceTypesPage = {
             function () {
                 self.state.isActive =
                     self.elements.status.value;
+
                 self.state.page = 1;
                 self.load();
             }
@@ -94,6 +131,7 @@ window.App.Pages.Resources.ResourceTypesPage = {
             function () {
                 self.state.requiresApproval =
                     self.elements.approval.value;
+
                 self.state.page = 1;
                 self.load();
             }
@@ -125,9 +163,7 @@ window.App.Pages.Resources.ResourceTypesPage = {
             'click',
             function (event) {
                 var button =
-                    event.target.closest(
-                        '[data-page]'
-                    );
+                    event.target.closest('[data-page]');
 
                 if (!button) {
                     return;
@@ -139,7 +175,10 @@ window.App.Pages.Resources.ResourceTypesPage = {
                     button.getAttribute('data-page')
                 );
 
-                if (!Number.isInteger(page) || page < 1) {
+                if (
+                    !Number.isInteger(page) ||
+                    page < 1
+                ) {
                     return;
                 }
 
@@ -156,6 +195,9 @@ window.App.Pages.Resources.ResourceTypesPage = {
         );
     },
 
+    /**
+     * Load resource types from the API.
+     */
     load: function () {
         var self = this;
 
@@ -174,36 +216,51 @@ window.App.Pages.Resources.ResourceTypesPage = {
                         this.state.requiresApproval
                     )
             })
-            .then(function (jqXHR) {
-                self.handleResponse(jqXHR);
+            .done(function (jqXHR) {
+                self.handleSuccess(jqXHR);
             })
-            .catch(function (jqXHR) {
+            .fail(function (jqXHR) {
                 self.handleError(jqXHR);
             })
-            .finally(function () {
+            .always(function () {
                 self.setLoading(false);
             });
     },
 
-    handleResponse: function (jqXHR) {
+    /**
+     * Handle a successful API response.
+     *
+     * @param {jqXHR} jqXHR AJAX response.
+     */
+    handleSuccess: function (jqXHR) {
         var self = this;
 
         window.App.Core.Response.handle(
             jqXHR,
             {
                 success: function (response) {
-                    var payload =
+                    var data =
                         response.data || {};
 
+                    var items =
+                        Array.isArray(data.items)
+                            ? data.items
+                            : [];
+
                     self.render(
-                        payload.items || [],
-                        payload.meta || {}
+                        items,
+                        data.meta || {}
                     );
                 }
             }
         );
     },
 
+    /**
+     * Handle an API error.
+     *
+     * @param {jqXHR} jqXHR AJAX response.
+     */
     handleError: function (jqXHR) {
         var self = this;
 
@@ -262,6 +319,12 @@ window.App.Pages.Resources.ResourceTypesPage = {
         );
     },
 
+    /**
+     * Render resource type rows and pagination.
+     *
+     * @param {Array} items Resource type items.
+     * @param {Object} meta Pagination metadata.
+     */
     render: function (items, meta) {
         var self = this;
 
@@ -271,6 +334,7 @@ window.App.Pages.Resources.ResourceTypesPage = {
             this.elements.tableContainer.classList.add(
                 'd-none'
             );
+
             this.elements.empty.classList.remove(
                 'd-none'
             );
@@ -278,6 +342,7 @@ window.App.Pages.Resources.ResourceTypesPage = {
             this.elements.tableContainer.classList.remove(
                 'd-none'
             );
+
             this.elements.empty.classList.add(
                 'd-none'
             );
@@ -292,6 +357,12 @@ window.App.Pages.Resources.ResourceTypesPage = {
         this.renderPagination(meta);
     },
 
+    /**
+     * Create a resource type table row.
+     *
+     * @param {Object} item Resource type data.
+     * @return {HTMLTableRowElement} Table row.
+     */
     createRow: function (item) {
         var row = document.createElement('tr');
 
@@ -300,14 +371,18 @@ window.App.Pages.Resources.ResourceTypesPage = {
 
         var descriptionCell =
             document.createElement('td');
+
         descriptionCell.className =
             'resource-type-description';
+
         descriptionCell.title =
             item.description || '';
+
         descriptionCell.textContent =
             item.description || '—';
 
         var approvalCell = document.createElement('td');
+
         approvalCell.appendChild(
             this.createBadge(
                 item.requires_approval
@@ -320,6 +395,7 @@ window.App.Pages.Resources.ResourceTypesPage = {
         );
 
         var statusCell = document.createElement('td');
+
         statusCell.appendChild(
             this.createBadge(
                 item.is_active
@@ -373,6 +449,13 @@ window.App.Pages.Resources.ResourceTypesPage = {
         return row;
     },
 
+    /**
+     * Create a status badge.
+     *
+     * @param {string} text Badge text.
+     * @param {string} className Bootstrap badge class.
+     * @return {HTMLSpanElement} Badge element.
+     */
     createBadge: function (text, className) {
         var badge = document.createElement('span');
 
@@ -385,17 +468,28 @@ window.App.Pages.Resources.ResourceTypesPage = {
         return badge;
     },
 
+    /**
+     * Create a resource type action button.
+     *
+     * @param {string} label Button label.
+     * @param {string} action Action name.
+     * @param {number|string} id Resource type ID.
+     * @param {string} className Bootstrap button class.
+     * @return {HTMLButtonElement} Button element.
+     */
     createActionButton: function (
         label,
         action,
         id,
         className
     ) {
-        var button = document.createElement('button');
+        var button =
+            document.createElement('button');
 
         button.type = 'button';
         button.className =
             'btn btn-sm ' + className;
+
         button.dataset.action = action;
         button.dataset.id = String(id);
         button.textContent = label;
@@ -403,6 +497,11 @@ window.App.Pages.Resources.ResourceTypesPage = {
         return button;
     },
 
+    /**
+     * Handle table actions.
+     *
+     * @param {MouseEvent} event Click event.
+     */
     handleTableAction: function (event) {
         var button =
             event.target.closest(
@@ -420,7 +519,10 @@ window.App.Pages.Resources.ResourceTypesPage = {
             button.getAttribute('data-id')
         );
 
-        if (!Number.isInteger(id) || id < 1) {
+        if (
+            !Number.isInteger(id) ||
+            id < 1
+        ) {
             return;
         }
 
@@ -439,12 +541,17 @@ window.App.Pages.Resources.ResourceTypesPage = {
         }
     },
 
+    /**
+     * Load a resource type for editing.
+     *
+     * @param {number} id Resource type ID.
+     */
     openEdit: function (id) {
         var self = this;
 
         window.App.Pages.Resources.ResourceTypes
             .find(id)
-            .then(function (jqXHR) {
+            .done(function (jqXHR) {
                 window.App.Core.Response.handle(
                     jqXHR,
                     {
@@ -465,13 +572,19 @@ window.App.Pages.Resources.ResourceTypesPage = {
                     }
                 );
             })
-            .catch(function (jqXHR) {
+            .fail(function (jqXHR) {
                 self.handleError(jqXHR);
             });
     },
 
+    /**
+     * Populate the resource type form.
+     *
+     * @param {Object} item Resource type data.
+     */
     populateForm: function (item) {
-        this.state.editingId = Number(item.id);
+        this.state.editingId =
+            Number(item.id);
 
         this.elements.id.value =
             item.id || '';
@@ -495,16 +608,23 @@ window.App.Pages.Resources.ResourceTypesPage = {
             'Update';
     },
 
+    /**
+     * Submit the create/update form.
+     */
     submitForm: function () {
         var self = this;
 
         var data = {
-            name: this.elements.name.value.trim(),
+            name:
+                this.elements.name.value.trim(),
+
             description:
                 this.elements.description.value.trim() ||
                 null,
+
             requires_approval:
                 this.elements.requiresApproval.checked,
+
             is_active:
                 this.elements.isActive.checked
         };
@@ -527,7 +647,7 @@ window.App.Pages.Resources.ResourceTypesPage = {
         }
 
         request
-            .then(function (jqXHR) {
+            .done(function (jqXHR) {
                 window.App.Core.Response.handle(
                     jqXHR,
                     {
@@ -550,14 +670,20 @@ window.App.Pages.Resources.ResourceTypesPage = {
                     }
                 );
             })
-            .catch(function (jqXHR) {
+            .fail(function (jqXHR) {
                 self.handleError(jqXHR);
             })
-            .finally(function () {
+            .always(function () {
                 self.setSubmitting(false);
             });
     },
 
+    /**
+     * Change resource type activation status.
+     *
+     * @param {number} id Resource type ID.
+     * @param {boolean} active Target status.
+     */
     changeStatus: function (id, active) {
         var self = this;
 
@@ -568,7 +694,7 @@ window.App.Pages.Resources.ResourceTypesPage = {
                 .deactivate(id);
 
         request
-            .then(function (jqXHR) {
+            .done(function (jqXHR) {
                 window.App.Core.Response.handle(
                     jqXHR,
                     {
@@ -584,11 +710,14 @@ window.App.Pages.Resources.ResourceTypesPage = {
                     }
                 );
             })
-            .catch(function (jqXHR) {
+            .fail(function (jqXHR) {
                 self.handleError(jqXHR);
             });
     },
 
+    /**
+     * Reset the resource type form.
+     */
     resetForm: function () {
         this.state.editingId = null;
 
@@ -604,6 +733,9 @@ window.App.Pages.Resources.ResourceTypesPage = {
         this.elements.isActive.checked = true;
     },
 
+    /**
+     * Reset resource type filters.
+     */
     resetFilters: function () {
         this.state.page = 1;
         this.state.search = '';
@@ -617,9 +749,12 @@ window.App.Pages.Resources.ResourceTypesPage = {
         this.load();
     },
 
+    /**
+     * Render pagination controls.
+     *
+     * @param {Object} meta Pagination metadata.
+     */
     renderPagination: function (meta) {
-        var self = this;
-
         this.elements.pagination.innerHTML = '';
 
         var totalPages = Number(
@@ -673,6 +808,12 @@ window.App.Pages.Resources.ResourceTypesPage = {
         );
     },
 
+    /**
+     * Convert a select filter to a boolean.
+     *
+     * @param {string} value Filter value.
+     * @return {boolean|undefined} Parsed value.
+     */
     parseBooleanFilter: function (value) {
         if (value === 'true') {
             return true;
@@ -685,6 +826,11 @@ window.App.Pages.Resources.ResourceTypesPage = {
         return undefined;
     },
 
+    /**
+     * Set page loading state.
+     *
+     * @param {boolean} loading Loading state.
+     */
     setLoading: function (loading) {
         this.elements.loading.classList.toggle(
             'd-none',
@@ -692,8 +838,14 @@ window.App.Pages.Resources.ResourceTypesPage = {
         );
     },
 
+    /**
+     * Set form submitting state.
+     *
+     * @param {boolean} submitting Submitting state.
+     */
     setSubmitting: function (submitting) {
-        this.elements.submit.disabled = submitting;
+        this.elements.submit.disabled =
+            submitting;
 
         this.elements.submit.textContent =
             submitting
@@ -705,6 +857,9 @@ window.App.Pages.Resources.ResourceTypesPage = {
                 );
     },
 
+    /**
+     * Hide the resource type modal.
+     */
     hideModal: function () {
         var instance =
             window.App.Components.Modal.getInstance(
@@ -716,6 +871,12 @@ window.App.Pages.Resources.ResourceTypesPage = {
         }
     },
 
+    /**
+     * Display a page alert.
+     *
+     * @param {string} message Alert message.
+     * @param {string} type Alert type.
+     */
     showAlert: function (message, type) {
         this.elements.alert.innerHTML =
             window.App.Components.Alert.create(
@@ -727,7 +888,8 @@ window.App.Pages.Resources.ResourceTypesPage = {
 
 (function () {
     var init = function () {
-        window.App.Pages.Resources.ResourceTypesPage.init();
+        window.App.Pages.Resources.ResourceTypesPage
+            .init();
     };
 
     if (
@@ -745,6 +907,7 @@ window.App.Pages.Resources.ResourceTypesPage = {
             'DOMContentLoaded',
             init
         );
+
         return;
     }
 

@@ -1,156 +1,179 @@
 'use strict';
 
-/**
- * Campus Service Booking System
- *
- * Resource Type AJAX module.
- *
- * Responsibilities:
- * - Communicate with the Resource Type API.
- * - Keep API endpoint definitions in one place.
- * - Delegate response interpretation to App.Core.Response.
- * - Provide feature-specific AJAX operations.
- *
- * DOM/UI behavior belongs to the Resource Type page module.
- */
+window.App = window.App || {};
+window.App.Pages = window.App.Pages || {};
+window.App.Pages.Resources = window.App.Pages.Resources || {};
 
-(function (window) {
-    window.App = window.App || {};
-    window.App.Pages = window.App.Pages || {};
-    window.App.Pages.Resources =
-        window.App.Pages.Resources || {};
-
-    const API_BASE =
-        '/api/resource-types';
-
-    function get(
-        data = {},
-        options = {}
-    ) {
-        return window.App.Core.Ajax.get(
-            API_BASE,
-            data,
-            options
-        );
-    }
+window.App.Pages.Resources.ResourceTypes = {
+    API_BASE: '/api/resource-types',
 
     /**
-     * Get a resource type by ID.
+     * List resource types.
+     *
+     * @param {Object} params Query parameters.
+     * @return {jqXHR} AJAX request.
+     */
+    list: function (params) {
+        return this.request('GET', this.API_BASE, {
+            data: this.cleanParams(params || {})
+        });
+    },
+
+    /**
+     * Get a resource type.
      *
      * @param {number|string} id Resource type ID.
-     * @param {Object} options AJAX options.
-     * @returns {jqXHR} AJAX request.
+     * @return {jqXHR} AJAX request.
      */
-    function find(
-        id,
-        options = {}
-    ) {
-        return window.App.Core.Ajax.get(
-            buildUrl(id),
-            {},
-            options
+    find: function (id) {
+        return this.request(
+            'GET',
+            this.buildUrl(id)
         );
-    }
+    },
 
     /**
      * Create a resource type.
      *
-     * @param {Object} data Resource type input data.
-     * @param {Object} options AJAX options.
-     * @returns {jqXHR} AJAX request.
+     * @param {Object} data Resource type data.
+     * @return {jqXHR} AJAX request.
      */
-    function create(
-        data = {},
-        options = {}
-    ) {
-        return window.App.Core.Ajax.post(
-            API_BASE,
-            data,
-            options
+    create: function (data) {
+        return this.request(
+            'POST',
+            this.API_BASE,
+            {
+                data: data
+            }
         );
-    }
+    },
 
     /**
      * Update a resource type.
      *
      * @param {number|string} id Resource type ID.
-     * @param {Object} data Resource type input data.
-     * @param {Object} options AJAX options.
-     * @returns {jqXHR} AJAX request.
+     * @param {Object} data Resource type data.
+     * @return {jqXHR} AJAX request.
      */
-    function update(
-        id,
-        data = {},
-        options = {}
-    ) {
-        return window.App.Core.Ajax.put(
-            buildUrl(id),
-            data,
-            options
+    update: function (id, data) {
+        return this.request(
+            'PUT',
+            this.buildUrl(id),
+            {
+                data: data
+            }
         );
-    }
+    },
 
     /**
      * Activate a resource type.
      *
      * @param {number|string} id Resource type ID.
-     * @param {Object} options AJAX options.
-     * @returns {jqXHR} AJAX request.
+     * @return {jqXHR} AJAX request.
      */
-    function activate(
-        id,
-        options = {}
-    ) {
-        return window.App.Core.Ajax.patch(
-            buildActionUrl(id, 'activate'),
-            {},
-            options
+    activate: function (id) {
+        return this.request(
+            'PATCH',
+            this.buildActionUrl(id, 'activate')
         );
-    }
+    },
 
     /**
      * Deactivate a resource type.
      *
      * @param {number|string} id Resource type ID.
-     * @param {Object} options AJAX options.
-     * @returns {jqXHR} AJAX request.
+     * @return {jqXHR} AJAX request.
      */
-    function deactivate(
-        id,
-        options = {}
-    ) {
-        return window.App.Core.Ajax.patch(
-            buildActionUrl(id, 'deactivate'),
-            {},
-            options
+    deactivate: function (id) {
+        return this.request(
+            'PATCH',
+            this.buildActionUrl(id, 'deactivate')
         );
-    }
+    },
 
     /**
-     * Handle a Resource Type API request using the shared
-     * response contract.
+     * Execute an AJAX request.
      *
-     * @param {jqXHR} jqXHR AJAX request.
-     * @param {Object} handlers Response handlers.
-     * @returns {jqXHR} AJAX request.
+     * @param {string} method HTTP method.
+     * @param {string} url Request URL.
+     * @param {Object} options AJAX options.
+     * @return {jqXHR} AJAX request.
      */
-    function handle(
-        jqXHR,
-        handlers = {}
-    ) {
+    request: function (method, url, options) {
+        options = options || {};
+
+        options.method = method;
+        options.url = url;
+
+        return window.App.Core.Ajax.request(options);
+    },
+
+    /**
+     * Handle a resource type response.
+     *
+     * @param {jqXHR} jqXHR AJAX response.
+     * @param {Object} handlers Response handlers.
+     */
+    handle: function (jqXHR, handlers) {
         return window.App.Core.Response.handle(
             jqXHR,
-            handlers
+            handlers || {}
         );
-    }
+    },
 
     /**
-     * Check whether a resource type ID is valid.
+     * Build a resource type URL.
      *
      * @param {number|string} id Resource type ID.
-     * @returns {boolean} True when the ID is valid.
+     * @return {string} Resource type URL.
      */
-    function isValidId(id) {
+    buildUrl: function (id) {
+        if (!this.isValidId(id)) {
+            throw new Error(
+                'Resource type ID must be a positive integer.'
+            );
+        }
+
+        return this.API_BASE + '/' + encodeURIComponent(id);
+    },
+
+    /**
+     * Build a resource type action URL.
+     *
+     * @param {number|string} id Resource type ID.
+     * @param {string} action Resource type action.
+     * @return {string} Action URL.
+     */
+    buildActionUrl: function (id, action) {
+        if (!this.isValidId(id)) {
+            throw new Error(
+                'Resource type ID must be a positive integer.'
+            );
+        }
+
+        if (
+            typeof action !== 'string' ||
+            action.trim() === ''
+        ) {
+            throw new Error(
+                'Resource type action is required.'
+            );
+        }
+
+        return (
+            this.buildUrl(id) +
+            '/' +
+            encodeURIComponent(action)
+        );
+    },
+
+    /**
+     * Validate a resource type ID.
+     *
+     * @param {number|string} id Resource type ID.
+     * @return {boolean} True when valid.
+     */
+    isValidId: function (id) {
         if (
             typeof id === 'number'
         ) {
@@ -161,74 +184,38 @@
         }
 
         if (
-            typeof id === 'string'
+            typeof id === 'string' &&
+            /^\d+$/.test(id)
         ) {
-            return /^\d+$/.test(id) &&
-                Number(id) > 0;
+            return Number(id) > 0;
         }
 
         return false;
-    }
+    },
 
     /**
-     * Build a resource type URL.
+     * Remove empty query parameters.
      *
-     * @param {number|string} id Resource type ID.
-     * @returns {string} Resource type URL.
+     * @param {Object} params Query parameters.
+     * @return {Object} Clean query parameters.
      */
-    function buildUrl(id) {
-        if (!isValidId(id)) {
-            throw new TypeError(
-                'Resource type ID must be a positive integer.'
-            );
-        }
+    cleanParams: function (params) {
+        var cleaned = {};
 
-        return (
-            API_BASE +
-            '/' +
-            encodeURIComponent(String(id))
-        );
+        Object.keys(params).forEach(function (key) {
+            var value = params[key];
+
+            if (
+                value === undefined ||
+                value === null ||
+                value === ''
+            ) {
+                return;
+            }
+
+            cleaned[key] = value;
+        });
+
+        return cleaned;
     }
-
-    /**
-     * Build a resource type action URL.
-     *
-     * @param {number|string} id Resource type ID.
-     * @param {string} action Resource type action.
-     * @returns {string} Resource type action URL.
-     */
-    function buildActionUrl(
-        id,
-        action
-    ) {
-        if (
-            typeof action !== 'string' ||
-            action === ''
-        ) {
-            throw new TypeError(
-                'Resource type action is required.'
-            );
-        }
-
-        return (
-            buildUrl(id) +
-            '/' +
-            encodeURIComponent(action)
-        );
-    }
-
-    window.App.Pages.Resources.ResourceTypes = {
-        API_BASE,
-
-        list: get,
-        find,
-        create,
-        update,
-        activate,
-        deactivate,
-
-        handle,
-
-        isValidId
-    };
-})(window);
+};
