@@ -147,7 +147,13 @@ final class ResourceTypeRepository implements ResourceTypeRepositoryInterface
         );
 
         $countStatement = $this->db->prepare($countSql);
-        $countStatement->execute($parameters);
+
+        $this->bindSearchParameters(
+            $countStatement,
+            $parameters
+        );
+
+        $countStatement->execute();
 
         $total = (int) $countStatement->fetchColumn();
 
@@ -175,7 +181,13 @@ final class ResourceTypeRepository implements ResourceTypeRepositoryInterface
         }
 
         $statement = $this->db->prepare($sql);
-        $statement->execute($parameters);
+
+        $this->bindSearchParameters(
+            $statement,
+            $parameters
+        );
+
+        $statement->execute();
 
         $items = array_map(
             fn (array $row): ResourceType => $this->hydrate($row),
@@ -330,12 +342,31 @@ final class ResourceTypeRepository implements ResourceTypeRepositoryInterface
 
         $statement = $this->db->prepare($sql);
 
-        $statement->execute([
-            'name' => $resourceType->getName(),
-            'description' => $resourceType->getDescription(),
-            'requires_approval' => $resourceType->requiresApproval(),
-            'is_active' => $resourceType->isActive(),
-        ]);
+        $statement->bindValue(
+            ':name',
+            $resourceType->getName(),
+            PDO::PARAM_STR
+        );
+
+        $this->bindNullableString(
+            $statement,
+            ':description',
+            $resourceType->getDescription()
+        );
+
+        $statement->bindValue(
+            ':requires_approval',
+            $resourceType->requiresApproval(),
+            PDO::PARAM_BOOL
+        );
+
+        $statement->bindValue(
+            ':is_active',
+            $resourceType->isActive(),
+            PDO::PARAM_BOOL
+        );
+
+        $statement->execute();
 
         $row = $statement->fetch();
 
@@ -376,13 +407,37 @@ final class ResourceTypeRepository implements ResourceTypeRepositoryInterface
 
         $statement = $this->db->prepare($sql);
 
-        $statement->execute([
-            'id' => $id,
-            'name' => $resourceType->getName(),
-            'description' => $resourceType->getDescription(),
-            'requires_approval' => $resourceType->requiresApproval(),
-            'is_active' => $resourceType->isActive(),
-        ]);
+        $statement->bindValue(
+            ':id',
+            $id,
+            PDO::PARAM_INT
+        );
+
+        $statement->bindValue(
+            ':name',
+            $resourceType->getName(),
+            PDO::PARAM_STR
+        );
+
+        $this->bindNullableString(
+            $statement,
+            ':description',
+            $resourceType->getDescription()
+        );
+
+        $statement->bindValue(
+            ':requires_approval',
+            $resourceType->requiresApproval(),
+            PDO::PARAM_BOOL
+        );
+
+        $statement->bindValue(
+            ':is_active',
+            $resourceType->isActive(),
+            PDO::PARAM_BOOL
+        );
+
+        $statement->execute();
 
         $row = $statement->fetch();
 
@@ -430,12 +485,91 @@ final class ResourceTypeRepository implements ResourceTypeRepositoryInterface
 
         $statement = $this->db->prepare($sql);
 
-        $statement->execute([
-            'id' => $id,
-            'is_active' => $isActive,
-        ]);
+        $statement->bindValue(
+            ':id',
+            $id,
+            PDO::PARAM_INT
+        );
+
+        $statement->bindValue(
+            ':is_active',
+            $isActive,
+            PDO::PARAM_BOOL
+        );
+
+        $statement->execute();
 
         return $statement->rowCount() > 0;
+    }
+
+    /**
+     * Bind search/filter parameters with PostgreSQL-compatible types.
+     *
+     * @param \PDOStatement $statement Prepared statement.
+     * @param array<string, mixed> $parameters Query parameters.
+     */
+    private function bindSearchParameters(
+        \PDOStatement $statement,
+        array $parameters
+    ): void {
+        foreach ($parameters as $name => $value) {
+            $parameter = ':' . $name;
+
+            if (is_bool($value)) {
+                $statement->bindValue(
+                    $parameter,
+                    $value,
+                    PDO::PARAM_BOOL
+                );
+
+                continue;
+            }
+
+            if (is_int($value)) {
+                $statement->bindValue(
+                    $parameter,
+                    $value,
+                    PDO::PARAM_INT
+                );
+
+                continue;
+            }
+
+            $statement->bindValue(
+                $parameter,
+                $value,
+                PDO::PARAM_STR
+            );
+        }
+    }
+
+    /**
+     * Bind a nullable string value.
+     *
+     * @param \PDOStatement $statement Prepared statement.
+     * @param string $parameter Parameter name.
+     * @param string|null $value Parameter value.
+     */
+    private function bindNullableString(
+        \PDOStatement $statement,
+        string $parameter,
+        ?string $value
+    ): void {
+        if ($value === null) {
+            $statement->bindValue(
+                $parameter,
+                null,
+                PDO::PARAM_NULL
+            );
+
+            return;
+        }
+
+        $statement->bindValue(
+            $parameter,
+            $value,
+            PDO::PARAM_STR
+        );
     }
 
     /**
