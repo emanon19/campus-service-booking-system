@@ -127,10 +127,16 @@ final class Response
         array $headers = []
     ): self {
         if ($result->isSuccess()) {
-            return self::success(
-                $result->data(),
+            $payload = [
+                'success' => true,
+                'data' => $result->data(),
+                'meta' => $result->meta(),
+            ];
+
+            return new self(
+                self::encode($payload),
                 $statusCode,
-                $headers
+                self::jsonHeaders($headers)
             );
         }
 
