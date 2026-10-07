@@ -12,7 +12,7 @@ use RuntimeException;
 
 final class LocationRepository extends BaseRepository implements LocationRepositoryInterface
 {
-    private string $table = 'locations';
+    protected string $table = 'locations';
 
     private SearchCriteriaBuilder $criteriaBuilder;
 
