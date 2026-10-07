@@ -247,6 +247,15 @@ final class LocationRepository extends BaseRepository implements LocationReposit
     }
 
     /**
+     * @param int $id
+     * @return bool
+     */
+    public function exists(int $id): bool
+    {
+        return $this->recordExists($id);
+    }
+
+    /**
      * @param string $name
      * @param int|null $excludeId
      */

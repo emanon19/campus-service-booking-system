@@ -11,11 +11,9 @@ use App\Support\SearchCriteriaBuilder;
 use PDO;
 use RuntimeException;
 
-final class ResourceTypeRepository implements ResourceTypeRepositoryInterface
+final class ResourceTypeRepository extends BaseRepository implements ResourceTypeRepositoryInterface
 {
-    private PDO $db;
-
-    private string $table = 'resource_types';
+    protected string $table = 'resource_types';
 
     private SearchCriteriaBuilder $criteriaBuilder;
 
@@ -592,22 +590,5 @@ final class ResourceTypeRepository implements ResourceTypeRepositoryInterface
                 ? (string) $row['updated_at']
                 : null,
         );
-    }
-
-    /**
-     * @param string $identifier
-     */
-    private function quoteIdentifier(string $identifier): string
-    {
-        if (!preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $identifier)) {
-            throw new RuntimeException(
-                sprintf(
-                    'Invalid SQL identifier: %s',
-                    $identifier
-                )
-            );
-        }
-
-        return '"' . $identifier . '"';
     }
 }

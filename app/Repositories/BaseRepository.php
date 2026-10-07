@@ -23,25 +23,55 @@ abstract class BaseRepository implements RepositoryInterface
     }
 
     /**
-     * Find a single record by primary key.
+     * Execute a prepared statement.
+     *
+     * @param string $sql
+     * @param array<string, mixed> $parameters
+     * @return PDOStatement
      */
-    public function find(
-        int|string $id
-    ): ?array {
-        $sql = sprintf(
-            'SELECT * FROM %s WHERE %s = :id LIMIT 1',
-            $this->quoteIdentifier($this->table),
-            $this->quoteIdentifier($this->primaryKey)
-        );
+    protected function execute(
+        string $sql,
+        array $parameters = []
+    ): PDOStatement {
+        $statement = $this->db->prepare($sql);
 
-        $statement = $this->execute(
+        $statement->execute($parameters);
+
+        return $statement;
+    }
+
+    /**
+     * Execute a query and return all rows.
+     *
+     * @param string $sql
+     * @param array<string, mixed> $parameters
+     * @return array<int, array<string, mixed>>
+     */
+    protected function fetchAll(
+        string $sql,
+        array $parameters = []
+    ): array {
+        return $this->execute(
             $sql,
-            [
-                'id' => $id,
-            ]
-        );
+            $parameters
+        )->fetchAll();
+    }
 
-        $result = $statement->fetch();
+    /**
+     * Execute a query and return the first row.
+     *
+     * @param string $sql
+     * @param array<string, mixed> $parameters
+     * @return array<string, mixed>|null
+     */
+    protected function fetchOne(
+        string $sql,
+        array $parameters = []
+    ): ?array {
+        $result = $this->execute(
+            $sql,
+            $parameters
+        )->fetch();
 
         return $result !== false
             ? $result
@@ -49,39 +79,33 @@ abstract class BaseRepository implements RepositoryInterface
     }
 
     /**
-     * Find all records.
-     */
-    public function all(): array
-    {
-        $sql = sprintf(
-            'SELECT * FROM %s',
-            $this->quoteIdentifier($this->table)
-        );
-
-        return $this->execute($sql)->fetchAll();
-    }
-
-    /**
-     * Count all records.
-     */
-    public function count(): int
-    {
-        $sql = sprintf(
-            'SELECT COUNT(*) FROM %s',
-            $this->quoteIdentifier($this->table)
-        );
-
-        $statement = $this->execute($sql);
-
-        return (int) $statement->fetchColumn();
-    }
-
-    /**
-     * Insert a record.
+     * Execute a query and return the first column.
      *
-     * @return int|string Inserted primary key.
+     * @param string $sql
+     * @param array<string, mixed> $parameters
+     * @return mixed
      */
-    public function insert(
+    protected function fetchColumn(
+        string $sql,
+        array $parameters = []
+    ): mixed {
+        $result = $this->execute(
+            $sql,
+            $parameters
+        )->fetchColumn();
+
+        return $result !== false
+            ? $result
+            : null;
+    }
+
+    /**
+     * Insert a record into the configured table.
+     *
+     * @param array<string, mixed> $data
+     * @return int|string
+     */
+    protected function insertRecord(
         array $data
     ): int|string {
         if ($data === []) {
@@ -131,9 +155,11 @@ abstract class BaseRepository implements RepositoryInterface
     /**
      * Update a record by primary key.
      *
-     * @return int Number of affected rows.
+     * @param int|string $id
+     * @param array<string, mixed> $data
+     * @return int
      */
-    public function update(
+    protected function updateRecord(
         int|string $id,
         array $data
     ): int {
@@ -162,7 +188,9 @@ abstract class BaseRepository implements RepositoryInterface
         }
 
         $sql = sprintf(
-            'UPDATE %s SET %s WHERE %s = :primary_key_value',
+            'UPDATE %s
+             SET %s
+             WHERE %s = :primary_key_value',
             $this->quoteIdentifier($this->table),
             implode(', ', $assignments),
             $this->quoteIdentifier($this->primaryKey)
@@ -177,13 +205,15 @@ abstract class BaseRepository implements RepositoryInterface
     /**
      * Delete a record by primary key.
      *
-     * @return int Number of affected rows.
+     * @param int|string $id
+     * @return int
      */
-    public function delete(
+    protected function deleteRecord(
         int|string $id
     ): int {
         $sql = sprintf(
-            'DELETE FROM %s WHERE %s = :id',
+            'DELETE FROM %s
+             WHERE %s = :id',
             $this->quoteIdentifier($this->table),
             $this->quoteIdentifier($this->primaryKey)
         );
@@ -197,96 +227,36 @@ abstract class BaseRepository implements RepositoryInterface
     }
 
     /**
-     * Check whether a record exists.
+     * Check whether a record exists by primary key.
+     *
+     * @param int|string $id
+     * @return bool
      */
-    public function exists(
+    protected function recordExists(
         int|string $id
     ): bool {
         $sql = sprintf(
-            'SELECT 1 FROM %s WHERE %s = :id LIMIT 1',
+            'SELECT 1
+             FROM %s
+             WHERE %s = :id
+             LIMIT 1',
             $this->quoteIdentifier($this->table),
             $this->quoteIdentifier($this->primaryKey)
         );
 
-        $statement = $this->execute(
+        return $this->fetchColumn(
             $sql,
             [
                 'id' => $id,
             ]
-        );
-
-        return $statement->fetchColumn() !== false;
-    }
-
-    /**
-     * Execute a prepared statement.
-     */
-    protected function execute(
-        string $sql,
-        array $parameters = []
-    ): PDOStatement {
-        $statement = $this->db->prepare($sql);
-
-        $statement->execute($parameters);
-
-        return $statement;
-    }
-
-    /**
-     * Execute a query and return all rows.
-     *
-     * @param array<string, mixed> $parameters
-     * @return array<int, array<string, mixed>>
-     */
-    protected function fetchAll(
-        string $sql,
-        array $parameters = []
-    ): array {
-        return $this->execute(
-            $sql,
-            $parameters
-        )->fetchAll();
-    }
-
-    /**
-     * Execute a query and return the first row.
-     */
-    protected function fetchOne(
-        string $sql,
-        array $parameters = []
-    ): ?array {
-        $result = $this->execute(
-            $sql,
-            $parameters
-        )->fetch();
-
-        return $result !== false
-            ? $result
-            : null;
-    }
-
-    /**
-     * Execute a query and return the first column.
-     */
-    protected function fetchColumn(
-        string $sql,
-        array $parameters = []
-    ): mixed {
-        $result = $this->execute(
-            $sql,
-            $parameters
-        )->fetchColumn();
-
-        return $result !== false
-            ? $result
-            : null;
+        ) !== null;
     }
 
     /**
      * Quote an SQL identifier safely.
      *
-     * Identifiers cannot be bound as PDO parameters,
-     * so only valid PostgreSQL identifier names are accepted.
+     * @param string $identifier
+     * @return string
      */
     protected function quoteIdentifier(
         string $identifier
@@ -310,6 +280,8 @@ abstract class BaseRepository implements RepositoryInterface
 
     /**
      * Return the configured table name.
+     *
+     * @return string
      */
     protected function table(): string
     {
@@ -318,6 +290,8 @@ abstract class BaseRepository implements RepositoryInterface
 
     /**
      * Return the configured primary key.
+     *
+     * @return string
      */
     protected function primaryKey(): string
     {
