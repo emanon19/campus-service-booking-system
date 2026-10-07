@@ -1,121 +1,35 @@
-/**
- * Campus Service Booking System
- *
- * Resource Type page styles.
- */
-
-/* ============================================================
-   Header
-   ============================================================ */
-
-.resource-types-header {
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 1rem;
+.resource-types-page {
+    width: 100%;
 }
-
-.resource-types-header-actions {
-    flex-shrink: 0;
-}
-
-/* ============================================================
-   Panel
-   ============================================================ */
-
-.resource-types-panel {
-    overflow: hidden;
-}
-
-/* ============================================================
-   Toolbar
-   ============================================================ */
 
 .resource-types-toolbar {
-    display: grid;
-    grid-template-columns:
-        minmax(220px, 1fr)
-        minmax(160px, 200px)
-        minmax(160px, 200px);
-
-    gap: 1rem;
-
-    padding: 1.25rem;
-
-    border-bottom: 1px solid var(--app-border);
+    padding-bottom: 0.25rem;
 }
 
-.resource-types-toolbar .form-label {
-    margin-bottom: 0.375rem;
-    font-size: 0.875rem;
-    font-weight: 600;
+.resource-types-loading {
+    padding: 2rem 1rem;
+    text-align: center;
+    color: var(--bs-secondary-color);
 }
 
-/* ============================================================
-   Table
-   ============================================================ */
-
-.resource-types-table-wrapper {
-    border: 0;
+.resource-types-page .table th {
+    white-space: nowrap;
 }
 
-.resource-types-table {
-    min-width: 900px;
+.resource-types-page .table td {
+    vertical-align: middle;
 }
 
-.resource-types-table th,
-.resource-types-table td {
-    padding: 0.875rem 1rem;
-}
-
-.resource-types-table .resource-type-description {
+.resource-type-description {
     max-width: 360px;
-    color: var(--app-text-muted);
-
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.resource-type-badge {
-    display: inline-flex;
-    align-items: center;
-
-    padding: 0.3rem 0.6rem;
-
-    border-radius: 999px;
-
-    font-size: 0.75rem;
-    font-weight: 600;
-    line-height: 1;
-}
-
-.resource-type-badge-active {
-    color: var(--bs-success-text-emphasis);
-    background-color: var(--bs-success-bg-subtle);
-}
-
-.resource-type-badge-inactive {
-    color: var(--bs-secondary-color);
-    background-color: var(--bs-secondary-bg-subtle);
-}
-
-.resource-type-badge-approval {
-    color: var(--bs-warning-text-emphasis);
-    background-color: var(--bs-warning-bg-subtle);
-}
-
-.resource-type-badge-no-approval {
-    color: var(--bs-secondary-color);
-    background-color: var(--bs-secondary-bg-subtle);
-}
-
-/* ============================================================
-   Actions
-   ============================================================ */
-
 .resource-type-actions {
     display: inline-flex;
+    align-items: center;
     justify-content: flex-end;
     gap: 0.375rem;
 }
@@ -124,53 +38,18 @@
     white-space: nowrap;
 }
 
-/* ============================================================
-   Pagination
-   ============================================================ */
-
-.resource-types-pagination {
-    padding: 1rem 1.25rem;
-
-    border-top: 1px solid var(--app-border);
-}
-
-.resource-types-pagination:empty {
-    display: none;
-}
-
-/* ============================================================
-   Responsive
-   ============================================================ */
-
-@media (max-width: 991.98px) {
-    .resource-types-toolbar {
-        grid-template-columns: 1fr 1fr;
-    }
-
-    .resource-types-search {
-        grid-column: 1 / -1;
-    }
+.resource-type-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
 }
 
 @media (max-width: 767.98px) {
-    .resource-types-header {
-        align-items: stretch;
-        flex-direction: column;
+    .resource-type-description {
+        max-width: 180px;
     }
 
-    .resource-types-header-actions {
-        width: 100%;
-    }
-
-    .resource-types-header-actions .btn {
-        width: 100%;
-    }
-
-    .resource-types-toolbar {
-        grid-template-columns: 1fr;
-    }
-
-    .resource-types-search {
-        grid-column: auto;
+    .resource-type-actions {
+        flex-wrap: wrap;
     }
 }

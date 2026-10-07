@@ -97,6 +97,14 @@ $router->get(
 );
 
 $router->get(
+    '/resource-types',
+    function (Request $request) use ($viewController): Response {
+        return $viewController->resourceTypes($request);
+    },
+    [$authMiddleware]
+);
+
+$router->get(
     '/api/resource-types',
     [$resourceTypeController, 'index'],
     [$authMiddleware]

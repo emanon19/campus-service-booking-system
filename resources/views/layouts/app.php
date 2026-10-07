@@ -46,13 +46,11 @@ $scripts = $scripts ?? [];
 
     <title><?= htmlspecialchars($title, ENT_QUOTES, 'UTF-8') ?></title>
 
-    <!-- Bootstrap 5.3 -->
     <link
         rel="stylesheet"
         href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css"
     >
 
-    <!-- Application styles -->
     <link
         rel="stylesheet"
         href="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/assets/css/app.css"
@@ -137,8 +135,6 @@ $scripts = $scripts ?? [];
     </div>
 </footer>
 
-<!-- Third-party JavaScript -->
-
 <script
     src="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/assets/js/vendor/jquery-4.0.0.min.js"
 ></script>
@@ -146,8 +142,6 @@ $scripts = $scripts ?? [];
 <script
     src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"
 ></script>
-
-<!-- Application core -->
 
 <script
     src="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/assets/js/core/jquery.js"
@@ -164,8 +158,6 @@ $scripts = $scripts ?? [];
 <script
     src="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/assets/js/core/response.js"
 ></script>
-
-<!-- Reusable components -->
 
 <script
     src="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/assets/js/components/alert.js"
@@ -200,8 +192,6 @@ $scripts = $scripts ?? [];
         ) ?>"
     ></script>
 <?php endforeach; ?>
-
-<!-- Application bootstrap -->
 
 <script
     src="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/assets/js/app.js"

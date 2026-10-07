@@ -3,48 +3,48 @@
 declare(strict_types=1);
 
 /**
- * @var string $title
- * @var string $baseUrl
+ * Resource Type management page.
+ *
+ * Expected variables:
+ * - $title
+ * - $baseUrl
  */
 ?>
 
-<section
-    class="resource-types-page py-4 py-lg-5"
-    data-resource-types-page
+<div
+    id="resourceTypesPage"
+    class="resource-types-page"
+    data-api-url="<?= htmlspecialchars(
+        $baseUrl . '/api/resource-types',
+        ENT_QUOTES,
+        'UTF-8'
+    ) ?>"
 >
-    <div class="container-fluid app-content px-3 px-lg-4">
-
-        <div class="resource-types-header mb-4">
-            <div>
-                <h1 class="mb-2">
-                    Resource Types
-                </h1>
-
-                <p class="text-muted mb-0">
-                    Manage the categories of campus resources.
-                </p>
-            </div>
-
-            <div class="resource-types-header-actions">
-                <button
-                    type="button"
-                    class="btn btn-primary"
-                    data-resource-type-create
-                >
-                    Add Resource Type
-                </button>
-            </div>
+    <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4">
+        <div>
+            <h1 class="h3 mb-1">Resource Types</h1>
+            <p class="text-muted mb-0">
+                Manage the types of campus resources available for booking.
+            </p>
         </div>
 
-        <div
-            class="alert-container mb-3"
-            data-app-alert-container
-        ></div>
+        <button
+            type="button"
+            class="btn btn-primary"
+            id="resourceTypeCreateButton"
+            data-bs-toggle="modal"
+            data-bs-target="#resourceTypeModal"
+        >
+            Add Resource Type
+        </button>
+    </div>
 
-        <section class="app-surface resource-types-panel">
+    <div id="resourceTypeAlert"></div>
 
-            <div class="resource-types-toolbar">
-                <div class="resource-types-search">
+    <section class="app-surface">
+        <div class="resource-types-toolbar mb-3">
+            <div class="row g-2 align-items-end">
+                <div class="col-12 col-md-5">
                     <label
                         for="resourceTypeSearch"
                         class="form-label"
@@ -54,14 +54,14 @@ declare(strict_types=1);
 
                     <input
                         type="search"
-                        id="resourceTypeSearch"
                         class="form-control"
+                        id="resourceTypeSearch"
                         placeholder="Search resource types..."
-                        data-resource-type-search
+                        autocomplete="off"
                     >
                 </div>
 
-                <div class="resource-types-filter">
+                <div class="col-12 col-md-3">
                     <label
                         for="resourceTypeStatus"
                         class="form-label"
@@ -70,25 +70,16 @@ declare(strict_types=1);
                     </label>
 
                     <select
-                        id="resourceTypeStatus"
                         class="form-select"
-                        data-resource-type-status
+                        id="resourceTypeStatus"
                     >
-                        <option value="">
-                            All
-                        </option>
-
-                        <option value="true">
-                            Active
-                        </option>
-
-                        <option value="false">
-                            Inactive
-                        </option>
+                        <option value="">All</option>
+                        <option value="true">Active</option>
+                        <option value="false">Inactive</option>
                     </select>
                 </div>
 
-                <div class="resource-types-filter">
+                <div class="col-12 col-md-2">
                     <label
                         for="resourceTypeApproval"
                         class="form-label"
@@ -97,68 +88,77 @@ declare(strict_types=1);
                     </label>
 
                     <select
-                        id="resourceTypeApproval"
                         class="form-select"
-                        data-resource-type-approval
+                        id="resourceTypeApproval"
                     >
-                        <option value="">
-                            All
-                        </option>
-
-                        <option value="true">
-                            Required
-                        </option>
-
-                        <option value="false">
-                            Not required
-                        </option>
+                        <option value="">All</option>
+                        <option value="true">Required</option>
+                        <option value="false">Not required</option>
                     </select>
                 </div>
+
+                <div class="col-12 col-md-2">
+                    <button
+                        type="button"
+                        class="btn btn-outline-secondary w-100"
+                        id="resourceTypeResetFilters"
+                    >
+                        Reset
+                    </button>
+                </div>
             </div>
+        </div>
 
-            <div
-                class="resource-types-table-wrapper app-table-wrapper"
-            >
-                <table
-                    class="table table-hover app-table resource-types-table"
-                    data-resource-types-table
-                >
-                    <thead>
-                        <tr>
-                            <th scope="col">#</th>
-                            <th scope="col">Name</th>
-                            <th scope="col">Description</th>
-                            <th scope="col">Approval</th>
-                            <th scope="col">Status</th>
-                            <th
-                                scope="col"
-                                class="text-end"
-                            >
-                                Actions
-                            </th>
-                        </tr>
-                    </thead>
+        <div
+            id="resourceTypeLoading"
+            class="resource-types-loading d-none"
+            aria-live="polite"
+        >
+            Loading resource types...
+        </div>
 
-                    <tbody>
-                        <tr>
-                            <td
-                                colspan="6"
-                                class="text-center text-muted py-4"
-                            >
-                                Resource types will appear here.
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
+        <div
+            id="resourceTypeTableContainer"
+            class="table-responsive"
+        >
+            <table class="table align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th scope="col">Name</th>
+                        <th scope="col">Description</th>
+                        <th scope="col">Approval</th>
+                        <th scope="col">Status</th>
+                        <th
+                            scope="col"
+                            class="text-end"
+                        >
+                            Actions
+                        </th>
+                    </tr>
+                </thead>
+
+                <tbody id="resourceTypeTableBody"></tbody>
+            </table>
+        </div>
+
+        <div
+            id="resourceTypeEmpty"
+            class="d-none"
+        >
+            <div class="app-empty-state">
+                <h2 class="h6 mb-1">No resource types found</h2>
+                <p class="text-muted mb-0">
+                    Try changing the filters or create a new resource type.
+                </p>
             </div>
+        </div>
 
-            <div
-                class="resource-types-pagination"
-                data-resource-type-pagination
-            ></div>
-        </section>
-    </div>
-</section>
+        <div
+            id="resourceTypePagination"
+            class="mt-3"
+        ></div>
+    </section>
+</div>
 
 <div
     class="modal fade"
@@ -166,47 +166,34 @@ declare(strict_types=1);
     tabindex="-1"
     aria-labelledby="resourceTypeModalLabel"
     aria-hidden="true"
-    data-app-modal
 >
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content app-modal-content">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form id="resourceTypeForm" novalidate>
+                <div class="modal-header">
+                    <h2
+                        class="modal-title fs-5"
+                        id="resourceTypeModalLabel"
+                    >
+                        Add Resource Type
+                    </h2>
 
-            <div class="modal-header app-modal-header">
-                <h2
-                    class="modal-title fs-5"
-                    id="resourceTypeModalLabel"
-                    data-resource-type-modal-title
-                >
-                    Add Resource Type
-                </h2>
+                    <button
+                        type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="Close"
+                    ></button>
+                </div>
 
-                <button
-                    type="button"
-                    class="btn-close"
-                    data-bs-dismiss="modal"
-                    aria-label="Close"
-                ></button>
-            </div>
-
-            <form
-                id="resourceTypeForm"
-                data-app-modal-form
-                data-resource-type-form
-            >
                 <div class="modal-body">
-
-                    <div
-                        class="alert-container mb-3"
-                        data-app-alert-container
-                    ></div>
-
                     <input
                         type="hidden"
+                        id="resourceTypeId"
                         name="id"
-                        data-resource-type-id
                     >
 
-                    <div class="app-form-group">
+                    <div class="mb-3">
                         <label
                             for="resourceTypeName"
                             class="form-label"
@@ -216,17 +203,20 @@ declare(strict_types=1);
 
                         <input
                             type="text"
+                            class="form-control"
                             id="resourceTypeName"
                             name="name"
-                            class="form-control"
                             maxlength="100"
                             required
-                            autocomplete="off"
-                            data-resource-type-name
                         >
+
+                        <div
+                            class="invalid-feedback"
+                            data-field-error="name"
+                        ></div>
                     </div>
 
-                    <div class="app-form-group">
+                    <div class="mb-3">
                         <label
                             for="resourceTypeDescription"
                             class="form-label"
@@ -235,60 +225,56 @@ declare(strict_types=1);
                         </label>
 
                         <textarea
+                            class="form-control"
                             id="resourceTypeDescription"
                             name="description"
-                            class="form-control"
                             rows="4"
-                            data-resource-type-description
                         ></textarea>
+
+                        <div
+                            class="invalid-feedback"
+                            data-field-error="description"
+                        ></div>
                     </div>
 
-                    <div class="app-form-group">
-                        <div class="form-check">
-                            <input
-                                type="checkbox"
-                                id="resourceTypeRequiresApproval"
-                                name="requires_approval"
-                                class="form-check-input"
-                                value="1"
-                                data-resource-type-approval-input
-                            >
+                    <div class="form-check mb-3">
+                        <input
+                            class="form-check-input"
+                            type="checkbox"
+                            id="resourceTypeRequiresApproval"
+                            name="requires_approval"
+                        >
 
-                            <label
-                                for="resourceTypeRequiresApproval"
-                                class="form-check-label"
-                            >
-                                Requires supervisor approval
-                            </label>
-                        </div>
+                        <label
+                            class="form-check-label"
+                            for="resourceTypeRequiresApproval"
+                        >
+                            Requires supervisor approval
+                        </label>
                     </div>
 
-                    <div class="app-form-group mb-0">
-                        <div class="form-check">
-                            <input
-                                type="checkbox"
-                                id="resourceTypeIsActive"
-                                name="is_active"
-                                class="form-check-input"
-                                value="1"
-                                checked
-                                data-resource-type-active-input
-                            >
+                    <div class="form-check">
+                        <input
+                            class="form-check-input"
+                            type="checkbox"
+                            id="resourceTypeIsActive"
+                            name="is_active"
+                            checked
+                        >
 
-                            <label
-                                for="resourceTypeIsActive"
-                                class="form-check-label"
-                            >
-                                Active
-                            </label>
-                        </div>
+                        <label
+                            class="form-check-label"
+                            for="resourceTypeIsActive"
+                        >
+                            Active
+                        </label>
                     </div>
                 </div>
 
-                <div class="modal-footer app-modal-footer">
+                <div class="modal-footer">
                     <button
                         type="button"
-                        class="btn btn-secondary"
+                        class="btn btn-outline-secondary"
                         data-bs-dismiss="modal"
                     >
                         Cancel
@@ -297,9 +283,9 @@ declare(strict_types=1);
                     <button
                         type="submit"
                         class="btn btn-primary"
-                        data-resource-type-submit
+                        id="resourceTypeSubmitButton"
                     >
-                        Save Resource Type
+                        Save
                     </button>
                 </div>
             </form>

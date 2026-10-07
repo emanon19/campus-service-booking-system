@@ -2,229 +2,751 @@
 
 window.App = window.App || {};
 window.App.Pages = window.App.Pages || {};
-window.App.Pages.Resources =
-    window.App.Pages.Resources || {};
+window.App.Pages.Resources = window.App.Pages.Resources || {};
 
 window.App.Pages.Resources.ResourceTypesPage = {
-    modal: null,
+    state: {
+        page: 1,
+        perPage: 10,
+        search: '',
+        isActive: '',
+        requiresApproval: '',
+        editingId: null
+    },
 
-    /**
-     * Initialize the Resource Type page UI.
-     */
+    elements: {},
+
     init: function () {
-        const $page = $('[data-resource-types-page]');
+        this.cacheElements();
 
-        if (!$page.length) {
+        if (!this.elements.page) {
             return;
         }
 
-        this.modal = document.getElementById(
-            'resourceTypeModal'
-        );
-
         this.bindEvents();
+        this.load();
     },
 
-    /**
-     * Bind Resource Type page UI events.
-     */
-    bindEvents: function () {
-        const self = this;
+    cacheElements: function () {
+        this.elements = {
+            page: document.getElementById('resourceTypesPage'),
+            search: document.getElementById('resourceTypeSearch'),
+            status: document.getElementById('resourceTypeStatus'),
+            approval: document.getElementById('resourceTypeApproval'),
+            reset: document.getElementById('resourceTypeResetFilters'),
+            tableBody: document.getElementById('resourceTypeTableBody'),
+            tableContainer: document.getElementById(
+                'resourceTypeTableContainer'
+            ),
+            loading: document.getElementById('resourceTypeLoading'),
+            empty: document.getElementById('resourceTypeEmpty'),
+            pagination: document.getElementById(
+                'resourceTypePagination'
+            ),
+            alert: document.getElementById('resourceTypeAlert'),
+            modal: document.getElementById('resourceTypeModal'),
+            form: document.getElementById('resourceTypeForm'),
+            modalTitle: document.getElementById(
+                'resourceTypeModalLabel'
+            ),
+            id: document.getElementById('resourceTypeId'),
+            name: document.getElementById('resourceTypeName'),
+            description: document.getElementById(
+                'resourceTypeDescription'
+            ),
+            requiresApproval: document.getElementById(
+                'resourceTypeRequiresApproval'
+            ),
+            isActive: document.getElementById(
+                'resourceTypeIsActive'
+            ),
+            submit: document.getElementById(
+                'resourceTypeSubmitButton'
+            )
+        };
+    },
 
-        $('[data-resource-type-create]').on(
-            'click',
+    bindEvents: function () {
+        var self = this;
+
+        this.elements.search.addEventListener(
+            'input',
             function () {
-                self.openCreate();
+                self.state.search =
+                    self.elements.search.value.trim();
+                self.state.page = 1;
+                self.load();
             }
         );
 
-        $('[data-resource-type-form]').on(
+        this.elements.status.addEventListener(
+            'change',
+            function () {
+                self.state.isActive =
+                    self.elements.status.value;
+                self.state.page = 1;
+                self.load();
+            }
+        );
+
+        this.elements.approval.addEventListener(
+            'change',
+            function () {
+                self.state.requiresApproval =
+                    self.elements.approval.value;
+                self.state.page = 1;
+                self.load();
+            }
+        );
+
+        this.elements.reset.addEventListener(
+            'click',
+            function () {
+                self.resetFilters();
+            }
+        );
+
+        this.elements.form.addEventListener(
             'submit',
             function (event) {
                 event.preventDefault();
-
-                self.handleSubmit(this);
+                self.submitForm();
             }
         );
 
-        $('[data-resource-type-search]').on(
-            'input',
-            function () {
-                self.renderLocalState();
+        this.elements.tableBody.addEventListener(
+            'click',
+            function (event) {
+                self.handleTableAction(event);
             }
         );
 
-        $('[data-resource-type-status]').on(
-            'change',
-            function () {
-                self.renderLocalState();
+        this.elements.pagination.addEventListener(
+            'click',
+            function (event) {
+                var button =
+                    event.target.closest(
+                        '[data-page]'
+                    );
+
+                if (!button) {
+                    return;
+                }
+
+                event.preventDefault();
+
+                var page = Number(
+                    button.getAttribute('data-page')
+                );
+
+                if (!Number.isInteger(page) || page < 1) {
+                    return;
+                }
+
+                self.state.page = page;
+                self.load();
             }
         );
 
-        $('[data-resource-type-approval]').on(
-            'change',
+        this.elements.modal.addEventListener(
+            'hidden.bs.modal',
             function () {
-                self.renderLocalState();
+                self.resetForm();
             }
         );
     },
 
-    /**
-     * Open the form for creating a Resource Type.
-     */
-    openCreate: function () {
-        const $modal = $(this.modal);
+    load: function () {
+        var self = this;
 
-        if (!$modal.length) {
-            return;
-        }
+        this.setLoading(true);
 
-        this.resetForm();
+        window.App.Pages.Resources.ResourceTypes
+            .list({
+                page: this.state.page,
+                limit: this.state.perPage,
+                search: this.state.search,
+                is_active: this.parseBooleanFilter(
+                    this.state.isActive
+                ),
+                requires_approval:
+                    this.parseBooleanFilter(
+                        this.state.requiresApproval
+                    )
+            })
+            .then(function (jqXHR) {
+                self.handleResponse(jqXHR);
+            })
+            .catch(function (jqXHR) {
+                self.handleError(jqXHR);
+            })
+            .finally(function () {
+                self.setLoading(false);
+            });
+    },
 
-        $('[data-resource-type-modal-title]')
-            .text('Add Resource Type');
+    handleResponse: function (jqXHR) {
+        var self = this;
 
-        $('[data-resource-type-submit]')
-            .text('Save Resource Type');
+        window.App.Core.Response.handle(
+            jqXHR,
+            {
+                success: function (response) {
+                    var payload =
+                        response.data || {};
 
-        window.App.Components.Modal.show(
-            $modal
+                    self.render(
+                        payload.items || [],
+                        payload.meta || {}
+                    );
+                }
+            }
         );
     },
 
-    /**
-     * Open the form for editing a Resource Type.
-     *
-     * @param {Object} resourceType Resource Type data.
-     */
-    openEdit: function (resourceType) {
-        if (
-            !resourceType ||
-            !resourceType.id
-        ) {
-            return;
-        }
+    handleError: function (jqXHR) {
+        var self = this;
 
-        const $modal = $(this.modal);
+        window.App.Core.Response.handle(
+            jqXHR,
+            {
+                validation: function (response) {
+                    self.showAlert(
+                        response.message,
+                        'danger'
+                    );
+                },
+                authentication: function (response) {
+                    self.showAlert(
+                        response.message,
+                        'danger'
+                    );
+                },
+                authorization: function (response) {
+                    self.showAlert(
+                        response.message,
+                        'danger'
+                    );
+                },
+                not_found: function (response) {
+                    self.showAlert(
+                        response.message,
+                        'danger'
+                    );
+                },
+                conflict: function (response) {
+                    self.showAlert(
+                        response.message,
+                        'danger'
+                    );
+                },
+                server: function (response) {
+                    self.showAlert(
+                        response.message,
+                        'danger'
+                    );
+                },
+                network: function (response) {
+                    self.showAlert(
+                        response.message,
+                        'danger'
+                    );
+                },
+                unknown: function (response) {
+                    self.showAlert(
+                        response.message,
+                        'danger'
+                    );
+                }
+            }
+        );
+    },
 
-        this.resetForm();
+    render: function (items, meta) {
+        var self = this;
 
-        $('[data-resource-type-id]')
-            .val(resourceType.id);
+        this.elements.tableBody.innerHTML = '';
 
-        $('[data-resource-type-name]')
-            .val(resourceType.name || '');
-
-        $('[data-resource-type-description]')
-            .val(resourceType.description || '');
-
-        $('[data-resource-type-approval-input]')
-            .prop(
-                'checked',
-                resourceType.requires_approval === true
+        if (!items.length) {
+            this.elements.tableContainer.classList.add(
+                'd-none'
             );
-
-        $('[data-resource-type-active-input]')
-            .prop(
-                'checked',
-                resourceType.is_active === true
-            );
-
-        $('[data-resource-type-modal-title]')
-            .text('Edit Resource Type');
-
-        $('[data-resource-type-submit]')
-            .text('Update Resource Type');
-
-        window.App.Components.Modal.show(
-            $modal
-        );
-    },
-
-    /**
-     * Reset the Resource Type form.
-     */
-    resetForm: function () {
-        const $form = $(
-            '[data-resource-type-form]'
-        );
-
-        if (
-            window.App.Components.Modal &&
-            typeof window.App.Components.Modal
-                .resetForm === 'function'
-        ) {
-            window.App.Components.Modal.resetForm(
-                this.modal
+            this.elements.empty.classList.remove(
+                'd-none'
             );
         } else {
-            $form[0]?.reset();
-        }
-
-        $('[data-resource-type-id]').val('');
-
-        $('[data-resource-type-is-active]')
-            .prop('checked', true);
-    },
-
-    /**
-     * Handle local form submission.
-     *
-     * API integration is implemented in Task 8.14.
-     *
-     * @param {HTMLFormElement|HTMLElement|jQuery} form
-     */
-    handleSubmit: function (form) {
-        const $form = $(form);
-
-        if (
-            !window.App.Components.Form
-        ) {
-            return;
-        }
-
-        window.App.Components.Form.clearErrors(
-            $form
-        );
-
-        const name = String(
-            $form
-                .find('[name="name"]')
-                .val() || ''
-        ).trim();
-
-        if (name === '') {
-            window.App.Components.Form.setError(
-                $form.find('[name="name"]'),
-                'Resource type name is required.'
+            this.elements.tableContainer.classList.remove(
+                'd-none'
+            );
+            this.elements.empty.classList.add(
+                'd-none'
             );
 
+            items.forEach(function (item) {
+                self.elements.tableBody.appendChild(
+                    self.createRow(item)
+                );
+            });
+        }
+
+        this.renderPagination(meta);
+    },
+
+    createRow: function (item) {
+        var row = document.createElement('tr');
+
+        var nameCell = document.createElement('td');
+        nameCell.textContent = item.name || '—';
+
+        var descriptionCell =
+            document.createElement('td');
+        descriptionCell.className =
+            'resource-type-description';
+        descriptionCell.title =
+            item.description || '';
+        descriptionCell.textContent =
+            item.description || '—';
+
+        var approvalCell = document.createElement('td');
+        approvalCell.appendChild(
+            this.createBadge(
+                item.requires_approval
+                    ? 'Required'
+                    : 'Not required',
+                item.requires_approval
+                    ? 'text-bg-warning'
+                    : 'text-bg-secondary'
+            )
+        );
+
+        var statusCell = document.createElement('td');
+        statusCell.appendChild(
+            this.createBadge(
+                item.is_active
+                    ? 'Active'
+                    : 'Inactive',
+                item.is_active
+                    ? 'text-bg-success'
+                    : 'text-bg-secondary'
+            )
+        );
+
+        var actionsCell = document.createElement('td');
+        actionsCell.className = 'text-end';
+
+        var actions = document.createElement('div');
+        actions.className =
+            'resource-type-actions';
+
+        actions.appendChild(
+            this.createActionButton(
+                'Edit',
+                'edit',
+                item.id,
+                'btn-outline-primary'
+            )
+        );
+
+        actions.appendChild(
+            this.createActionButton(
+                item.is_active
+                    ? 'Deactivate'
+                    : 'Activate',
+                item.is_active
+                    ? 'deactivate'
+                    : 'activate',
+                item.id,
+                item.is_active
+                    ? 'btn-outline-danger'
+                    : 'btn-outline-success'
+            )
+        );
+
+        actionsCell.appendChild(actions);
+
+        row.appendChild(nameCell);
+        row.appendChild(descriptionCell);
+        row.appendChild(approvalCell);
+        row.appendChild(statusCell);
+        row.appendChild(actionsCell);
+
+        return row;
+    },
+
+    createBadge: function (text, className) {
+        var badge = document.createElement('span');
+
+        badge.className =
+            'badge resource-type-badge ' +
+            className;
+
+        badge.textContent = text;
+
+        return badge;
+    },
+
+    createActionButton: function (
+        label,
+        action,
+        id,
+        className
+    ) {
+        var button = document.createElement('button');
+
+        button.type = 'button';
+        button.className =
+            'btn btn-sm ' + className;
+        button.dataset.action = action;
+        button.dataset.id = String(id);
+        button.textContent = label;
+
+        return button;
+    },
+
+    handleTableAction: function (event) {
+        var button =
+            event.target.closest(
+                '[data-action][data-id]'
+            );
+
+        if (!button) {
             return;
         }
 
-        window.App.Components.Modal.hide(
-            this.modal
+        var action =
+            button.getAttribute('data-action');
+
+        var id = Number(
+            button.getAttribute('data-id')
+        );
+
+        if (!Number.isInteger(id) || id < 1) {
+            return;
+        }
+
+        if (action === 'edit') {
+            this.openEdit(id);
+            return;
+        }
+
+        if (action === 'activate') {
+            this.changeStatus(id, true);
+            return;
+        }
+
+        if (action === 'deactivate') {
+            this.changeStatus(id, false);
+        }
+    },
+
+    openEdit: function (id) {
+        var self = this;
+
+        window.App.Pages.Resources.ResourceTypes
+            .find(id)
+            .then(function (jqXHR) {
+                window.App.Core.Response.handle(
+                    jqXHR,
+                    {
+                        success: function (response) {
+                            var item =
+                                response.data;
+
+                            if (!item) {
+                                return;
+                            }
+
+                            self.populateForm(item);
+
+                            window.App.Components.Modal.show(
+                                self.elements.modal
+                            );
+                        }
+                    }
+                );
+            })
+            .catch(function (jqXHR) {
+                self.handleError(jqXHR);
+            });
+    },
+
+    populateForm: function (item) {
+        this.state.editingId = Number(item.id);
+
+        this.elements.id.value =
+            item.id || '';
+
+        this.elements.name.value =
+            item.name || '';
+
+        this.elements.description.value =
+            item.description || '';
+
+        this.elements.requiresApproval.checked =
+            Boolean(item.requires_approval);
+
+        this.elements.isActive.checked =
+            Boolean(item.is_active);
+
+        this.elements.modalTitle.textContent =
+            'Edit Resource Type';
+
+        this.elements.submit.textContent =
+            'Update';
+    },
+
+    submitForm: function () {
+        var self = this;
+
+        var data = {
+            name: this.elements.name.value.trim(),
+            description:
+                this.elements.description.value.trim() ||
+                null,
+            requires_approval:
+                this.elements.requiresApproval.checked,
+            is_active:
+                this.elements.isActive.checked
+        };
+
+        this.setSubmitting(true);
+
+        var request;
+
+        if (this.state.editingId) {
+            request =
+                window.App.Pages.Resources.ResourceTypes
+                    .update(
+                        this.state.editingId,
+                        data
+                    );
+        } else {
+            request =
+                window.App.Pages.Resources.ResourceTypes
+                    .create(data);
+        }
+
+        request
+            .then(function (jqXHR) {
+                window.App.Core.Response.handle(
+                    jqXHR,
+                    {
+                        success: function (response) {
+                            self.showAlert(
+                                response.message ||
+                                    'Resource type saved successfully.',
+                                'success'
+                            );
+
+                            self.hideModal();
+                            self.load();
+                        },
+                        validation: function (response) {
+                            self.showAlert(
+                                response.message,
+                                'danger'
+                            );
+                        }
+                    }
+                );
+            })
+            .catch(function (jqXHR) {
+                self.handleError(jqXHR);
+            })
+            .finally(function () {
+                self.setSubmitting(false);
+            });
+    },
+
+    changeStatus: function (id, active) {
+        var self = this;
+
+        var request = active
+            ? window.App.Pages.Resources.ResourceTypes
+                .activate(id)
+            : window.App.Pages.Resources.ResourceTypes
+                .deactivate(id);
+
+        request
+            .then(function (jqXHR) {
+                window.App.Core.Response.handle(
+                    jqXHR,
+                    {
+                        success: function (response) {
+                            self.showAlert(
+                                response.message ||
+                                    'Resource type status updated.',
+                                'success'
+                            );
+
+                            self.load();
+                        }
+                    }
+                );
+            })
+            .catch(function (jqXHR) {
+                self.handleError(jqXHR);
+            });
+    },
+
+    resetForm: function () {
+        this.state.editingId = null;
+
+        this.elements.form.reset();
+        this.elements.id.value = '';
+
+        this.elements.modalTitle.textContent =
+            'Add Resource Type';
+
+        this.elements.submit.textContent =
+            'Save';
+
+        this.elements.isActive.checked = true;
+    },
+
+    resetFilters: function () {
+        this.state.page = 1;
+        this.state.search = '';
+        this.state.isActive = '';
+        this.state.requiresApproval = '';
+
+        this.elements.search.value = '';
+        this.elements.status.value = '';
+        this.elements.approval.value = '';
+
+        this.load();
+    },
+
+    renderPagination: function (meta) {
+        var self = this;
+
+        this.elements.pagination.innerHTML = '';
+
+        var totalPages = Number(
+            meta.total_pages || 1
+        );
+
+        var currentPage = Number(
+            meta.page || this.state.page
+        );
+
+        if (totalPages <= 1) {
+            return;
+        }
+
+        var pagination =
+            document.createElement('ul');
+
+        pagination.className =
+            'pagination justify-content-end mb-0';
+
+        for (
+            var page = 1;
+            page <= totalPages;
+            page++
+        ) {
+            var item =
+                document.createElement('li');
+
+            item.className =
+                'page-item' +
+                (
+                    page === currentPage
+                        ? ' active'
+                        : ''
+                );
+
+            var link =
+                document.createElement('a');
+
+            link.href = '#';
+            link.className = 'page-link';
+            link.dataset.page = String(page);
+            link.textContent = String(page);
+
+            item.appendChild(link);
+            pagination.appendChild(item);
+        }
+
+        this.elements.pagination.appendChild(
+            pagination
         );
     },
 
-    /**
-     * Render the current local UI state.
-     *
-     * API data rendering is implemented in Task 8.14.
-     */
-    renderLocalState: function () {
-        return;
+    parseBooleanFilter: function (value) {
+        if (value === 'true') {
+            return true;
+        }
+
+        if (value === 'false') {
+            return false;
+        }
+
+        return undefined;
+    },
+
+    setLoading: function (loading) {
+        this.elements.loading.classList.toggle(
+            'd-none',
+            !loading
+        );
+    },
+
+    setSubmitting: function (submitting) {
+        this.elements.submit.disabled = submitting;
+
+        this.elements.submit.textContent =
+            submitting
+                ? 'Saving...'
+                : (
+                    this.state.editingId
+                        ? 'Update'
+                        : 'Save'
+                );
+    },
+
+    hideModal: function () {
+        var instance =
+            window.App.Components.Modal.getInstance(
+                this.elements.modal
+            );
+
+        if (instance) {
+            instance.hide();
+        }
+    },
+
+    showAlert: function (message, type) {
+        this.elements.alert.innerHTML =
+            window.App.Components.Alert.create(
+                message,
+                type
+            );
     }
 };
 
-window.App.Pages.Resources.init = function () {
+(function () {
+    var init = function () {
+        window.App.Pages.Resources.ResourceTypesPage.init();
+    };
+
     if (
-        window.App.Pages.Resources.ResourceTypesPage &&
-        typeof window.App.Pages.Resources
-            .ResourceTypesPage.init === 'function'
+        window.App.Core &&
+        typeof window.App.Core.ready === 'function'
     ) {
-        window.App.Pages.Resources
-            .ResourceTypesPage
-            .init();
+        window.App.Core.ready(init);
+        return;
     }
-};
+
+    if (
+        document.readyState === 'loading'
+    ) {
+        document.addEventListener(
+            'DOMContentLoaded',
+            init
+        );
+        return;
+    }
+
+    init();
+})();

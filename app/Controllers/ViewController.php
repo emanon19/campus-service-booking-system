@@ -18,6 +18,12 @@ final class ViewController
         $this->view = $view ?? new View();
     }
 
+    /**
+     * Render the home page.
+     *
+     * @param Request $request Current HTTP request.
+     * @return Response Home page response.
+     */
     public function home(
         Request $request
     ): Response {
@@ -68,6 +74,41 @@ final class ViewController
     }
 
     /**
+     * Render the resource type management page.
+     *
+     * @param Request $request Current HTTP request.
+     * @return Response Resource type page response.
+     */
+    public function resourceTypes(
+        Request $request
+    ): Response {
+        return Response::make(
+            $this->view->renderLayout(
+                'pages/resource-types',
+                [
+                    'title' => 'Resource Types',
+                    'baseUrl' => $this->resolveBaseUrl(
+                        $request
+                    ),
+                    'csrfToken' => null,
+                    'styles' => [
+                        'assets/css/resource-types.css',
+                    ],
+                    'scripts' => [
+                        'assets/js/pages/resources/resource-types.js',
+                        'assets/js/pages/resources/resources.js',
+                    ],
+                ]
+            ),
+            200,
+            [
+                'Content-Type' =>
+                    'text/html; charset=UTF-8',
+            ]
+        );
+    }
+
+    /**
      * Resolve the application base URL.
      *
      * @param Request $request Current HTTP request.
@@ -88,40 +129,6 @@ final class ViewController
         return rtrim(
             $baseUrl,
             '/'
-        );
-    }
-
-    /**
-     * Render the Resource Type management page.
-     *
-     * @param Request $request Current HTTP request.
-     * @return Response Resource Type page response.
-     */
-    public function resourceTypes(
-        Request $request
-    ): Response {
-        return Response::make(
-            $this->view->renderLayout(
-                'pages/resource-types',
-                [
-                    'title' => 'Resource Types',
-                    'baseUrl' => $this->resolveBaseUrl(
-                        $request
-                    ),
-                    'styles' => [
-                        'assets/css/resource-types.css',
-                    ],
-                    'scripts' => [
-                        'assets/js/pages/resources/resource-types.js',
-                        'assets/js/pages/resources/resources.js',
-                    ],
-                ]
-            ),
-            200,
-            [
-                'Content-Type' =>
-                    'text/html; charset=UTF-8',
-            ]
         );
     }
 }
