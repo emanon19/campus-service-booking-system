@@ -5,7 +5,7 @@ window.App.Pages = window.App.Pages || {};
 window.App.Pages.Resources =
     window.App.Pages.Resources || {};
 
-window.App.Pages.Resources.ResourcePage = {
+window.App.Pages.Resources.ResourcesPage = {
     state: {
         page: 1,
         perPage: 20,
@@ -29,8 +29,6 @@ window.App.Pages.Resources.ResourcePage = {
     },
 
     bindEvents: function () {
-        var self = this;
-
         var form =
             document.getElementById(
                 'resource-search-form'
@@ -41,52 +39,45 @@ window.App.Pages.Resources.ResourcePage = {
                 'submit',
                 function (event) {
                     event.preventDefault();
-
-                    self.state.page = 1;
-                    self.readFilters();
-                    self.load();
-                }
+                    this.applyFilters();
+                }.bind(this)
             );
         }
 
         var resetButton =
             document.getElementById(
-                'resource-reset-search'
+                'resource-search-reset'
             );
 
         if (resetButton) {
             resetButton.addEventListener(
                 'click',
                 function () {
-                    self.resetFilters();
-                }
+                    this.resetFilters();
+                }.bind(this)
             );
         }
     },
 
-    readFilters: function () {
+    applyFilters: function () {
         this.state.search =
             this.getValue('resource-search');
 
         this.state.resource_type_id =
-            this.getValue(
-                'resource-type-filter'
-            );
+            this.getValue('resource-type-filter');
 
         this.state.location_id =
-            this.getValue(
-                'resource-location-filter'
-            );
+            this.getValue('resource-location-filter');
 
         this.state.status =
-            this.getValue(
-                'resource-status-filter'
-            );
+            this.getValue('resource-status-filter');
 
         this.state.is_active =
-            this.getValue(
-                'resource-active-filter'
-            );
+            this.getValue('resource-active-filter');
+
+        this.state.page = 1;
+
+        this.load();
     },
 
     resetFilters: function () {
@@ -99,33 +90,48 @@ window.App.Pages.Resources.ResourcePage = {
             form.reset();
         }
 
-        this.state.page = 1;
         this.state.search = '';
         this.state.resource_type_id = '';
         this.state.location_id = '';
         this.state.status = '';
         this.state.is_active = '';
+        this.state.page = 1;
 
         this.load();
     },
 
     load: function () {
+        this.showLoading();
+
         var params = {
-            search: this.state.search,
-            resource_type_id:
-                this.state.resource_type_id,
-            location_id:
-                this.state.location_id,
-            status: this.state.status,
-            is_active:
+            page: this.state.page,
+            limit: this.state.perPage
+        };
+
+        if (this.state.search !== '') {
+            params.search = this.state.search;
+        }
+
+        if (this.state.resource_type_id !== '') {
+            params.resource_type_id =
+                this.state.resource_type_id;
+        }
+
+        if (this.state.location_id !== '') {
+            params.location_id =
+                this.state.location_id;
+        }
+
+        if (this.state.status !== '') {
+            params.status = this.state.status;
+        }
+
+        if (this.state.is_active !== '') {
+            params.is_active =
                 this.parseBoolean(
                     this.state.is_active
-                ),
-            limit: this.state.perPage,
-            offset:
-                (this.state.page - 1) *
-                this.state.perPage
-        };
+                );
+        }
 
         var request =
             window.App.Pages.Resources.Resources.list(
@@ -136,22 +142,8 @@ window.App.Pages.Resources.ResourcePage = {
             request,
             {
                 success: this.handleSuccess.bind(this),
-                validation:
-                    this.handleError.bind(this),
-                authentication:
-                    this.handleError.bind(this),
-                authorization:
-                    this.handleError.bind(this),
-                notFound:
-                    this.handleError.bind(this),
-                conflict:
-                    this.handleError.bind(this),
-                server:
-                    this.handleError.bind(this),
-                network:
-                    this.handleError.bind(this),
-                error:
-                    this.handleError.bind(this)
+                error: this.handleError.bind(this),
+                network: this.handleError.bind(this)
             }
         );
     },
@@ -160,50 +152,56 @@ window.App.Pages.Resources.ResourcePage = {
         var data =
             window.App.Core.Response.getData(
                 response
-            ) || {};
+            );
+
+        if (!data) {
+            data = {};
+        }
 
         var items =
             Array.isArray(data.items)
                 ? data.items
                 : [];
 
+        var total =
+            Number.isInteger(data.total)
+                ? data.total
+                : 0;
+
         this.renderRows(items);
-        this.renderPagination(
-            Number(data.total || 0)
-        );
+        this.renderPagination(total);
+
+        this.clearAlert();
     },
 
-    handleError: function (error) {
+    handleError: function (jqXHR) {
         var message =
             window.App.Core.Response.getErrorMessage(
-                error
-            ) || 'Unable to load resources.';
-
-        var alert =
-            document.getElementById(
-                'resource-list-alert'
+                jqXHR
             );
 
-        if (alert) {
-            alert.className =
-                'alert alert-danger mb-3';
-            alert.textContent = message;
-        }
+        this.showAlert(
+            message || 'Unable to load resources.',
+            'danger'
+        );
+
+        this.renderRows([]);
+        this.renderPagination(0);
     },
 
-    renderRows: function (items) {
-        var tbody =
+    renderRows: function (resources) {
+        var body =
             document.getElementById(
                 'resource-table-body'
             );
 
-        if (!tbody) {
+        if (!body) {
             return;
         }
 
-        if (items.length === 0) {
-            tbody.innerHTML =
-                '<tr>' +
+        if (resources.length === 0) {
+            body.innerHTML =
+                '<tr data-resource-state="empty">' +
                 '<td colspan="8" ' +
                 'class="text-center py-5 text-muted">' +
                 'No resources found.' +
@@ -213,63 +211,246 @@ window.App.Pages.Resources.ResourcePage = {
             return;
         }
 
-        tbody.innerHTML = items.map(
+        body.innerHTML = resources.map(
             function (resource) {
-                return (
-                    '<tr>' +
-                    '<td>' +
-                    this.escapeHtml(
-                        resource.code
-                    ) +
-                    '</td>' +
-                    '<td>' +
-                    this.escapeHtml(
-                        resource.name
-                    ) +
-                    '</td>' +
-                    '<td>' +
-                    this.escapeHtml(
-                        resource.resource_type_id
-                    ) +
-                    '</td>' +
-                    '<td>' +
-                    this.escapeHtml(
-                        resource.location_id
-                    ) +
-                    '</td>' +
-                    '<td>' +
-                    this.escapeHtml(
-                        resource.capacity ??
-                        '—'
-                    ) +
-                    '</td>' +
-                    '<td>' +
-                    this.escapeHtml(
-                        resource.status
-                    ) +
-                    '</td>' +
-                    '<td>' +
-                    (
-                        resource.is_active
-                            ? 'Yes'
-                            : 'No'
-                    ) +
-                    '</td>' +
-                    '<td class="text-end">' +
-                    '<a href="' +
-                    '/resources/' +
-                    encodeURIComponent(
-                        resource.id
-                    ) +
-                    '" class="btn btn-sm ' +
-                    'btn-outline-primary">' +
-                    'View' +
-                    '</a>' +
-                    '</td>' +
-                    '</tr>'
-                );
+                return this.renderRow(resource);
             }.bind(this)
         ).join('');
+    },
+
+    renderRow: function (resource) {
+        var id =
+            this.getValueFromObject(
+                resource,
+                'id'
+            );
+
+        var code =
+            this.getValueFromObject(
+                resource,
+                'code'
+            );
+
+        var name =
+            this.getValueFromObject(
+                resource,
+                'name'
+            );
+
+        var resourceTypeId =
+            this.getValueFromObject(
+                resource,
+                'resource_type_id'
+            );
+
+        var locationId =
+            this.getValueFromObject(
+                resource,
+                'location_id'
+            );
+
+        var capacity =
+            this.getValueFromObject(
+                resource,
+                'capacity'
+            );
+
+        var status =
+            this.getValueFromObject(
+                resource,
+                'status'
+            );
+
+        var isActive =
+            this.getValueFromObject(
+                resource,
+                'is_active'
+            );
+
+        var availability =
+            this.getAvailabilityStatus(
+                resource
+            );
+
+        var viewUrl =
+            this.buildViewUrl(id);
+
+        return (
+            '<tr data-resource-id="' +
+            this.escapeHtml(id) +
+            '">' +
+            '<td>' +
+            this.escapeHtml(code) +
+            '</td>' +
+            '<td>' +
+            this.escapeHtml(name) +
+            '</td>' +
+            '<td>' +
+            this.escapeHtml(resourceTypeId) +
+            '</td>' +
+            '<td>' +
+            this.escapeHtml(locationId) +
+            '</td>' +
+            '<td>' +
+            this.escapeHtml(
+                capacity === null ||
+                capacity === undefined ||
+                capacity === ''
+                    ? '—'
+                    : capacity
+            ) +
+            '</td>' +
+            '<td>' +
+            this.renderStatusBadge(status) +
+            '</td>' +
+            '<td>' +
+            this.renderActiveBadge(isActive) +
+            '</td>' +
+            '<td>' +
+            this.renderAvailabilityBadge(
+                availability
+            ) +
+            '</td>' +
+            '<td class="text-end">' +
+            '<a href="' +
+            this.escapeHtml(viewUrl) +
+            '" ' +
+            'class="btn btn-sm btn-outline-primary">' +
+            'View' +
+            '</a>' +
+            '</td>' +
+            '</tr>'
+        );
+    },
+
+    getAvailabilityStatus: function (resource) {
+        var status =
+            String(
+                this.getValueFromObject(
+                    resource,
+                    'status'
+                ) || ''
+            ).toLowerCase();
+
+        var isActive =
+            this.parseBoolean(
+                this.getValueFromObject(
+                    resource,
+                    'is_active'
+                )
+            );
+
+        if (!isActive) {
+            return 'inactive';
+        }
+
+        if (status === 'maintenance') {
+            return 'maintenance';
+        }
+
+        if (status !== 'available') {
+            return 'unavailable';
+        }
+
+        return 'available';
+    },
+
+    renderAvailabilityBadge: function (
+        availability
+    ) {
+        var labels = {
+            available: 'Available',
+            maintenance: 'Maintenance',
+            inactive: 'Inactive',
+            unavailable: 'Unavailable'
+        };
+
+        var classes = {
+            available: 'text-bg-success',
+            maintenance: 'text-bg-warning',
+            inactive: 'text-bg-secondary',
+            unavailable: 'text-bg-danger'
+        };
+
+        var label =
+            labels[availability] ||
+            'Unavailable';
+
+        var badgeClass =
+            classes[availability] ||
+            'text-bg-danger';
+
+        return (
+            '<span class="badge rounded-pill ' +
+            badgeClass +
+            '">' +
+            '<span class="visually-hidden">' +
+            'Availability: ' +
+            '</span>' +
+            this.escapeHtml(label) +
+            '</span>'
+        );
+    },
+
+    renderStatusBadge: function (status) {
+        var normalized =
+            String(status || '').toLowerCase();
+
+        var labels = {
+            available: 'Available',
+            maintenance: 'Maintenance',
+            inactive: 'Inactive'
+        };
+
+        var classes = {
+            available: 'text-bg-success',
+            maintenance: 'text-bg-warning',
+            inactive: 'text-bg-secondary'
+        };
+
+        var label =
+            labels[normalized] ||
+            (status || 'Unknown');
+
+        var badgeClass =
+            classes[normalized] ||
+            'text-bg-secondary';
+
+        return (
+            '<span class="badge rounded-pill ' +
+            badgeClass +
+            '">' +
+            this.escapeHtml(label) +
+            '</span>'
+        );
+    },
+
+    renderActiveBadge: function (value) {
+        var active =
+            this.parseBoolean(value);
+
+        return (
+            '<span class="badge rounded-pill ' +
+            (
+                active
+                    ? 'text-bg-success'
+                    : 'text-bg-secondary'
+            ) +
+            '">' +
+            (active ? 'Active' : 'Inactive') +
+            '</span>'
+        );
+    },
+
+    buildViewUrl: function (id) {
+        if (!this.isValidId(id)) {
+            return '#';
+        }
+
+        return (
+            '/resources/' +
+            encodeURIComponent(id)
+        );
     },
 
     renderPagination: function (total) {
@@ -292,9 +473,35 @@ window.App.Pages.Resources.ResourcePage = {
             return;
         }
 
+        var currentPage =
+            this.state.page;
+
         var html =
             '<nav aria-label="Resource pages">' +
-            '<ul class="pagination justify-content-center">';
+            '<ul class="pagination justify-content-end">';
+
+        html +=
+            '<li class="page-item ' +
+            (
+                currentPage <= 1
+                    ? 'disabled'
+                    : ''
+            ) +
+            '">' +
+            '<button type="button" ' +
+            'class="page-link" ' +
+            'data-page="' +
+            (currentPage - 1) +
+            '" ' +
+            (
+                currentPage <= 1
+                    ? 'disabled'
+                    : ''
+            ) +
+            '>' +
+            'Previous' +
+            '</button>' +
+            '</li>';
 
         for (
             var page = 1;
@@ -302,16 +509,16 @@ window.App.Pages.Resources.ResourcePage = {
             page++
         ) {
             html +=
-                '<li class="page-item' +
+                '<li class="page-item ' +
                 (
-                    page === this.state.page
-                        ? ' active'
+                    page === currentPage
+                        ? 'active'
                         : ''
                 ) +
                 '">' +
                 '<button type="button" ' +
                 'class="page-link" ' +
-                'data-resource-page="' +
+                'data-page="' +
                 page +
                 '">' +
                 page +
@@ -320,80 +527,234 @@ window.App.Pages.Resources.ResourcePage = {
         }
 
         html +=
+            '<li class="page-item ' +
+            (
+                currentPage >= totalPages
+                    ? 'disabled'
+                    : ''
+            ) +
+            '">' +
+            '<button type="button" ' +
+            'class="page-link" ' +
+            'data-page="' +
+            (currentPage + 1) +
+            '" ' +
+            (
+                currentPage >= totalPages
+                    ? 'disabled'
+                    : ''
+            ) +
+            '>' +
+            'Next' +
+            '</button>' +
+            '</li>';
+
+        html +=
             '</ul>' +
             '</nav>';
 
         container.innerHTML = html;
 
-        var self = this;
+        var buttons =
+            container.querySelectorAll(
+                '[data-page]'
+            );
 
-        container
-            .querySelectorAll(
-                '[data-resource-page]'
-            )
-            .forEach(function (button) {
+        buttons.forEach(
+            function (button) {
                 button.addEventListener(
                     'click',
                     function () {
-                        self.state.page =
+                        var page =
                             Number(
-                                button.dataset
-                                    .resourcePage
+                                button.dataset.page
                             );
 
-                        self.load();
-                    }
+                        if (
+                            !Number.isInteger(page) ||
+                            page < 1 ||
+                            page > totalPages ||
+                            page === currentPage
+                        ) {
+                            return;
+                        }
+
+                        this.state.page = page;
+                        this.load();
+                    }.bind(this)
                 );
-            });
+            }.bind(this)
+        );
+    },
+
+    showLoading: function () {
+        var body =
+            document.getElementById(
+                'resource-table-body'
+            );
+
+        if (!body) {
+            return;
+        }
+
+        body.innerHTML =
+            '<tr data-resource-state="loading">' +
+            '<td colspan="8" ' +
+            'class="text-center py-5 text-muted">' +
+            'Loading resources...' +
+            '</td>' +
+            '</tr>';
+    },
+
+    showAlert: function (
+        message,
+        type
+    ) {
+        var alert =
+            document.getElementById(
+                'resource-list-alert'
+            );
+
+        if (!alert) {
+            return;
+        }
+
+        alert.className =
+            'alert alert-' +
+            type +
+            ' mb-3';
+
+        alert.textContent = message;
+    },
+
+    clearAlert: function () {
+        var alert =
+            document.getElementById(
+                'resource-list-alert'
+            );
+
+        if (!alert) {
+            return;
+        }
+
+        alert.className = 'mb-3';
+        alert.textContent = '';
     },
 
     getValue: function (id) {
         var element =
             document.getElementById(id);
 
-        return element
-            ? element.value.trim()
-            : '';
+        if (!element) {
+            return '';
+        }
+
+        return String(
+            element.value || ''
+        ).trim();
+    },
+
+    getValueFromObject: function (
+        object,
+        key
+    ) {
+        if (
+            !object ||
+            typeof object !== 'object'
+        ) {
+            return null;
+        }
+
+        return Object.prototype.hasOwnProperty.call(
+            object,
+            key
+        )
+            ? object[key]
+            : null;
     },
 
     parseBoolean: function (value) {
-        if (value === 'true') {
-            return true;
+        if (typeof value === 'boolean') {
+            return value;
         }
 
-        if (value === 'false') {
-            return false;
+        if (
+            typeof value === 'number'
+        ) {
+            return value === 1;
         }
 
-        return undefined;
+        if (
+            typeof value === 'string'
+        ) {
+            return (
+                value === '1' ||
+                value.toLowerCase() === 'true'
+            );
+        }
+
+        return false;
+    },
+
+    isValidId: function (id) {
+        if (typeof id === 'number') {
+            return (
+                Number.isInteger(id) &&
+                id > 0
+            );
+        }
+
+        if (
+            typeof id === 'string' &&
+            /^\d+$/.test(id)
+        ) {
+            return Number(id) > 0;
+        }
+
+        return false;
     },
 
     escapeHtml: function (value) {
-        var element =
-            document.createElement('div');
-
-        element.textContent =
+        if (
             value === null ||
             value === undefined
-                ? ''
-                : String(value);
+        ) {
+            return '';
+        }
 
-        return element.innerHTML;
+        return String(value)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
     }
 };
 
-if (
-    window.App.Core &&
-    typeof window.App.Core.ready === 'function'
-) {
-    window.App.Core.ready(function () {
-        window.App.Pages.Resources.ResourcePage.init();
-    });
-} else {
-    document.addEventListener(
-        'DOMContentLoaded',
+(function () {
+    var init =
         function () {
-            window.App.Pages.Resources.ResourcePage.init();
-        }
-    );
-}
+            window.App.Pages.Resources.ResourcesPage.init();
+        };
+
+    if (
+        window.App &&
+        window.App.Core &&
+        typeof window.App.Core.ready === 'function'
+    ) {
+        window.App.Core.ready(init);
+        return;
+    }
+
+    if (
+        document.readyState ===
+        'loading'
+    ) {
+        document.addEventListener(
+            'DOMContentLoaded',
+            init
+        );
+    } else {
+        init();
+    }
+})();

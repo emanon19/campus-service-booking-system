@@ -247,7 +247,7 @@ declare(strict_types=1);
                     <button
                         type="button"
                         class="btn btn-outline-secondary"
-                        id="resource-reset-search"
+                        id="resource-search-reset"
                     >
                         Reset Filters
                     </button>
@@ -272,6 +272,7 @@ declare(strict_types=1);
                             <th scope="col">Capacity</th>
                             <th scope="col">Status</th>
                             <th scope="col">Active</th>
+                            <th scope="col">Availability</th>
                             <th
                                 scope="col"
                                 class="text-end"
@@ -284,7 +285,7 @@ declare(strict_types=1);
                     <tbody id="resource-table-body">
                         <tr data-resource-state="loading">
                             <td
-                                colspan="8"
+                                colspan="9"
                                 class="text-center py-5 text-muted"
                             >
                                 Loading resources...
