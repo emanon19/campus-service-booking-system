@@ -11,16 +11,22 @@ window.App.Pages.Resources.ResourcesForm = {
     },
 
     init: function () {
+        var page =
+            document.getElementById(
+                'resourceFormPage'
+            );
+
         var form =
             document.getElementById(
                 'resource-form'
             );
 
-        if (!form) {
+        if (!page || !form) {
             return;
         }
 
         this.bindEvents(form);
+        this.loadOptions();
     },
 
     /**
@@ -36,6 +42,247 @@ window.App.Pages.Resources.ResourcesForm = {
 
                 this.submit(form);
             }.bind(this)
+        );
+    },
+
+    loadOptions: function () {
+        var apiUrl =
+            this.getApiUrl();
+
+        if (!apiUrl) {
+            this.showAlert(
+                'Resource API URL is not configured.',
+                'danger'
+            );
+
+            return;
+        }
+
+        var apiRoot =
+            apiUrl.replace(
+                /\/api\/resources$/,
+                ''
+            );
+
+        this.loadResourceTypes(
+            apiRoot
+        );
+
+        this.loadLocations(
+            apiRoot
+        );
+    },
+
+    /**
+     * Load resource types for the form.
+     *
+     * @param {string} apiRoot Application API root.
+     */
+    loadResourceTypes: function (
+        apiRoot
+    ) {
+        var request =
+            window.App.Core.Ajax.request({
+                method: 'GET',
+                url:
+                    apiRoot +
+                    '/api/resource-types',
+                data: {
+                    limit: 100
+                }
+            });
+
+        window.App.Core.Response.handle(
+            request,
+            {
+                success:
+                    this.handleResourceTypesLoaded
+                        .bind(this),
+                error:
+                    this.handleOptionsError
+                        .bind(this),
+                network:
+                    this.handleOptionsError
+                        .bind(this)
+            }
+        );
+    },
+
+    /**
+     * Load locations for the form.
+     *
+     * @param {string} apiRoot Application API root.
+     */
+    loadLocations: function (
+        apiRoot
+    ) {
+        var request =
+            window.App.Core.Ajax.request({
+                method: 'GET',
+                url:
+                    apiRoot +
+                    '/api/locations',
+                data: {
+                    limit: 100
+                }
+            });
+
+        window.App.Core.Response.handle(
+            request,
+            {
+                success:
+                    this.handleLocationsLoaded
+                        .bind(this),
+                error:
+                    this.handleOptionsError
+                        .bind(this),
+                network:
+                    this.handleOptionsError
+                        .bind(this)
+            }
+        );
+    },
+
+    /**
+     * Populate the resource type select.
+     *
+     * @param {Object} response API response.
+     */
+    handleResourceTypesLoaded: function (
+        response
+    ) {
+        var data =
+            window.App.Core.Response.getData(
+                response
+            );
+
+        var items =
+            Array.isArray(data)
+                ? data
+                : [];
+
+        var select =
+            document.getElementById(
+                'resource-type'
+            );
+
+        if (!select) {
+            select =
+                document.querySelector(
+                    '[name="resource_type_id"]'
+                );
+        }
+
+        if (!select) {
+            return;
+        }
+
+        select.innerHTML =
+            '<option value="">Select resource type</option>';
+
+        items.forEach(
+            function (resourceType) {
+                if (
+                    !resourceType ||
+                    !this.isPositiveInteger(
+                        resourceType.id
+                    )
+                ) {
+                    return;
+                }
+
+                var option =
+                    document.createElement(
+                        'option'
+                    );
+
+                option.value =
+                    String(
+                        resourceType.id
+                    );
+
+                option.textContent =
+                    resourceType.name || '';
+
+                select.appendChild(
+                    option
+                );
+            }.bind(this)
+        );
+    },
+
+    /**
+     * Populate the location select.
+     *
+     * @param {Object} response API response.
+     */
+    handleLocationsLoaded: function (
+        response
+    ) {
+        var data =
+            window.App.Core.Response.getData(
+                response
+            );
+
+        var items =
+            Array.isArray(data)
+                ? data
+                : [];
+
+        var select =
+            document.getElementById(
+                'resource-location'
+            );
+
+        if (!select) {
+            select =
+                document.querySelector(
+                    '[name="location_id"]'
+                );
+        }
+
+        if (!select) {
+            return;
+        }
+
+        select.innerHTML =
+            '<option value="">Select location</option>';
+
+        items.forEach(
+            function (location) {
+                if (
+                    !location ||
+                    !this.isPositiveInteger(
+                        location.id
+                    )
+                ) {
+                    return;
+                }
+
+                var option =
+                    document.createElement(
+                        'option'
+                    );
+
+                option.value =
+                    String(
+                        location.id
+                    );
+
+                option.textContent =
+                    location.name || '';
+
+                select.appendChild(
+                    option
+                );
+            }.bind(this)
+        );
+    },
+
+    handleOptionsError: function () {
+        this.showAlert(
+            'Unable to load resource types or locations.',
+            'danger'
         );
     },
 
@@ -120,7 +367,7 @@ window.App.Pages.Resources.ResourcesForm = {
      * Serialize the resource form.
      *
      * @param {HTMLFormElement} form Resource form.
-     * @returns {Object<string, string|boolean|null>} Form data.
+     * @returns {Object<string, mixed>} Form data.
      */
     serializeForm: function (form) {
         var formData =
@@ -133,18 +380,6 @@ window.App.Pages.Resources.ResourcesForm = {
                 data[key] = value;
             }
         );
-
-        if (
-            Object.prototype.hasOwnProperty.call(
-                data,
-                'capacity'
-            )
-        ) {
-            data.capacity =
-                String(data.capacity).trim() === ''
-                    ? null
-                    : Number(data.capacity);
-        }
 
         if (
             Object.prototype.hasOwnProperty.call(
@@ -168,6 +403,22 @@ window.App.Pages.Resources.ResourcesForm = {
                 Number(
                     data.location_id
                 );
+        }
+
+        if (
+            Object.prototype.hasOwnProperty.call(
+                data,
+                'capacity'
+            )
+        ) {
+            data.capacity =
+                String(
+                    data.capacity
+                ).trim() === ''
+                    ? null
+                    : Number(
+                        data.capacity
+                    );
         }
 
         if (
@@ -313,11 +564,6 @@ window.App.Pages.Resources.ResourcesForm = {
             false
         );
 
-        this.showAlert(
-            'Resource created successfully.',
-            'success'
-        );
-
         var resource =
             window.App.Core.Response.getData(
                 response
@@ -348,6 +594,11 @@ window.App.Pages.Resources.ResourcesForm = {
                 return;
             }
         }
+
+        this.showAlert(
+            'Resource created successfully.',
+            'success'
+        );
 
         form.reset();
     },
@@ -380,13 +631,10 @@ window.App.Pages.Resources.ResourcesForm = {
             );
         }
 
-        var message =
+        this.showAlert(
             this.getErrorMessage(
                 response
-            );
-
-        this.showAlert(
-            message ||
+            ) ||
                 'Unable to create resource.',
             'danger'
         );
@@ -423,7 +671,8 @@ window.App.Pages.Resources.ResourcesForm = {
             raw.data.errors &&
             typeof raw.data.errors === 'object'
         ) {
-            errors = raw.data.errors;
+            errors =
+                raw.data.errors;
         }
 
         return errors;
@@ -472,7 +721,7 @@ window.App.Pages.Resources.ResourcesForm = {
             function (field) {
                 var element =
                     document.querySelector(
-                        '[name="' +
+                        '#resource-form [name="' +
                             this.escapeSelector(
                                 field
                             ) +
@@ -529,12 +778,18 @@ window.App.Pages.Resources.ResourcesForm = {
     },
 
     clearErrors: function () {
-        var elements =
-            document.querySelectorAll(
-                '#resource-form .is-invalid'
+        var form =
+            document.getElementById(
+                'resource-form'
             );
 
-        elements.forEach(
+        if (!form) {
+            return;
+        }
+
+        form.querySelectorAll(
+            '.is-invalid'
+        ).forEach(
             function (element) {
                 element.classList.remove(
                     'is-invalid'
@@ -542,12 +797,9 @@ window.App.Pages.Resources.ResourcesForm = {
             }
         );
 
-        var feedbacks =
-            document.querySelectorAll(
-                '#resource-form .invalid-feedback'
-            );
-
-        feedbacks.forEach(
+        form.querySelectorAll(
+            '.invalid-feedback'
+        ).forEach(
             function (feedback) {
                 feedback.remove();
             }
