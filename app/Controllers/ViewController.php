@@ -95,8 +95,40 @@ final class ViewController
                         'assets/css/resource-types.css',
                     ],
                     'scripts' => [
-                        'assets/js/pages/resources/resource-types.js',
+                        'assets/js/pages/resource-types/resource-types.js',
+                        'assets/js/pages/resource-types/resource-types-page.js',
+                    ],
+                ]
+            ),
+            200,
+            [
+                'Content-Type' =>
+                    'text/html; charset=UTF-8',
+            ]
+        );
+    }
+
+    /**
+     * Render the resource management page.
+     *
+     * @param Request $request Current HTTP request.
+     * @return Response Resource page response.
+     */
+    public function resources(
+        Request $request
+    ): Response {
+        return Response::make(
+            $this->view->renderLayout(
+                'resources/index',
+                [
+                    'title' => 'Resources',
+                    'baseUrl' => $this->resolveBaseUrl(
+                        $request
+                    ),
+                    'csrfToken' => null,
+                    'scripts' => [
                         'assets/js/pages/resources/resources.js',
+                        'assets/js/pages/resources/resources-page.js',
                     ],
                 ]
             ),
@@ -130,8 +162,8 @@ final class ViewController
                         'assets/css/locations.css',
                     ],
                     'scripts' => [
-                        'assets/js/pages/resources/locations.js',
-                        'assets/js/pages/resources/locations-ui.js',
+                        'assets/js/pages/locations/locations.js',
+                        'assets/js/pages/locations/locations-ui.js',
                     ],
                 ]
             ),
