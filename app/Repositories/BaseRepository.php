@@ -35,9 +35,35 @@ abstract class BaseRepository implements RepositoryInterface
     ): PDOStatement {
         $statement = $this->db->prepare($sql);
 
-        $statement->execute($parameters);
+        foreach ($parameters as $parameter => $value) {
+            $statement->bindValue(
+                is_int($parameter)
+                    ? $parameter + 1
+                    : $parameter,
+                $value,
+                $this->getParameterType($value)
+            );
+        }
+
+        $statement->execute();
 
         return $statement;
+    }
+
+    /**
+     * Resolve the PDO parameter type from the PHP value.
+     *
+     * @param mixed $value Parameter value.
+     * @return int PDO parameter type.
+     */
+    private function getParameterType(mixed $value): int
+    {
+        return match (true) {
+            $value === null => PDO::PARAM_NULL,
+            is_bool($value) => PDO::PARAM_BOOL,
+            is_int($value) => PDO::PARAM_INT,
+            default => PDO::PARAM_STR,
+        };
     }
 
     /**
