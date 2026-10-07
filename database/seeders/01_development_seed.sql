@@ -241,8 +241,9 @@ CROSS JOIN permissions p
 WHERE r.name = 'admin'
 ON CONFLICT (role_id, permission_id) DO NOTHING;
 
+
 -- ============================================================
--- 4. RESOURCE TYPES
+-- 6. RESOURCE TYPES
 -- ============================================================
 
 INSERT INTO resource_types (
@@ -280,7 +281,7 @@ ON CONFLICT (name) DO NOTHING;
 
 
 -- ============================================================
--- 5. LOCATIONS
+-- 7. LOCATIONS
 -- ============================================================
 
 INSERT INTO locations (
@@ -328,13 +329,14 @@ ON CONFLICT (name) DO NOTHING;
 
 
 -- ============================================================
--- 6. RESOURCES
+-- 8. RESOURCES
 -- ============================================================
 
 INSERT INTO resources (
     resource_type_id,
     location_id,
     name,
+    code,
     description,
     capacity,
     status,
@@ -344,6 +346,7 @@ SELECT
     rt.id,
     l.id,
     'Study Room A101',
+    'ROOM-A101',
     'Quiet study room for individual or group study.',
     8,
     'available',
@@ -355,8 +358,7 @@ WHERE rt.name = 'Study Room'
   AND NOT EXISTS (
       SELECT 1
       FROM resources r
-      WHERE r.location_id = l.id
-        AND r.name = 'Study Room A101'
+      WHERE r.code = 'ROOM-A101'
   );
 
 
@@ -364,6 +366,7 @@ INSERT INTO resources (
     resource_type_id,
     location_id,
     name,
+    code,
     description,
     capacity,
     status,
@@ -373,6 +376,7 @@ SELECT
     rt.id,
     l.id,
     'Computer Lab A201',
+    'LAB-COMP-A201',
     'Computer laboratory requiring supervisor approval.',
     40,
     'available',
@@ -384,8 +388,7 @@ WHERE rt.name = 'Computer Lab'
   AND NOT EXISTS (
       SELECT 1
       FROM resources r
-      WHERE r.location_id = l.id
-        AND r.name = 'Computer Lab A201'
+      WHERE r.code = 'LAB-COMP-A201'
   );
 
 
@@ -393,6 +396,7 @@ INSERT INTO resources (
     resource_type_id,
     location_id,
     name,
+    code,
     description,
     capacity,
     status,
@@ -402,6 +406,7 @@ SELECT
     rt.id,
     l.id,
     'Meeting Room B301',
+    'ROOM-B301',
     'Meeting room for academic and student activities.',
     12,
     'available',
@@ -413,8 +418,7 @@ WHERE rt.name = 'Meeting Room'
   AND NOT EXISTS (
       SELECT 1
       FROM resources r
-      WHERE r.location_id = l.id
-        AND r.name = 'Meeting Room B301'
+      WHERE r.code = 'ROOM-B301'
   );
 
 
@@ -422,6 +426,7 @@ INSERT INTO resources (
     resource_type_id,
     location_id,
     name,
+    code,
     description,
     capacity,
     status,
@@ -431,6 +436,7 @@ SELECT
     rt.id,
     l.id,
     'Sports Court 1',
+    'COURT-SPORTS-01',
     'Indoor court for student sports activities.',
     20,
     'available',
@@ -442,13 +448,12 @@ WHERE rt.name = 'Sports Court'
   AND NOT EXISTS (
       SELECT 1
       FROM resources r
-      WHERE r.location_id = l.id
-        AND r.name = 'Sports Court 1'
+      WHERE r.code = 'COURT-SPORTS-01'
   );
 
 
 -- ============================================================
--- 7. RESOURCE SUPERVISORS
+-- 9. RESOURCE SUPERVISORS
 -- ============================================================
 
 INSERT INTO resource_supervisors (
@@ -461,7 +466,7 @@ SELECT
 FROM resources r
 JOIN users u
     ON u.username = 'supervisor1'
-WHERE r.name = 'Computer Lab A201'
+WHERE r.code = 'LAB-COMP-A201'
 ON CONFLICT (resource_id, supervisor_id) DO NOTHING;
 
 
@@ -475,12 +480,12 @@ SELECT
 FROM resources r
 JOIN users u
     ON u.username = 'supervisor2'
-WHERE r.name = 'Meeting Room B301'
+WHERE r.code = 'ROOM-B301'
 ON CONFLICT (resource_id, supervisor_id) DO NOTHING;
 
 
 -- ============================================================
--- 8. TIME SLOTS
+-- 10. TIME SLOTS
 -- ============================================================
 
 INSERT INTO time_slots (
@@ -503,7 +508,7 @@ ON CONFLICT (slot_date, start_time, end_time) DO NOTHING;
 
 
 -- ============================================================
--- 9. POLICIES
+-- 11. POLICIES
 -- ============================================================
 
 INSERT INTO policies (
@@ -535,7 +540,7 @@ ON CONFLICT (policy_key) DO NOTHING;
 
 
 -- ============================================================
--- 10. SYSTEM SETTINGS
+-- 12. SYSTEM SETTINGS
 -- ============================================================
 
 INSERT INTO system_settings (

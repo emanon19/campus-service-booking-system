@@ -82,6 +82,7 @@ CREATE TABLE user_roles (
         ON DELETE CASCADE
 );
 
+
 -- ============================================================
 -- 4. PERMISSIONS
 -- ============================================================
@@ -124,7 +125,7 @@ CREATE TABLE role_permissions (
 
 
 -- ============================================================
--- 4. RESOURCE TYPES
+-- 6. RESOURCE TYPES
 -- ============================================================
 
 CREATE TABLE resource_types (
@@ -145,7 +146,7 @@ CREATE TABLE resource_types (
 
 
 -- ============================================================
--- 5. LOCATIONS
+-- 7. LOCATIONS
 -- ============================================================
 
 CREATE TABLE locations (
@@ -170,7 +171,7 @@ CREATE TABLE locations (
 
 
 -- ============================================================
--- 6. RESOURCES
+-- 8. RESOURCES
 -- ============================================================
 
 CREATE TABLE resources (
@@ -180,6 +181,7 @@ CREATE TABLE resources (
     location_id BIGINT NOT NULL,
 
     name VARCHAR(150) NOT NULL,
+    code VARCHAR(50) NOT NULL,
     description TEXT,
 
     capacity INTEGER,
@@ -202,6 +204,9 @@ CREATE TABLE resources (
             )
         ),
 
+    CONSTRAINT uq_resources_code
+        UNIQUE (code),
+
     CONSTRAINT uq_resources_location_name
         UNIQUE (location_id, name),
 
@@ -218,7 +223,7 @@ CREATE TABLE resources (
 
 
 -- ============================================================
--- 7. RESOURCE SUPERVISORS
+-- 9. RESOURCE SUPERVISORS
 -- ============================================================
 
 CREATE TABLE resource_supervisors (
@@ -242,7 +247,7 @@ CREATE TABLE resource_supervisors (
 
 
 -- ============================================================
--- 8. TIME SLOTS
+-- 10. TIME SLOTS
 -- ============================================================
 
 CREATE TABLE time_slots (
@@ -266,7 +271,7 @@ CREATE TABLE time_slots (
 
 
 -- ============================================================
--- 9. POLICIES
+-- 11. POLICIES
 -- ============================================================
 
 CREATE TABLE policies (
@@ -288,7 +293,7 @@ CREATE TABLE policies (
 
 
 -- ============================================================
--- 10. BOOKINGS
+-- 12. BOOKINGS
 -- ============================================================
 
 CREATE TABLE bookings (
@@ -336,7 +341,7 @@ CREATE TABLE bookings (
 
 
 -- ============================================================
--- 11. BOOKING APPROVALS
+-- 13. BOOKING APPROVALS
 -- ============================================================
 
 CREATE TABLE booking_approvals (
@@ -378,7 +383,7 @@ CREATE TABLE booking_approvals (
 
 
 -- ============================================================
--- 12. BOOKING STATUS HISTORY
+-- 14. BOOKING STATUS HISTORY
 -- ============================================================
 
 CREATE TABLE booking_status_history (
@@ -431,7 +436,7 @@ CREATE TABLE booking_status_history (
 
 
 -- ============================================================
--- 13. NOTIFICATIONS
+-- 15. NOTIFICATIONS
 -- ============================================================
 
 CREATE TABLE notifications (
@@ -463,7 +468,7 @@ CREATE TABLE notifications (
 
 
 -- ============================================================
--- 14. AUDIT LOGS
+-- 16. AUDIT LOGS
 -- ============================================================
 
 CREATE TABLE audit_logs (
@@ -492,7 +497,7 @@ CREATE TABLE audit_logs (
 
 
 -- ============================================================
--- 15. SYSTEM SETTINGS
+-- 17. SYSTEM SETTINGS
 -- ============================================================
 
 CREATE TABLE system_settings (
@@ -521,7 +526,7 @@ CREATE TABLE system_settings (
 
 
 -- ============================================================
--- 16. EMAIL LOGS
+-- 18. EMAIL LOGS
 -- ============================================================
 
 CREATE TABLE email_logs (
@@ -574,6 +579,16 @@ CREATE INDEX idx_user_roles_role_id
 -- ROLE PERMISSIONS
 CREATE INDEX idx_role_permissions_permission_id
     ON role_permissions (permission_id);
+
+
+-- RESOURCE TYPES
+CREATE INDEX idx_resource_types_is_active
+    ON resource_types (is_active);
+
+
+-- LOCATIONS
+CREATE INDEX idx_locations_is_active
+    ON locations (is_active);
 
 
 -- RESOURCES
