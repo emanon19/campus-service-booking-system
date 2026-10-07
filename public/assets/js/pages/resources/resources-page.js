@@ -25,8 +25,8 @@ window.App.Pages.Resources.ResourcesPage = {
         }
 
         this.bindEvents();
-        this.loadFilterOptions();
         this.load();
+        this.loadFilterOptions();
     },
 
     bindEvents: function () {
@@ -289,8 +289,6 @@ window.App.Pages.Resources.ResourcesPage = {
     },
 
     load: function () {
-        this.showLoading();
-
         var params = {
             page: this.state.page,
             limit: this.state.perPage
@@ -311,7 +309,8 @@ window.App.Pages.Resources.ResourcesPage = {
         }
 
         if (this.state.status !== '') {
-            params.status = this.state.status;
+            params.status =
+                this.state.status;
         }
 
         if (this.state.is_active !== '') {

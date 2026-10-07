@@ -197,7 +197,6 @@ final class ViewController
                     'resourceId' => $id,
                     'csrfToken' => null,
                     'scripts' => [
-                        'assets/js/pages/resources/resources.js',
                         'assets/js/pages/resources/resources-show.js',
                     ],
                 ]
