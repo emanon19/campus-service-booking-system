@@ -14,6 +14,7 @@ use App\Core\Request;
 use App\Core\Response;
 use App\Core\Router;
 use App\Middleware\AuthMiddleware;
+use App\Middleware\CsrfMiddleware;
 use App\Policies\LocationPolicy;
 use App\Policies\PolicyEngine;
 use App\Policies\ResourcePolicy;
@@ -75,6 +76,8 @@ $authController = new AuthController(
 $authMiddleware = new AuthMiddleware(
     $authService
 );
+
+$csrfMiddleware = new CsrfMiddleware();
 
 $resourceTypeRepository = new ResourceTypeRepository();
 $resourceTypeValidator = new ResourceTypeValidator();
@@ -148,7 +151,8 @@ $router->get(
     '/login',
     function (Request $request) use ($viewController): Response {
         return $viewController->login($request);
-    }
+    },
+    [$csrfMiddleware]
 );
 
 $router->get(
@@ -219,7 +223,8 @@ $registerApiRoutes(
     $resourceTypeController,
     $locationController,
     $resourceController,
-    $authMiddleware
+    $authMiddleware,
+    $csrfMiddleware
 );
 
 $response = $router->dispatch($request);

@@ -8,6 +8,7 @@ use App\Controllers\ResourceController;
 use App\Controllers\ResourceTypeController;
 use App\Core\Router;
 use App\Middleware\AuthMiddleware;
+use App\Middleware\CsrfMiddleware;
 
 /**
  * Register API routes.
@@ -18,6 +19,7 @@ use App\Middleware\AuthMiddleware;
  * @param LocationController $locationController Location controller.
  * @param ResourceController $resourceController Resource controller.
  * @param AuthMiddleware $authMiddleware Authentication middleware.
+ * @param CsrfMiddleware $csrfMiddleware CSRF middleware.
  */
 return static function (
     Router $router,
@@ -25,16 +27,22 @@ return static function (
     ResourceTypeController $resourceTypeController,
     LocationController $locationController,
     ResourceController $resourceController,
-    AuthMiddleware $authMiddleware
+    AuthMiddleware $authMiddleware,
+    CsrfMiddleware $csrfMiddleware
 ): void {
     $router->post(
         '/api/auth/login',
-        [$authController, 'login']
+        [$authController, 'login'],
+        [$csrfMiddleware]
     );
 
     $router->post(
         '/api/auth/logout',
-        [$authController, 'logout']
+        [$authController, 'logout'],
+        [
+            $authMiddleware,
+            $csrfMiddleware,
+        ]
     );
 
     $router->get(
@@ -57,25 +65,37 @@ return static function (
     $router->post(
         '/api/resource-types',
         [$resourceTypeController, 'store'],
-        [$authMiddleware]
+        [
+            $authMiddleware,
+            $csrfMiddleware,
+        ]
     );
 
     $router->put(
         '/api/resource-types/{id}',
         [$resourceTypeController, 'update'],
-        [$authMiddleware]
+        [
+            $authMiddleware,
+            $csrfMiddleware,
+        ]
     );
 
     $router->patch(
         '/api/resource-types/{id}/activate',
         [$resourceTypeController, 'activate'],
-        [$authMiddleware]
+        [
+            $authMiddleware,
+            $csrfMiddleware,
+        ]
     );
 
     $router->patch(
         '/api/resource-types/{id}/deactivate',
         [$resourceTypeController, 'deactivate'],
-        [$authMiddleware]
+        [
+            $authMiddleware,
+            $csrfMiddleware,
+        ]
     );
 
     $router->get(
@@ -93,25 +113,37 @@ return static function (
     $router->post(
         '/api/locations',
         [$locationController, 'store'],
-        [$authMiddleware]
+        [
+            $authMiddleware,
+            $csrfMiddleware,
+        ]
     );
 
     $router->put(
         '/api/locations/{id}',
         [$locationController, 'update'],
-        [$authMiddleware]
+        [
+            $authMiddleware,
+            $csrfMiddleware,
+        ]
     );
 
     $router->patch(
         '/api/locations/{id}/activate',
         [$locationController, 'activate'],
-        [$authMiddleware]
+        [
+            $authMiddleware,
+            $csrfMiddleware,
+        ]
     );
 
     $router->patch(
         '/api/locations/{id}/deactivate',
         [$locationController, 'deactivate'],
-        [$authMiddleware]
+        [
+            $authMiddleware,
+            $csrfMiddleware,
+        ]
     );
 
     $router->get(
@@ -129,30 +161,45 @@ return static function (
     $router->post(
         '/api/resources',
         [$resourceController, 'store'],
-        [$authMiddleware]
+        [
+            $authMiddleware,
+            $csrfMiddleware,
+        ]
     );
 
     $router->put(
         '/api/resources/{id}',
         [$resourceController, 'update'],
-        [$authMiddleware]
+        [
+            $authMiddleware,
+            $csrfMiddleware,
+        ]
     );
 
     $router->delete(
         '/api/resources/{id}',
         [$resourceController, 'destroy'],
-        [$authMiddleware]
+        [
+            $authMiddleware,
+            $csrfMiddleware,
+        ]
     );
 
     $router->patch(
         '/api/resources/{id}/deactivate',
         [$resourceController, 'deactivate'],
-        [$authMiddleware]
+        [
+            $authMiddleware,
+            $csrfMiddleware,
+        ]
     );
 
     $router->patch(
         '/api/resources/{id}/activate',
         [$resourceController, 'activate'],
-        [$authMiddleware]
+        [
+            $authMiddleware,
+            $csrfMiddleware,
+        ]
     );
 };
