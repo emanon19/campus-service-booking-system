@@ -245,6 +245,40 @@ final class ViewController
     }
 
     /**
+     * Render the time slot management page.
+     *
+     * @param Request $request Current HTTP request.
+     * @return Response Time slot page response.
+     */
+    public function timeSlots(
+        Request $request
+    ): Response {
+        $baseUrl = $this->resolveBaseUrl($request);
+
+        return Response::make(
+            $this->view->renderLayout(
+                'admin/time-slots',
+                [
+                    'title' => 'Time Slots',
+                    'baseUrl' => $baseUrl,
+                    'apiUrl' => $baseUrl . '/api/time-slots',
+                    'pageUrl' => $baseUrl . '/time-slots',
+                    'csrfToken' => null,
+                    'scripts' => [
+                        'assets/js/pages/time-slots/time-slots.js',
+                        'assets/js/pages/time-slots/time-slots-page.js',
+                    ],
+                ]
+            ),
+            200,
+            [
+                'Content-Type' =>
+                    'text/html; charset=UTF-8',
+            ]
+        );
+    }
+
+    /**
      * Resolve the application base URL.
      *
      * @param Request $request Current HTTP request.

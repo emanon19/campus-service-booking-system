@@ -8,6 +8,7 @@ use App\Core\Request;
 use App\Core\Response;
 use App\Core\Session;
 use App\Services\TimeSlotService;
+use App\Support\SearchCriteria;
 
 final class TimeSlotController extends Controller
 {
@@ -26,17 +27,52 @@ final class TimeSlotController extends Controller
      */
     public function index(Request $request): Response
     {
-        $input = $request->query();
+        $query = $request->query();
 
-        $input['user_id'] = $this->authenticatedUserId();
+        $filters = [];
+
+        foreach ([
+            'slot_date',
+            'date_from',
+            'date_to',
+            'is_peak',
+            'is_active',
+        ] as $field) {
+            if (array_key_exists($field, $query)) {
+                $filters[$field] = $query[$field];
+            }
+        }
+
+        $sortColumn = isset($query['sort'])
+            ? (string) $query['sort']
+            : 'slot_date';
+
+        $sortDirection = isset($query['direction'])
+            ? (string) $query['direction']
+            : 'ASC';
+
+        $criteria = new SearchCriteria(
+            filters: $filters,
+            sort: [
+                $sortColumn => $sortDirection,
+            ],
+            limit: isset($query['limit'])
+                ? (int) $query['limit']
+                : 20,
+            offset: isset($query['offset'])
+                ? (int) $query['offset']
+                : 0,
+            search: isset($query['search'])
+                ? (string) $query['search']
+                : null
+        );
 
         return Response::fromResult(
-            $this->service->execute(
-                array_merge(
-                    $input,
-                    ['operation' => 'list']
-                )
-            )
+            $this->service->execute([
+                'operation' => 'list',
+                'user_id' => $this->authenticatedUserId(),
+                'criteria' => $criteria,
+            ])
         );
     }
 
@@ -51,18 +87,12 @@ final class TimeSlotController extends Controller
         Request $request,
         string $id
     ): Response {
-        $input = $request->all();
-
-        $input['user_id'] = $this->authenticatedUserId();
-        $input['id'] = $id;
-
         return Response::fromResult(
-            $this->service->execute(
-                array_merge(
-                    $input,
-                    ['operation' => 'find']
-                )
-            )
+            $this->service->execute([
+                'operation' => 'find',
+                'user_id' => $this->authenticatedUserId(),
+                'id' => $id,
+            ])
         );
     }
 
@@ -74,21 +104,12 @@ final class TimeSlotController extends Controller
      */
     public function store(Request $request): Response
     {
-        $input = $request->all();
-
-        $input['user_id'] = $this->authenticatedUserId();
-
         return Response::fromResult(
-            $this->service->execute(
-                array_merge(
-                    [
-                        'operation' => 'create',
-                        'user_id' => $input['user_id'],
-                        'data' => $input,
-                    ],
-                    $input
-                )
-            ),
+            $this->service->execute([
+                'operation' => 'create',
+                'user_id' => $this->authenticatedUserId(),
+                'data' => $request->all(),
+            ]),
             201
         );
     }
@@ -104,26 +125,13 @@ final class TimeSlotController extends Controller
         Request $request,
         string $id
     ): Response {
-        $input = $request->all();
-
-        $input['user_id'] = $this->authenticatedUserId();
-        $input['id'] = $id;
-
-        $data = $input;
-        unset(
-            $data['user_id'],
-            $data['id']
-        );
-
         return Response::fromResult(
-            $this->service->execute(
-                [
-                    'operation' => 'update',
-                    'user_id' => $input['user_id'],
-                    'id' => $id,
-                    'data' => $data,
-                ]
-            )
+            $this->service->execute([
+                'operation' => 'update',
+                'user_id' => $this->authenticatedUserId(),
+                'id' => $id,
+                'data' => $request->all(),
+            ])
         );
     }
 
@@ -140,16 +148,16 @@ final class TimeSlotController extends Controller
     ): Response {
         $input = $request->all();
 
-        $input['user_id'] = $this->authenticatedUserId();
-        $input['id'] = $id;
-
         return Response::fromResult(
-            $this->service->execute(
-                array_merge(
-                    $input,
-                    ['operation' => 'delete']
-                )
-            )
+            $this->service->execute([
+                'operation' => 'delete',
+                'user_id' => $this->authenticatedUserId(),
+                'id' => $id,
+                'has_booking_reference' =>
+                    (bool) ($input['has_booking_reference'] ?? false),
+                'is_system_required' =>
+                    (bool) ($input['is_system_required'] ?? false),
+            ])
         );
     }
 
@@ -164,18 +172,12 @@ final class TimeSlotController extends Controller
         Request $request,
         string $id
     ): Response {
-        $input = $request->all();
-
-        $input['user_id'] = $this->authenticatedUserId();
-        $input['id'] = $id;
-
         return Response::fromResult(
-            $this->service->execute(
-                array_merge(
-                    $input,
-                    ['operation' => 'activate']
-                )
-            )
+            $this->service->execute([
+                'operation' => 'activate',
+                'user_id' => $this->authenticatedUserId(),
+                'id' => $id,
+            ])
         );
     }
 
@@ -190,18 +192,12 @@ final class TimeSlotController extends Controller
         Request $request,
         string $id
     ): Response {
-        $input = $request->all();
-
-        $input['user_id'] = $this->authenticatedUserId();
-        $input['id'] = $id;
-
         return Response::fromResult(
-            $this->service->execute(
-                array_merge(
-                    $input,
-                    ['operation' => 'deactivate']
-                )
-            )
+            $this->service->execute([
+                'operation' => 'deactivate',
+                'user_id' => $this->authenticatedUserId(),
+                'id' => $id,
+            ])
         );
     }
 

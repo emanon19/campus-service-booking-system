@@ -98,4 +98,12 @@ return static function (
         },
         [$authMiddleware]
     );
+
+    $router->get(
+        '/time-slots',
+        function (Request $request) use ($viewController): Response {
+            return $viewController->timeSlots($request);
+        },
+        [$authMiddleware]
+    );
 };
