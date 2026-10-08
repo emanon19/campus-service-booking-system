@@ -16,7 +16,16 @@ if (!is_file($envFile)) {
     );
 }
 
-$lines = file($envFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+$lines = file(
+    $envFile,
+    FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES
+);
+
+if ($lines === false) {
+    throw new RuntimeException(
+        'Unable to read .env file.'
+    );
+}
 
 foreach ($lines as $line) {
     $line = trim($line);
@@ -48,8 +57,6 @@ foreach ($lines as $line) {
     $_SERVER[$key] = $value;
 }
 
-require_once dirname(__DIR__, 2) . '/vendor/autoload.php';
-
 final class BaseRepositoryHelpersTest
 {
     private TestHelperRepository $repository;
@@ -70,12 +77,12 @@ final class BaseRepositoryHelpersTest
             SQL
         );
 
-        $this->repository->insert([
+        $this->repository->insertRecordForTest([
             'name' => 'First Record',
             'status' => 'active',
         ]);
 
-        $this->repository->insert([
+        $this->repository->insertRecordForTest([
             'name' => 'Second Record',
             'status' => 'inactive',
         ]);
@@ -168,6 +175,18 @@ final class BaseRepositoryHelpersTest
 final class TestHelperRepository extends BaseRepository
 {
     protected string $table = 'repository_helper_test';
+
+    /**
+     * Expose the protected insert helper for repository testing.
+     *
+     * @param array<string, mixed> $data
+     * @return int|string
+     */
+    public function insertRecordForTest(
+        array $data
+    ): int|string {
+        return $this->insertRecord($data);
+    }
 
     public function getAllRecords(): array
     {
