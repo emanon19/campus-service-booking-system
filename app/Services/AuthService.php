@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Core\Csrf;
 use App\Core\Session;
 use App\Exceptions\AuthenticationException;
 use App\Models\User;
@@ -54,6 +55,8 @@ final class AuthService
         }
 
         Session::regenerate();
+
+        Csrf::regenerate();
 
         Session::put(
             self::SESSION_USER_ID,
