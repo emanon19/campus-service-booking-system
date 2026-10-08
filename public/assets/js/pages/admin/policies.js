@@ -98,16 +98,26 @@ window.App.Pages.Admin.Policies = {
             }
         );
 
-        this.elements.perPage.addEventListener(
-            'change',
-            function () {
-                self.state.perPage =
-                    Number(self.elements.perPage.value);
+        if (this.elements.perPage) {
+            this.elements.perPage.addEventListener(
+                'change',
+                function () {
+                    var perPage =
+                        Number(self.elements.perPage.value);
 
-                self.state.page = 1;
-                self.load();
-            }
-        );
+                    if (
+                        !Number.isInteger(perPage) ||
+                        perPage < 1
+                    ) {
+                        return;
+                    }
+
+                    self.state.perPage = perPage;
+                    self.state.page = 1;
+                    self.load();
+                }
+            );
+        }
 
         this.elements.reset.addEventListener(
             'click',
@@ -181,7 +191,10 @@ window.App.Pages.Admin.Policies = {
             typeof page.dataset.apiUrl === 'string' &&
             page.dataset.apiUrl.trim() !== ''
         ) {
-            return page.dataset.apiUrl.replace(/\/+$/, '');
+            return page.dataset.apiUrl.replace(
+                /\/+$/,
+                ''
+            );
         }
 
         return this.API_BASE;
@@ -390,6 +403,7 @@ window.App.Pages.Admin.Policies = {
         actionsCell.className = 'text-end';
 
         var actions = document.createElement('div');
+
         actions.className =
             'd-flex flex-wrap justify-content-end gap-2';
 
@@ -600,6 +614,9 @@ window.App.Pages.Admin.Policies = {
     submitForm: function () {
         var self = this;
 
+        this.clearFormErrors();
+        this.elements.formAlert.innerHTML = '';
+
         var data = {
             policy_key:
                 this.elements.key.value.trim(),
@@ -622,7 +639,9 @@ window.App.Pages.Admin.Policies = {
         if (this.state.editingId) {
             request = this.request(
                 'PUT',
-                this.buildUrl(this.state.editingId),
+                this.buildUrl(
+                    this.state.editingId
+                ),
                 {
                     data: data
                 }
@@ -854,7 +873,6 @@ window.App.Pages.Admin.Policies = {
         this.elements.isActive.checked = true;
 
         this.clearFormErrors();
-
         this.elements.formAlert.innerHTML = '';
 
         this.elements.modalTitle.textContent =
