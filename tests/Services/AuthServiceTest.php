@@ -133,12 +133,18 @@ try {
     /*
      * Successful authentication.
      */
+    Session::start();
+
+    $initialSessionId = Session::id();
+
     $initialCsrfToken = Csrf::token();
 
     $authenticatedUser = $authService->authenticate(
         'active@example.com',
         'CorrectPassword123!'
     );
+
+    $authenticatedSessionId = Session::id();
 
     $authenticatedCsrfToken = Csrf::token();
 
@@ -160,6 +166,11 @@ try {
     check(
         $authService->getAuthenticatedUser()?->getId() === 101,
         'Authenticated user can be retrieved from the session.'
+    );
+
+    check(
+        $authenticatedSessionId !== $initialSessionId,
+        'Successful authentication regenerates the session ID.'
     );
 
     check(
