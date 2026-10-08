@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Repositories\AvailabilityRepository;
+use App\Repositories\BaseRepository;
 
 require_once dirname(__DIR__) . '/bootstrap.php';
 
@@ -12,6 +13,7 @@ final class AvailabilityRepositoryTest
     {
         self::testClassExists();
         self::testExtendsBaseRepository();
+        self::testTableIsBookings();
         self::testHasActiveBookingMethodExists();
     }
 
@@ -28,9 +30,23 @@ final class AvailabilityRepositoryTest
         assert(
             is_subclass_of(
                 AvailabilityRepository::class,
-                \App\Repositories\BaseRepository::class
+                BaseRepository::class
             ),
             'AvailabilityRepository must extend BaseRepository.'
+        );
+    }
+
+    private static function testTableIsBookings(): void
+    {
+        $repository = new AvailabilityRepository();
+
+        $reflection = new ReflectionClass($repository);
+        $property = $reflection->getProperty('table');
+        $property->setAccessible(true);
+
+        assert(
+            $property->getValue($repository) === 'bookings',
+            'AvailabilityRepository table must be bookings.'
         );
     }
 
