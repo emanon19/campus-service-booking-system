@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Core\Csrf;
 use App\Core\Request;
 use App\Core\Response;
 use App\Core\View;
@@ -90,7 +91,7 @@ final class ViewController
                     'baseUrl' => $this->resolveBaseUrl(
                         $request
                     ),
-                    'csrfToken' => null,
+                    'csrfToken' => Csrf::token(),
                     'styles' => [
                         'assets/css/resource-types.css',
                     ],
@@ -126,7 +127,7 @@ final class ViewController
                     'title' => 'Resources',
                     'baseUrl' => $baseUrl,
                     'createUrl' => $baseUrl . '/resources/create',
-                    'csrfToken' => null,
+                    'csrfToken' => Csrf::token(),
                     'scripts' => [
                         'assets/js/pages/resources/resources.js',
                         'assets/js/pages/resources/resources-page.js',
@@ -160,7 +161,7 @@ final class ViewController
                     'baseUrl' => $baseUrl,
                     'formAction' => $baseUrl . '/api/resources',
                     'resourceId' => null,
-                    'csrfToken' => null,
+                    'csrfToken' => Csrf::token(),
                     'scripts' => [
                         'assets/js/pages/resources/resources.js',
                         'assets/js/pages/resources/resources-form.js',
@@ -195,7 +196,7 @@ final class ViewController
                     'title' => 'Resource',
                     'baseUrl' => $baseUrl,
                     'resourceId' => $id,
-                    'csrfToken' => null,
+                    'csrfToken' => Csrf::token(),
                     'scripts' => [
                         'assets/js/pages/resources/resources-show.js',
                     ],
@@ -226,7 +227,7 @@ final class ViewController
                     'baseUrl' => $this->resolveBaseUrl(
                         $request
                     ),
-                    'csrfToken' => null,
+                    'csrfToken' => Csrf::token(),
                     'styles' => [
                         'assets/css/locations.css',
                     ],
@@ -263,7 +264,7 @@ final class ViewController
                     'baseUrl' => $baseUrl,
                     'apiUrl' => $baseUrl . '/api/time-slots',
                     'pageUrl' => $baseUrl . '/time-slots',
-                    'csrfToken' => null,
+                    'csrfToken' => Csrf::token(),
                     'scripts' => [
                         'assets/js/pages/time-slots/time-slots.js',
                         'assets/js/pages/time-slots/time-slots-page.js',
