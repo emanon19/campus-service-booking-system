@@ -8,14 +8,15 @@ use App\Core\Result;
 use App\Repositories\AvailabilityRepository;
 use App\Repositories\ResourceRepositoryInterface;
 use App\Repositories\TimeSlotRepository;
-use InvalidArgumentException;
+use App\Validators\AvailabilityValidator;
 
 final class AvailabilityService implements ServiceInterface
 {
     public function __construct(
         private readonly AvailabilityRepository $availabilityRepository,
         private readonly ResourceRepositoryInterface $resourceRepository,
-        private readonly TimeSlotRepository $timeSlotRepository
+        private readonly TimeSlotRepository $timeSlotRepository,
+        private readonly AvailabilityValidator $validator
     ) {
     }
 
@@ -27,23 +28,17 @@ final class AvailabilityService implements ServiceInterface
      */
     public function execute(array $input = []): Result
     {
-        $resourceId = $this->requirePositiveInt(
-            $input['resource_id'] ?? null,
-            'Resource ID'
-        );
+        $data = [
+            'resource_id' => $input['resource_id'] ?? null,
+            'time_slot_id' => $input['time_slot_id'] ?? null,
+            'booking_date' => $input['booking_date'] ?? null,
+        ];
 
-        $timeSlotId = $this->requirePositiveInt(
-            $input['time_slot_id'] ?? null,
-            'Time slot ID'
-        );
+        $this->validator->validate($data);
 
-        $bookingDate = $input['booking_date'] ?? null;
-
-        if (!is_string($bookingDate) || !$this->isValidDate($bookingDate)) {
-            throw new InvalidArgumentException(
-                'Booking date must be a valid date in YYYY-MM-DD format.'
-            );
-        }
+        $resourceId = (int) $data['resource_id'];
+        $timeSlotId = (int) $data['time_slot_id'];
+        $bookingDate = trim((string) $data['booking_date']);
 
         $resource = $this->resourceRepository->findById($resourceId);
 
@@ -109,71 +104,5 @@ final class AvailabilityService implements ServiceInterface
             ],
             'Resource is available.'
         );
-    }
-
-    /**
-     * @param mixed $value Input value.
-     * @param string $field Field name.
-     * @return int Normalized positive integer.
-     */
-    private function requirePositiveInt(
-        mixed $value,
-        string $field
-    ): int {
-        if (
-            !is_int($value)
-            && !(
-                is_string($value)
-                && ctype_digit($value)
-            )
-        ) {
-            throw new InvalidArgumentException(
-                "{$field} must be a positive integer."
-            );
-        }
-
-        $value = (int) $value;
-
-        if ($value <= 0) {
-            throw new InvalidArgumentException(
-                "{$field} must be a positive integer."
-            );
-        }
-
-        return $value;
-    }
-
-    /**
-     * @param string $bookingDate Booking date.
-     * @return bool Whether the date is valid.
-     */
-    private function isValidDate(string $bookingDate): bool
-    {
-        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $bookingDate)) {
-            return false;
-        }
-
-        $date = \DateTimeImmutable::createFromFormat(
-            '!Y-m-d',
-            $bookingDate
-        );
-
-        $errors = \DateTimeImmutable::getLastErrors();
-
-        if ($date === false) {
-            return false;
-        }
-
-        if (
-            $errors !== false
-            && (
-                $errors['warning_count'] > 0
-                || $errors['error_count'] > 0
-            )
-        ) {
-            return false;
-        }
-
-        return $date->format('Y-m-d') === $bookingDate;
     }
 }
