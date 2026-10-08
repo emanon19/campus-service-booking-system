@@ -22,30 +22,55 @@ $policy = new Policy(
 
 $created = $repository->create($policy);
 
-assert($created->getId() !== null);
-assert($created->getPolicyKey() === $policyKey);
-assert($created->getPolicyValue() === '2');
-assert($created->getDescription() === 'Repository test policy.');
-assert($created->isActive() === true);
+if ($created->getId() === null) {
+    throw new RuntimeException('Created policy must have an ID.');
+}
+
+if ($created->getPolicyKey() !== $policyKey) {
+    throw new RuntimeException('Created policy key is incorrect.');
+}
+
+if ($created->getPolicyValue() !== '2') {
+    throw new RuntimeException('Created policy value is incorrect.');
+}
+
+if ($created->getDescription() !== 'Repository test policy.') {
+    throw new RuntimeException('Created policy description is incorrect.');
+}
+
+if (!$created->isActive()) {
+    throw new RuntimeException('Created policy must be active.');
+}
+
+echo "PASS: Policy repository creates policies." . PHP_EOL;
 
 $id = $created->getId();
 
-assert($id !== null);
-
 $foundById = $repository->findById($id);
 
-assert($foundById !== null);
-assert($foundById->getPolicyKey() === $policyKey);
+if ($foundById === null || $foundById->getId() !== $id) {
+    throw new RuntimeException('Policy repository cannot find policy by ID.');
+}
+
+echo "PASS: Policy repository finds policies by ID." . PHP_EOL;
 
 $foundByKey = $repository->findByKey($policyKey);
 
-assert($foundByKey !== null);
-assert($foundByKey->getId() === $id);
+if ($foundByKey === null || $foundByKey->getId() !== $id) {
+    throw new RuntimeException('Policy repository cannot find policy by key.');
+}
+
+echo "PASS: Policy repository finds policies by key." . PHP_EOL;
 
 $active = $repository->findActiveByKey($policyKey);
 
-assert($active !== null);
-assert($active->getId() === $id);
+if ($active === null || $active->getId() !== $id) {
+    throw new RuntimeException(
+        'Policy repository cannot find active policy by key.'
+    );
+}
+
+echo "PASS: Policy repository finds active policies." . PHP_EOL;
 
 $filtered = $repository->findAll(
     (new SearchCriteria())->withFilters([
@@ -53,24 +78,72 @@ $filtered = $repository->findAll(
     ])
 );
 
-assert(count($filtered) === 1);
-assert($filtered[0]->getId() === $id);
+if (count($filtered) !== 1 || $filtered[0]->getId() !== $id) {
+    throw new RuntimeException(
+        'Policy repository policy-key filtering is incorrect.'
+    );
+}
+
+echo "PASS: Policy repository filters by policy key." . PHP_EOL;
 
 $created->setPolicyValue('3');
 $created->setDescription('Updated repository test policy.');
+
 $updated = $repository->update($created);
 
-assert($updated->getPolicyValue() === '3');
-assert($updated->getDescription() === 'Updated repository test policy.');
+if ($updated->getPolicyValue() !== '3') {
+    throw new RuntimeException('Policy repository did not update policy value.');
+}
+
+if ($updated->getDescription() !== 'Updated repository test policy.') {
+    throw new RuntimeException(
+        'Policy repository did not update policy description.'
+    );
+}
+
+echo "PASS: Policy repository updates policies." . PHP_EOL;
 
 $created->setActive(false);
-$repository->update($created);
+$deactivated = $repository->update($created);
 
-assert($repository->findActiveByKey($policyKey) === null);
+if ($deactivated->isActive()) {
+    throw new RuntimeException(
+        'Policy repository did not deactivate policy.'
+    );
+}
 
-assert($repository->exists($id) === true);
-assert($repository->delete($id) === true);
-assert($repository->exists($id) === false);
-assert($repository->findById($id) === null);
+if ($repository->findActiveByKey($policyKey) !== null) {
+    throw new RuntimeException(
+        'Inactive policy must not be returned by findActiveByKey().'
+    );
+}
 
-echo "PASS: Policy repository tests\n";
+echo "PASS: Policy repository handles inactive policies." . PHP_EOL;
+
+if (!$repository->exists($id)) {
+    throw new RuntimeException(
+        'Policy repository exists() must return true for an existing policy.'
+    );
+}
+
+if (!$repository->delete($id)) {
+    throw new RuntimeException(
+        'Policy repository failed to delete policy.'
+    );
+}
+
+if ($repository->exists($id)) {
+    throw new RuntimeException(
+        'Deleted policy must not exist.'
+    );
+}
+
+if ($repository->findById($id) !== null) {
+    throw new RuntimeException(
+        'Deleted policy must not be returned by findById().'
+    );
+}
+
+echo "PASS: Policy repository deletes policies." . PHP_EOL;
+
+echo "PASS: Policy repository tests." . PHP_EOL;
