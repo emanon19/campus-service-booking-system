@@ -9,9 +9,7 @@ use App\Controllers\ResourceTypeController;
 use App\Controllers\ViewController;
 use App\Core\Application;
 use App\Core\ExceptionHandler;
-use App\Core\HealthCheck;
 use App\Core\Request;
-use App\Core\Response;
 use App\Core\Router;
 use App\Middleware\AuthMiddleware;
 use App\Middleware\CsrfMiddleware;
@@ -140,79 +138,13 @@ $resourceController = new ResourceController(
     $resourceService
 );
 
-$router->get(
-    '/',
-    function (Request $request) use ($viewController): Response {
-        return $viewController->home($request);
-    }
-);
+$registerWebRoutes = require dirname(__DIR__) . '/routes/web.php';
 
-$router->get(
-    '/login',
-    function (Request $request) use ($viewController): Response {
-        return $viewController->login($request);
-    },
-    [$csrfMiddleware]
-);
-
-$router->get(
-    '/health',
-    function (Request $request): Response {
-        $healthCheck = new HealthCheck();
-        $result = $healthCheck->check();
-        $statusCode = $result['healthy'] ? 200 : 503;
-
-        return Response::success(
-            $result['checks'],
-            $statusCode
-        );
-    }
-);
-
-$router->get(
-    '/resource-types',
-    function (Request $request) use ($viewController): Response {
-        return $viewController->resourceTypes($request);
-    },
-    [$authMiddleware]
-);
-
-$router->get(
-    '/locations',
-    function (Request $request) use ($viewController): Response {
-        return $viewController->locations($request);
-    },
-    [$authMiddleware]
-);
-
-$router->get(
-    '/resources',
-    function (Request $request) use ($viewController): Response {
-        return $viewController->resources($request);
-    },
-    [$authMiddleware]
-);
-
-$router->get(
-    '/resources/create',
-    function (Request $request) use ($viewController): Response {
-        return $viewController->createResource($request);
-    },
-    [$authMiddleware]
-);
-
-$router->get(
-    '/resources/{id}',
-    function (
-        Request $request,
-        string $id
-    ) use ($viewController): Response {
-        return $viewController->showResource(
-            $request,
-            $id
-        );
-    },
-    [$authMiddleware]
+$registerWebRoutes(
+    $router,
+    $viewController,
+    $authMiddleware,
+    $csrfMiddleware
 );
 
 $registerApiRoutes = require dirname(__DIR__) . '/routes/api.php';
