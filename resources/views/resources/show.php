@@ -51,6 +51,16 @@ declare(strict_types=1);
         <div class="d-flex flex-wrap gap-2">
             <button
                 type="button"
+                class="btn btn-success"
+                data-resource-action="activate"
+                id="resource-activate-button"
+                hidden
+            >
+                Activate
+            </button>
+
+            <button
+                type="button"
                 class="btn btn-warning"
                 data-resource-action="deactivate"
                 id="resource-deactivate-button"
