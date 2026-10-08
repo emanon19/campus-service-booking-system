@@ -106,4 +106,12 @@ return static function (
         },
         [$authMiddleware]
     );
+
+    $router->get(
+        '/admin/policies',
+        function (Request $request) use ($viewController): Response {
+            return $viewController->policies($request);
+        },
+        [$authMiddleware]
+    );
 };

@@ -302,4 +302,37 @@ final class ViewController
             '/'
         );
     }
+
+    /**
+     * Render the policy management page.
+     *
+     * @param Request $request Current HTTP request.
+     * @return Response Policy management page response.
+     */
+    public function policies(
+        Request $request
+    ): Response {
+        $baseUrl = $this->resolveBaseUrl($request);
+
+        return Response::make(
+            $this->view->renderLayout(
+                'admin/policies',
+                [
+                    'title' => 'Policies',
+                    'baseUrl' => $baseUrl,
+                    'apiUrl' => $baseUrl . '/api/policies',
+                    'pageUrl' => $baseUrl . '/admin/policies',
+                    'csrfToken' => Csrf::token(),
+                    'scripts' => [
+                        'assets/js/pages/admin/policies.js',
+                    ],
+                ]
+            ),
+            200,
+            [
+                'Content-Type' =>
+                    'text/html; charset=UTF-8',
+            ]
+        );
+    }
 }
