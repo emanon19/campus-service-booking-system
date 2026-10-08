@@ -61,6 +61,7 @@ final class View
      *
      * @param string $view
      * @param array<string, mixed> $data
+     * @param string $layout
      */
     public function renderLayout(
         string $view,
@@ -87,6 +88,8 @@ final class View
 
     /**
      * Resolve a logical view name to a PHP file.
+     *
+     * @param string $view
      */
     private function resolveViewPath(
         string $view
