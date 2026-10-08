@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Core\Csrf;
 use App\Core\Session;
 use App\Exceptions\AuthenticationException;
 use App\Models\User;
@@ -132,10 +133,14 @@ try {
     /*
      * Successful authentication.
      */
+    $initialCsrfToken = Csrf::token();
+
     $authenticatedUser = $authService->authenticate(
         'active@example.com',
         'CorrectPassword123!'
     );
+
+    $authenticatedCsrfToken = Csrf::token();
 
     check(
         $authenticatedUser->getId() === 101,
@@ -155,6 +160,21 @@ try {
     check(
         $authService->getAuthenticatedUser()?->getId() === 101,
         'Authenticated user can be retrieved from the session.'
+    );
+
+    check(
+        $authenticatedCsrfToken !== $initialCsrfToken,
+        'Successful authentication regenerates the CSRF token.'
+    );
+
+    check(
+        Csrf::validate($authenticatedCsrfToken),
+        'Regenerated CSRF token is valid after authentication.'
+    );
+
+    check(
+        !Csrf::validate($initialCsrfToken),
+        'Previous CSRF token is invalid after authentication.'
     );
 
     /*
