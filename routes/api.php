@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Controllers\AuthController;
 use App\Controllers\LocationController;
+use App\Controllers\PolicyController;
 use App\Controllers\ResourceController;
 use App\Controllers\ResourceTypeController;
 use App\Controllers\TimeSlotController;
@@ -20,6 +21,7 @@ use App\Middleware\CsrfMiddleware;
  * @param LocationController $locationController Location controller.
  * @param ResourceController $resourceController Resource controller.
  * @param TimeSlotController $timeSlotController Time slot controller.
+ * @param PolicyController $policyController Policy controller.
  * @param AuthMiddleware $authMiddleware Authentication middleware.
  * @param CsrfMiddleware $csrfMiddleware CSRF middleware.
  */
@@ -30,6 +32,7 @@ return static function (
     LocationController $locationController,
     ResourceController $resourceController,
     TimeSlotController $timeSlotController,
+    PolicyController $policyController,
     AuthMiddleware $authMiddleware,
     CsrfMiddleware $csrfMiddleware
 ): void {
@@ -206,7 +209,7 @@ return static function (
         ]
     );
 
-        $router->get(
+    $router->get(
         '/api/time-slots',
         [$timeSlotController, 'index'],
         [$authMiddleware]
@@ -257,6 +260,69 @@ return static function (
     $router->patch(
         '/api/time-slots/{id}/deactivate',
         [$timeSlotController, 'deactivate'],
+        [
+            $authMiddleware,
+            $csrfMiddleware,
+        ]
+    );
+
+    $router->get(
+        '/api/policies',
+        [$policyController, 'index'],
+        [$authMiddleware]
+    );
+
+    $router->get(
+        '/api/policies/key/{key}',
+        [$policyController, 'showByKey'],
+        [$authMiddleware]
+    );
+
+    $router->get(
+        '/api/policies/{id}',
+        [$policyController, 'show'],
+        [$authMiddleware]
+    );
+
+    $router->post(
+        '/api/policies',
+        [$policyController, 'store'],
+        [
+            $authMiddleware,
+            $csrfMiddleware,
+        ]
+    );
+
+    $router->put(
+        '/api/policies/{id}',
+        [$policyController, 'update'],
+        [
+            $authMiddleware,
+            $csrfMiddleware,
+        ]
+    );
+
+    $router->delete(
+        '/api/policies/{id}',
+        [$policyController, 'destroy'],
+        [
+            $authMiddleware,
+            $csrfMiddleware,
+        ]
+    );
+
+    $router->patch(
+        '/api/policies/{id}/activate',
+        [$policyController, 'activate'],
+        [
+            $authMiddleware,
+            $csrfMiddleware,
+        ]
+    );
+
+    $router->patch(
+        '/api/policies/{id}/deactivate',
+        [$policyController, 'deactivate'],
         [
             $authMiddleware,
             $csrfMiddleware,

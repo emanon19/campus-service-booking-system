@@ -39,6 +39,12 @@ use App\Validators\ResourceValidator;
 use App\Validators\ResourceTypeValidator;
 use App\Validators\TimeSlotValidator;
 
+use App\Controllers\PolicyController;
+use App\Policies\AdminPolicy;
+use App\Repositories\PolicyRepository;
+use App\Services\PolicyService;
+use App\Validators\PolicyValidator;
+
 require dirname(__DIR__) . '/vendor/autoload.php';
 
 $app = Application::getInstance();
@@ -162,6 +168,24 @@ $timeSlotController = new TimeSlotController(
     $timeSlotService
 );
 
+$policyRepository = new PolicyRepository();
+$policyValidator = new PolicyValidator();
+$adminPolicy = new AdminPolicy(
+    $authorizationService
+);
+
+$policyService = new PolicyService(
+    $policyRepository,
+    $policyValidator,
+    $policyEngine,
+    $adminPolicy
+);
+
+$policyController = new PolicyController(
+    $request,
+    $policyService
+);
+
 $registerWebRoutes = require dirname(__DIR__) . '/routes/web.php';
 
 $registerWebRoutes(
@@ -180,6 +204,7 @@ $registerApiRoutes(
     $locationController,
     $resourceController,
     $timeSlotController,
+    $policyController,
     $authMiddleware,
     $csrfMiddleware
 );
