@@ -26,6 +26,11 @@
 
     let token = null;
 
+    /**
+     * Read the CSRF token from the page metadata.
+     *
+     * @returns {string|null} CSRF token or null.
+     */
     function readMetaToken() {
         const value = $('meta[name="csrf-token"]')
             .attr('content');
@@ -35,6 +40,11 @@
             : null;
     }
 
+    /**
+     * Read a CSRF token from a form input.
+     *
+     * @returns {string|null} CSRF token or null.
+     */
     function readInputToken() {
         const value = $('input[name="_token"]')
             .first()
@@ -45,6 +55,11 @@
             : null;
     }
 
+    /**
+     * Get the current CSRF token.
+     *
+     * @returns {string|null} CSRF token or null.
+     */
     function getToken() {
         if (token) {
             return token;
@@ -57,6 +72,12 @@
         return token;
     }
 
+    /**
+     * Store a CSRF token and update the page metadata.
+     *
+     * @param {string|null} value CSRF token.
+     * @returns {void}
+     */
     function setToken(value) {
         if (
             value === null ||
@@ -78,9 +99,17 @@
             $('head').append($meta);
         }
 
-        $meta.attr('content', token);
+        $meta.attr(
+            'content',
+            token
+        );
     }
 
+    /**
+     * Clear the client-side CSRF token.
+     *
+     * @returns {void}
+     */
     function clearToken() {
         token = null;
 
@@ -88,6 +117,11 @@
             .removeAttr('content');
     }
 
+    /**
+     * Build the CSRF request header.
+     *
+     * @returns {Object} CSRF request header or empty object.
+     */
     function getHeader() {
         const currentToken = getToken();
 

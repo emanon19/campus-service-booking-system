@@ -26,3 +26,6 @@ Thumbs.db
 
 # Tests junk
 /Tests/test.php
+
+# Ultility file
+architecture.txt

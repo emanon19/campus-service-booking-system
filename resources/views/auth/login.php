@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Core\Csrf;
+
 /** @var string $title */
 /** @var string $baseUrl */
 ?>
@@ -14,6 +16,15 @@ declare(strict_types=1);
     <meta
         name="viewport"
         content="width=device-width, initial-scale=1.0"
+    >
+
+    <meta
+        name="csrf-token"
+        content="<?= htmlspecialchars(
+            Csrf::token(),
+            ENT_QUOTES,
+            'UTF-8'
+        ) ?>"
     >
 
     <title>
@@ -132,7 +143,39 @@ declare(strict_types=1);
             $baseUrl,
             ENT_QUOTES,
             'UTF-8'
+        ) ?>/assets/js/vendor/jquery-4.0.0.min.js"
+    ></script>
+
+    <script
+        src="<?= htmlspecialchars(
+            $baseUrl,
+            ENT_QUOTES,
+            'UTF-8'
         ) ?>/assets/js/app.js"
+    ></script>
+
+    <script
+        src="<?= htmlspecialchars(
+            $baseUrl,
+            ENT_QUOTES,
+            'UTF-8'
+        ) ?>/assets/js/core/csrf.js"
+    ></script>
+
+    <script
+        src="<?= htmlspecialchars(
+            $baseUrl,
+            ENT_QUOTES,
+            'UTF-8'
+        ) ?>/assets/js/core/ajax.js"
+    ></script>
+
+    <script
+        src="<?= htmlspecialchars(
+            $baseUrl,
+            ENT_QUOTES,
+            'UTF-8'
+        ) ?>/assets/js/core/response.js"
     ></script>
 
     <script
@@ -142,5 +185,13 @@ declare(strict_types=1);
             'UTF-8'
         ) ?>/assets/js/pages/auth/login.js"
     ></script>
+
+    <script>
+        window.App = window.App || {};
+        window.App.Config = window.App.Config || {};
+
+        window.App.Config.baseUrl =
+            <?= json_encode($baseUrl, JSON_THROW_ON_ERROR) ?>;
+    </script>
 </body>
 </html>

@@ -6,7 +6,8 @@
  * Login page.
  *
  * Responsibilities:
- * - Submit login form through App.Core.Ajax.
+ * - Bind the login form through jQuery.
+ * - Submit login requests through App.Core.Ajax.
  * - Handle API responses through App.Core.Response.
  * - Display validation errors.
  * - Display authentication errors.
@@ -16,7 +17,7 @@
 (function (window, $) {
     if (!$) {
         throw new Error(
-            'Campus Booking login page requires jQuery to be loaded.'
+            'Campus Booking login page requires jQuery 4.0.0 to be loaded.'
         );
     }
 
@@ -24,6 +25,9 @@
     window.App.Pages = window.App.Pages || {};
     window.App.Pages.Auth = window.App.Pages.Auth || {};
 
+    /**
+     * Initialize the login page.
+     */
     function Login() {
         const form = $('#login-form');
         const submitButton = $('#login-submit');
@@ -33,6 +37,9 @@
             return;
         }
 
+        /**
+         * Clear all displayed validation and authentication errors.
+         */
         function clearErrors() {
             form.find('.is-invalid').removeClass(
                 'is-invalid'
@@ -45,6 +52,12 @@
                 .text('');
         }
 
+        /**
+         * Display a validation error for a form field.
+         *
+         * @param {string} field Form field name.
+         * @param {string|string[]} message Validation message.
+         */
         function setFieldError(
             field,
             message
@@ -66,6 +79,11 @@
             );
         }
 
+        /**
+         * Display a general login error.
+         *
+         * @param {Object} response API response.
+         */
         function showLoginError(response) {
             const message =
                 window.App.Core.Response.getErrorMessage(
@@ -77,6 +95,11 @@
                 .text(message);
         }
 
+        /**
+         * Set the login button loading state.
+         *
+         * @param {boolean} loading Whether the request is loading.
+         */
         function setLoading(loading) {
             submitButton.prop(
                 'disabled',
@@ -103,6 +126,11 @@
             );
         }
 
+        /**
+         * Redirect after successful authentication.
+         *
+         * @param {Object} response API response.
+         */
         function redirectAfterLogin(response) {
             const data =
                 window.App.Core.Response.getData(
@@ -112,11 +140,34 @@
             const redirectUrl =
                 data?.redirect_url;
 
+            const baseUrl =
+                window.App.Config?.baseUrl || '';
+
+            if (!redirectUrl) {
+                window.location.href = baseUrl || '/';
+                return;
+            }
+
+            if (
+                redirectUrl.startsWith('http://') ||
+                redirectUrl.startsWith('https://')
+            ) {
+                window.location.href = redirectUrl;
+                return;
+            }
+
             window.location.href =
-                redirectUrl || '/';
+                baseUrl.replace(/\/$/, '') +
+                '/' +
+                redirectUrl.replace(/^\//, '');
         }
 
-        form.on('submit', function (event) {
+        /**
+         * Submit the login form through the shared AJAX layer.
+         *
+         * @param {Object} event jQuery submit event.
+         */
+        function handleSubmit(event) {
             event.preventDefault();
 
             clearErrors();
@@ -201,11 +252,25 @@
                     }
                 }
             );
-        });
+        }
+
+        form.on(
+            'submit',
+            handleSubmit
+        );
     }
 
     window.App.Pages.Auth.Login = {
         init: Login
     };
+
+    /**
+     * Initialize after the DOM is ready.
+     *
+     * Uses jQuery 4.0.0 instead of the native DOM API.
+     */
+    $(function () {
+        Login();
+    });
 
 })(window, window.jQuery);

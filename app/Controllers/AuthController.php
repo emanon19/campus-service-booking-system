@@ -50,6 +50,7 @@ final class AuthController extends Controller
 
         return Response::success([
             'user' => $this->safeUserData($user),
+            'redirect_url' => '/dashboard',
         ]);
     }
 

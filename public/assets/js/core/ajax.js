@@ -9,7 +9,7 @@
  * - Configure HTTP requests.
  * - Serialize request data.
  * - Configure JSON communication.
- * - Attach CSRF headers through App.Core.Csrf.
+ * - Attach CSRF headers to state-changing requests.
  * - Return jQuery jqXHR objects.
  *
  * Response interpretation belongs to response.js.
@@ -27,8 +27,37 @@
 
     const DEFAULT_TIMEOUT = 30000;
 
-    function buildHeaders(headers = {}) {
+    const SAFE_METHODS = [
+        'GET',
+        'HEAD',
+        'OPTIONS'
+    ];
+
+    /**
+     * Determine whether an HTTP method is safe.
+     *
+     * @param {string} method HTTP method.
+     * @returns {boolean} True when CSRF validation is not required.
+     */
+    function isSafeMethod(method) {
+        return SAFE_METHODS.includes(
+            String(method).toUpperCase()
+        );
+    }
+
+    /**
+     * Build request headers.
+     *
+     * @param {string} method HTTP method.
+     * @param {Object} headers Additional request headers.
+     * @returns {Object} Request headers.
+     */
+    function buildHeaders(
+        method,
+        headers = {}
+    ) {
         const csrfHeaders =
+            !isSafeMethod(method) &&
             window.App.Core.Csrf
                 ? window.App.Core.Csrf.getHeader()
                 : {};
@@ -40,6 +69,12 @@
         };
     }
 
+    /**
+     * Normalize AJAX request options.
+     *
+     * @param {Object} options Raw AJAX options.
+     * @returns {Object} Normalized AJAX options.
+     */
     function normalizeOptions(options = {}) {
         const method = String(
             options.method ||
@@ -51,6 +86,7 @@
             url: options.url || '',
             method,
             headers: buildHeaders(
+                method,
                 options.headers || {}
             ),
             timeout:
@@ -71,6 +107,12 @@
         };
     }
 
+    /**
+     * Prepare request data for jQuery.
+     *
+     * @param {Object} config Normalized AJAX configuration.
+     * @returns {Object} Prepared AJAX configuration.
+     */
     function prepareData(config) {
         if (
             config.data === undefined ||
@@ -116,6 +158,12 @@
         return config;
     }
 
+    /**
+     * Send an AJAX request.
+     *
+     * @param {Object} options AJAX request options.
+     * @returns {jqXHR} jQuery AJAX request.
+     */
     function request(options = {}) {
         let config =
             normalizeOptions(options);
@@ -131,6 +179,14 @@
         return $.ajax(config);
     }
 
+    /**
+     * Send a GET request.
+     *
+     * @param {string} url Request URL.
+     * @param {Object} data Query parameters.
+     * @param {Object} options Additional AJAX options.
+     * @returns {jqXHR} jQuery AJAX request.
+     */
     function get(
         url,
         data = {},
@@ -144,6 +200,14 @@
         });
     }
 
+    /**
+     * Send a POST request.
+     *
+     * @param {string} url Request URL.
+     * @param {Object} data Request payload.
+     * @param {Object} options Additional AJAX options.
+     * @returns {jqXHR} jQuery AJAX request.
+     */
     function post(
         url,
         data = {},
@@ -157,6 +221,14 @@
         });
     }
 
+    /**
+     * Send a PUT request.
+     *
+     * @param {string} url Request URL.
+     * @param {Object} data Request payload.
+     * @param {Object} options Additional AJAX options.
+     * @returns {jqXHR} jQuery AJAX request.
+     */
     function put(
         url,
         data = {},
@@ -170,6 +242,14 @@
         });
     }
 
+    /**
+     * Send a PATCH request.
+     *
+     * @param {string} url Request URL.
+     * @param {Object} data Request payload.
+     * @param {Object} options Additional AJAX options.
+     * @returns {jqXHR} jQuery AJAX request.
+     */
     function patch(
         url,
         data = {},
@@ -183,6 +263,14 @@
         });
     }
 
+    /**
+     * Send a DELETE request.
+     *
+     * @param {string} url Request URL.
+     * @param {Object} data Request payload.
+     * @param {Object} options Additional AJAX options.
+     * @returns {jqXHR} jQuery AJAX request.
+     */
     function remove(
         url,
         data = {},
