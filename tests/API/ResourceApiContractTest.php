@@ -6,11 +6,12 @@ require_once dirname(__DIR__) . '/bootstrap.php';
 
 use App\Controllers\ResourceController;
 use App\Middleware\AuthMiddleware;
+use ReflectionClass;
 
 $failures = [];
 
 /**
- * Assert a condition is true.
+ * Assert that a condition is true.
  *
  * @param bool $condition
  * @param string $message
@@ -32,267 +33,174 @@ function assertTrue(
 }
 
 /**
- * Assert that a class exists.
+ * Assert that a public controller method exists.
  *
- * @param string $class
- * @param string $message
- * @return void
- */
-function assertClassExists(
-    string $class,
-    string $message
-): void {
-    assertTrue(
-        class_exists($class),
-        $message
-    );
-}
-
-/**
- * Assert that a class method exists.
- *
- * @param string $class
+ * @param ReflectionClass $reflection
  * @param string $method
  * @param string $message
  * @return void
  */
-function assertMethodExists(
-    string $class,
+function assertPublicControllerMethod(
+    ReflectionClass $reflection,
     string $method,
     string $message
 ): void {
+    if (!$reflection->hasMethod($method)) {
+        assertTrue(false, $message);
+        return;
+    }
+
+    $reflectionMethod = $reflection->getMethod($method);
+
     assertTrue(
-        method_exists($class, $method),
+        $reflectionMethod->isPublic()
+        && !$reflectionMethod->isStatic(),
         $message
     );
 }
 
 /**
- * Assert that the application route definitions contain the expected
- * resource API contract and authentication middleware.
+ * Find project route files.
  *
- * @param string $projectRoot Project root directory.
- * @return void
+ * @return array<int, string>
  */
-function assertResourceRoutes(
-    string $projectRoot
-): void {
-    $routeFiles = [
-        $projectRoot . '/routes/api.php',
-        $projectRoot . '/routes/web.php',
-        $projectRoot . '/app/Core/Router.php',
-        $projectRoot . '/public/index.php',
+function findRouteFiles(): array
+{
+    $root = dirname(__DIR__, 2);
+
+    $directories = [
+        $root . '/routes',
+        $root . '/app/Routes',
     ];
 
-    $contents = '';
+    $files = [];
 
-    foreach ($routeFiles as $routeFile) {
-        if (is_file($routeFile)) {
-            $contents .= PHP_EOL . file_get_contents($routeFile);
+    foreach ($directories as $directory) {
+        if (!is_dir($directory)) {
+            continue;
+        }
+
+        $iterator = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator(
+                $directory,
+                FilesystemIterator::SKIP_DOTS
+            )
+        );
+
+        foreach ($iterator as $file) {
+            if (
+                $file->isFile()
+                && $file->getExtension() === 'php'
+            ) {
+                $files[] = $file->getPathname();
+            }
         }
     }
 
-    assertTrue(
-        $contents !== '',
-        'Resource API route definitions are discoverable.'
-    );
-
-    $routes = [
-        'GET /api/resources' => [
-            'GET',
-            '/api/resources',
-        ],
-        'GET /api/resources/{id}' => [
-            'GET',
-            '/api/resources/{id}',
-        ],
-        'POST /api/resources' => [
-            'POST',
-            '/api/resources',
-        ],
-        'PUT /api/resources/{id}' => [
-            'PUT',
-            '/api/resources/{id}',
-        ],
-        'DELETE /api/resources/{id}' => [
-            'DELETE',
-            '/api/resources/{id}',
-        ],
-        'PATCH /api/resources/{id}/deactivate' => [
-            'PATCH',
-            '/api/resources/{id}/deactivate',
-        ],
-        'PATCH /api/resources/{id}/activate' => [
-            'PATCH',
-            '/api/resources/{id}/activate',
-        ],
-    ];
-
-    foreach ($routes as $name => [$method, $path]) {
-        $hasMethod = str_contains(
-            $contents,
-            "'" . $method . "'"
-        ) || str_contains(
-            $contents,
-            '"' . $method . '"'
-        ) || str_contains(
-            strtoupper($contents),
-            strtoupper($method)
-        );
-
-        $normalizedPath = str_replace(
-            '{id}',
-            '',
-            $path
-        );
-
-        $hasPath = str_contains(
-            $contents,
-            $path
-        ) || (
-            $normalizedPath !== $path
-            && str_contains($contents, $normalizedPath)
-        );
-
-        assertTrue(
-            $hasMethod && $hasPath,
-            "Resource route exists: {$name}"
-        );
-    }
-
-    assertTrue(
-        str_contains($contents, 'AuthMiddleware'),
-        'Resource API routes use AuthMiddleware.'
-    );
+    return array_values(array_unique($files));
 }
 
 /**
- * Run a test case.
+ * Read all route file contents.
  *
- * @param string $name Test name.
- * @param callable(): void $test Test callback.
- * @return void
+ * @param array<int, string> $files
+ * @return string
  */
-function runTest(
-    string $name,
-    callable $test
-): void {
-    try {
-        $test();
-    } catch (Throwable $exception) {
-        global $failures;
+function getRouteSource(
+    array $files
+): string {
+    $source = '';
 
-        $failures[] = $name . ': ' . $exception->getMessage();
+    foreach ($files as $file) {
+        $content = file_get_contents($file);
 
-        echo 'FAIL: ' . $name . PHP_EOL;
-        echo '      ' . $exception->getMessage() . PHP_EOL;
+        if ($content !== false) {
+            $source .= PHP_EOL . $content;
+        }
     }
+
+    return $source;
 }
 
-runTest(
-    'ResourceController exists',
-    static function (): void {
-        assertClassExists(
-            ResourceController::class,
-            'ResourceController exists.'
-        );
-    }
+assertTrue(
+    class_exists(ResourceController::class),
+    'ResourceController exists.'
 );
 
-runTest(
-    'AuthMiddleware exists',
-    static function (): void {
-        assertClassExists(
-            AuthMiddleware::class,
-            'AuthMiddleware exists.'
-        );
-    }
+assertTrue(
+    class_exists(AuthMiddleware::class),
+    'AuthMiddleware exists.'
 );
 
-runTest(
-    'ResourceController exposes index action',
-    static function (): void {
-        assertMethodExists(
-            ResourceController::class,
-            'index',
-            'ResourceController exposes index action.'
-        );
-    }
+$controllerReflection = new ReflectionClass(
+    ResourceController::class
 );
 
-runTest(
-    'ResourceController exposes show action',
-    static function (): void {
-        assertMethodExists(
-            ResourceController::class,
-            'show',
-            'ResourceController exposes show action.'
-        );
-    }
+$controllerMethods = [
+    'index',
+    'show',
+    'store',
+    'update',
+    'destroy',
+    'deactivate',
+    'activate',
+];
+
+foreach ($controllerMethods as $method) {
+    assertPublicControllerMethod(
+        $controllerReflection,
+        $method,
+        sprintf(
+            'ResourceController::%s is public and non-static.',
+            $method
+        )
+    );
+}
+
+$routeFiles = findRouteFiles();
+
+assertTrue(
+    $routeFiles !== [],
+    'Resource route files are discoverable.'
 );
 
-runTest(
-    'ResourceController exposes store action',
-    static function (): void {
-        assertMethodExists(
-            ResourceController::class,
-            'store',
-            'ResourceController exposes store action.'
-        );
-    }
+$routeSource = getRouteSource($routeFiles);
+
+$resourceRoutes = [
+    '/api/resources',
+    '/api/resources/{id}',
+    '/api/resources/{id}/deactivate',
+    '/api/resources/{id}/activate',
+];
+
+foreach ($resourceRoutes as $route) {
+    assertTrue(
+        str_contains($routeSource, $route),
+        sprintf(
+            'Resource route "%s" is defined.',
+            $route
+        )
+    );
+}
+
+assertTrue(
+    str_contains(
+        $routeSource,
+        'ResourceController::class'
+    )
+    || str_contains(
+        $routeSource,
+        'ResourceController'
+    ),
+    'Resource routes reference ResourceController.'
 );
 
-runTest(
-    'ResourceController exposes update action',
-    static function (): void {
-        assertMethodExists(
-            ResourceController::class,
-            'update',
-            'ResourceController exposes update action.'
-        );
-    }
-);
-
-runTest(
-    'ResourceController exposes destroy action',
-    static function (): void {
-        assertMethodExists(
-            ResourceController::class,
-            'destroy',
-            'ResourceController exposes destroy action.'
-        );
-    }
-);
-
-runTest(
-    'ResourceController exposes deactivate action',
-    static function (): void {
-        assertMethodExists(
-            ResourceController::class,
-            'deactivate',
-            'ResourceController exposes deactivate action.'
-        );
-    }
-);
-
-runTest(
-    'ResourceController exposes activate action',
-    static function (): void {
-        assertMethodExists(
-            ResourceController::class,
-            'activate',
-            'ResourceController exposes activate action.'
-        );
-    }
-);
-
-runTest(
-    'Resource API routes are authenticated',
-    static function (): void {
-        assertResourceRoutes(
-            dirname(__DIR__, 2)
-        );
-    }
+assertTrue(
+    str_contains(
+        $routeSource,
+        'AuthMiddleware'
+    ),
+    'Resource routes reference AuthMiddleware.'
 );
 
 if ($failures !== []) {
