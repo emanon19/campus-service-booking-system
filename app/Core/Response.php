@@ -51,7 +51,7 @@ final class Response
     ): self {
         $payload = [
             'success' => $statusCode >= 200 && $statusCode < 300,
-            'data' => $data,
+            'data' => self::serializeData($data),
         ];
 
         return new self(
@@ -76,7 +76,9 @@ final class Response
     ): self {
         return new self(
             self::encode(
-                ApiResponse::success($data)
+                ApiResponse::success(
+                    self::serializeData($data)
+                )
             ),
             $statusCode,
             self::jsonHeaders($headers)
@@ -105,7 +107,7 @@ final class Response
                 ApiResponse::error(
                     $code,
                     $message,
-                    $details
+                    self::serializeData($details)
                 )
             ),
             $statusCode,
@@ -129,8 +131,12 @@ final class Response
         if ($result->isSuccess()) {
             $payload = [
                 'success' => true,
-                'data' => $result->data(),
-                'meta' => $result->meta(),
+                'data' => self::serializeData(
+                    $result->data()
+                ),
+                'meta' => self::serializeData(
+                    $result->meta()
+                ),
             ];
 
             return new self(
@@ -232,6 +238,39 @@ final class Response
     }
 
     /**
+     * Serialize response data recursively.
+     *
+     * @param mixed $data Response data.
+     * @return mixed JSON-serializable data.
+     */
+    private static function serializeData(mixed $data): mixed
+    {
+        if (is_array($data)) {
+            $serialized = [];
+
+            foreach ($data as $key => $value) {
+                $serialized[$key] = self::serializeData($value);
+            }
+
+            return $serialized;
+        }
+
+        if ($data instanceof \JsonSerializable) {
+            return self::serializeData(
+                $data->jsonSerialize()
+            );
+        }
+
+        if (is_object($data) && method_exists($data, 'toArray')) {
+            return self::serializeData(
+                $data->toArray()
+            );
+        }
+
+        return $data;
+    }
+
+    /**
      * Encode an API payload as JSON.
      *
      * @param array<string, mixed> $payload API response payload.
@@ -240,7 +279,7 @@ final class Response
     private static function encode(array $payload): string
     {
         return json_encode(
-            $payload,
+            self::serializeData($payload),
             JSON_UNESCAPED_UNICODE
             | JSON_UNESCAPED_SLASHES
             | JSON_THROW_ON_ERROR
