@@ -59,6 +59,7 @@ final class ResourceService implements ServiceInterface
             'update' => $this->update((int) $userId, $input),
             'delete' => $this->delete((int) $userId, $input),
             'deactivate' => $this->deactivate((int) $userId, $input),
+            'activate' => $this->activate((int) $userId, $input),
             default => throw new InvalidArgumentException(
                 sprintf(
                     'Unsupported resource action: %s.',
@@ -554,6 +555,46 @@ final class ResourceService implements ServiceInterface
         return Result::success(
             $updated->toArray(),
             'Resource deactivated successfully.'
+        );
+    }
+
+    /**
+     * Activate a resource.
+     *
+     * @param int $userId Authenticated user ID.
+     * @param array<string, mixed> $input Service input.
+     * @return Result Operation result.
+     */
+    private function activate(
+        int $userId,
+        array $input
+    ): Result {
+        $id = $this->requireId($input);
+
+        $resource = $this->repository->findById($id);
+
+        if ($resource === null) {
+            return Result::failure(
+                'Resource not found.',
+                'RESOURCE_NOT_FOUND'
+            );
+        }
+
+        $this->authorize(
+            $userId,
+            'update',
+            $resource,
+            $id,
+            $this->authorizationAttributes($input)
+        );
+
+        $resource->setActive(true);
+
+        $updated = $this->repository->update($resource);
+
+        return Result::success(
+            $updated->toArray(),
+            'Resource activated successfully.'
         );
     }
 

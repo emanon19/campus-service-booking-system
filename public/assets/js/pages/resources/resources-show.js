@@ -1,11 +1,14 @@
 'use strict';
 
 window.App = window.App || {};
+
 window.App.Pages = window.App.Pages || {};
+
 window.App.Pages.Resources =
     window.App.Pages.Resources || {};
 
 window.App.Pages.Resources.ResourcesShow = {
+
     state: {
         resourceId: null
     },
@@ -50,8 +53,22 @@ window.App.Pages.Resources.ResourcesShow = {
                 'click',
                 function (event) {
                     event.preventDefault();
-
                     this.delete();
+                }.bind(this)
+            );
+        }
+
+        var activateButton =
+            document.querySelector(
+                '[data-resource-action="activate"]'
+            );
+
+        if (activateButton) {
+            activateButton.addEventListener(
+                'click',
+                function (event) {
+                    event.preventDefault();
+                    this.activate();
                 }.bind(this)
             );
         }
@@ -66,7 +83,6 @@ window.App.Pages.Resources.ResourcesShow = {
                 'click',
                 function (event) {
                     event.preventDefault();
-
                     this.deactivate();
                 }.bind(this)
             );
@@ -169,11 +185,16 @@ window.App.Pages.Resources.ResourcesShow = {
      * @param {Object} resource Resource data.
      */
     render: function (resource) {
+        var isActive =
+            this.parseBoolean(
+                resource.is_active
+            );
+
         this.setText(
             'resource-id',
             resource.id
         );
-        
+
         this.setText(
             'resource-code',
             resource.code
@@ -217,9 +238,7 @@ window.App.Pages.Resources.ResourcesShow = {
 
         this.setText(
             'resource-active',
-            this.parseBoolean(
-                resource.is_active
-            )
+            isActive
                 ? 'Active'
                 : 'Inactive'
         );
@@ -235,6 +254,37 @@ window.App.Pages.Resources.ResourcesShow = {
             resource.updated_at ||
                 '—'
         );
+
+        this.updateActionButtons(
+            isActive
+        );
+    },
+
+    /**
+     * Update resource activation action visibility.
+     *
+     * @param {boolean} isActive Current resource active state.
+     */
+    updateActionButtons: function (isActive) {
+        var activateButton =
+            document.querySelector(
+                '[data-resource-action="activate"]'
+            );
+
+        var deactivateButton =
+            document.querySelector(
+                '[data-resource-action="deactivate"]'
+            );
+
+        if (activateButton) {
+            activateButton.hidden =
+                isActive;
+        }
+
+        if (deactivateButton) {
+            deactivateButton.hidden =
+                !isActive;
+        }
     },
 
     showLoading: function () {
@@ -320,6 +370,7 @@ window.App.Pages.Resources.ResourcesShow = {
         if (pageUrl) {
             window.location.href =
                 pageUrl;
+
             return;
         }
 
@@ -395,6 +446,78 @@ window.App.Pages.Resources.ResourcesShow = {
     handleDeactivateSuccess: function () {
         this.showAlert(
             'Resource deactivated successfully.',
+            'success'
+        );
+
+        this.load();
+    },
+
+    /**
+     * Activate the current resource.
+     */
+    activate: function () {
+        if (
+            !this.isPositiveInteger(
+                this.state.resourceId
+            )
+        ) {
+            return;
+        }
+
+        if (
+            !window.confirm(
+                'Are you sure you want to activate this resource?'
+            )
+        ) {
+            return;
+        }
+
+        var apiUrl =
+            this.getApiUrl();
+
+        if (!apiUrl) {
+            this.showAlert(
+                'Resource API URL is not configured.',
+                'danger'
+            );
+
+            return;
+        }
+
+        var request =
+            window.App.Core.Ajax.request({
+                method: 'PATCH',
+                url:
+                    apiUrl +
+                    '/' +
+                    encodeURIComponent(
+                        this.state.resourceId
+                    ) +
+                    '/activate'
+            });
+
+        window.App.Core.Response.handle(
+            request,
+            {
+                success:
+                    this.handleActivateSuccess.bind(
+                        this
+                    ),
+                error:
+                    this.handleError.bind(
+                        this
+                    ),
+                network:
+                    this.handleError.bind(
+                        this
+                    )
+            }
+        );
+    },
+
+    handleActivateSuccess: function () {
+        this.showAlert(
+            'Resource activated successfully.',
             'success'
         );
 

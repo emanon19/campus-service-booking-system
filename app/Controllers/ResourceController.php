@@ -168,6 +168,32 @@ final class ResourceController extends Controller
     }
 
     /**
+     * Activate a resource.
+     *
+     * @param Request $request Current HTTP request.
+     * @param string $id Resource ID.
+     * @return Response API response.
+     */
+    public function activate(
+        Request $request,
+        string $id
+    ): Response {
+        $input = $request->all();
+        
+        $input['user_id'] = $this->authenticatedUserId();
+        $input['id'] = $id;
+
+        return Response::fromResult(
+            $this->service->execute(
+                array_merge(
+                    $input,
+                    ['action' => 'activate']
+                )
+            )
+        );
+    }
+
+    /**
      * Get the authenticated user ID from the session.
      *
      * @return int Authenticated user ID.

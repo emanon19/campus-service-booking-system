@@ -149,4 +149,10 @@ return static function (
         [$resourceController, 'deactivate'],
         [$authMiddleware]
     );
+
+    $router->patch(
+        '/api/resources/{id}/activate',
+        [$resourceController, 'activate'],
+        [$authMiddleware]
+    );
 };
