@@ -548,6 +548,13 @@ final class ResourceService implements ServiceInterface
             $this->authorizationAttributes($input)
         );
 
+        if (!$resource->isActive()) {
+            return Result::failure(
+                'Resource is already inactive.',
+                'RESOURCE_ALREADY_INACTIVE'
+            );
+        }
+
         $resource->setActive(false);
 
         $updated = $this->repository->update($resource);
@@ -587,6 +594,13 @@ final class ResourceService implements ServiceInterface
             $id,
             $this->authorizationAttributes($input)
         );
+
+        if ($resource->isActive()) {
+            return Result::failure(
+                'Resource is already active.',
+                'RESOURCE_ALREADY_ACTIVE'
+            );
+        }
 
         $resource->setActive(true);
 

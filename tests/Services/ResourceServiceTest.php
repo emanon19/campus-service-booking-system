@@ -740,6 +740,194 @@ runTest(
     }
 );
 
+runTest(
+    'ResourceService activate returns not found result',
+    static function (): void {
+        $fixture = makeRepository();
+        $service = makeService($fixture['repository']);
+
+        $result = $service->execute([
+            'action' => 'activate',
+            'user_id' => 1,
+            'id' => 999,
+        ]);
+
+        assertTrue(
+            !$result->isSuccess(),
+            'Activate of a missing resource should fail.'
+        );
+
+        assertSameValue(
+            0,
+            $fixture['state']['updateCalls'],
+            'Missing resource must not be updated.'
+        );
+    }
+);
+
+runTest(
+    'ResourceService activate succeeds for authorized user',
+    static function (): void {
+        $resource = makeResource(
+            isActive: false
+        );
+
+        $updated = makeResource(
+            id: 1,
+            isActive: true
+        );
+
+        $fixture = makeRepository(
+            resource: $resource,
+            updatedResource: $updated
+        );
+
+        $service = makeService($fixture['repository']);
+
+        $result = $service->execute([
+            'action' => 'activate',
+            'user_id' => 1,
+            'id' => 1,
+        ]);
+
+        assertTrue(
+            $result->isSuccess(),
+            'Authorized activate should succeed.'
+        );
+
+        assertSameValue(
+            1,
+            $fixture['state']['updateCalls'],
+            'Activate should reach the repository once.'
+        );
+
+        assertTrue(
+            $fixture['state']['lastUpdated'] instanceof Resource,
+            'Activate should pass a Resource entity to the repository.'
+        );
+
+        assertSameValue(
+            true,
+            $fixture['state']['lastUpdated']->isActive(),
+            'Activate should set is_active to true.'
+        );
+    }
+);
+
+runTest(
+    'ResourceService activate returns already-active result',
+    static function (): void {
+        $resource = makeResource(
+            isActive: true
+        );
+
+        $fixture = makeRepository(
+            resource: $resource
+        );
+
+        $service = makeService($fixture['repository']);
+
+        $result = $service->execute([
+            'action' => 'activate',
+            'user_id' => 1,
+            'id' => 1,
+        ]);
+
+        assertTrue(
+            !$result->isSuccess(),
+            'Activating an already-active resource should fail.'
+        );
+
+        assertSameValue(
+            0,
+            $fixture['state']['updateCalls'],
+            'Already-active resource must not be updated.'
+        );
+    }
+);
+
+runTest(
+    'ResourceService deactivate succeeds for authorized user',
+    static function (): void {
+        $resource = makeResource(
+            isActive: true
+        );
+
+        $updated = makeResource(
+            id: 1,
+            isActive: false
+        );
+
+        $fixture = makeRepository(
+            resource: $resource,
+            updatedResource: $updated
+        );
+
+        $service = makeService($fixture['repository']);
+
+        $result = $service->execute([
+            'action' => 'deactivate',
+            'user_id' => 1,
+            'id' => 1,
+        ]);
+
+        assertTrue(
+            $result->isSuccess(),
+            'Authorized deactivate should succeed.'
+        );
+
+        assertSameValue(
+            1,
+            $fixture['state']['updateCalls'],
+            'Deactivate should reach the repository once.'
+        );
+
+        assertTrue(
+            $fixture['state']['lastUpdated'] instanceof Resource,
+            'Deactivate should pass a Resource entity to the repository.'
+        );
+
+        assertSameValue(
+            false,
+            $fixture['state']['lastUpdated']->isActive(),
+            'Deactivate should set is_active to false.'
+        );
+    }
+);
+
+runTest(
+    'ResourceService deactivate returns already-inactive result',
+    static function (): void {
+        $resource = makeResource(
+            isActive: false
+        );
+
+        $fixture = makeRepository(
+            resource: $resource
+        );
+
+        $service = makeService($fixture['repository']);
+
+        $result = $service->execute([
+            'action' => 'deactivate',
+            'user_id' => 1,
+            'id' => 1,
+        ]);
+
+        assertTrue(
+            !$result->isSuccess(),
+            'Deactivating an already-inactive resource should fail.'
+        );
+
+        assertSameValue(
+            0,
+            $fixture['state']['updateCalls'],
+            'Already-inactive resource must not be updated.'
+        );
+    }
+);
+
+
 if ($failures === []) {
     echo "\nALL TESTS PASSED\n";
     exit(0);
