@@ -29,7 +29,7 @@ final class ViewController
     ): Response {
         return Response::make(
             $this->view->renderLayout(
-                'pages/home',
+                'home/index',
                 [
                     'title' => 'Campus Service Booking System',
                     'baseUrl' => $this->resolveBaseUrl(
@@ -84,7 +84,7 @@ final class ViewController
     ): Response {
         return Response::make(
             $this->view->renderLayout(
-                'pages/resource-types',
+                'resource-types/index',
                 [
                     'title' => 'Resource Types',
                     'baseUrl' => $this->resolveBaseUrl(
@@ -220,7 +220,7 @@ final class ViewController
     ): Response {
         return Response::make(
             $this->view->renderLayout(
-                'pages/locations',
+                'locations/index',
                 [
                     'title' => 'Locations',
                     'baseUrl' => $this->resolveBaseUrl(
