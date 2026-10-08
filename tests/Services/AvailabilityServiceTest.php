@@ -3,11 +3,14 @@
 declare(strict_types=1);
 
 use App\Core\Result;
+use App\Policies\BookingPolicy;
+use App\Policies\PolicyEngine;
 use App\Repositories\AvailabilityRepository;
 use App\Repositories\ResourceRepositoryInterface;
 use App\Repositories\TimeSlotRepository;
 use App\Services\AvailabilityService;
 use App\Services\ServiceInterface;
+use App\Validators\AvailabilityValidator;
 
 require_once dirname(__DIR__) . '/bootstrap.php';
 
@@ -50,30 +53,28 @@ final class AvailabilityServiceTest
         $parameters = $reflection->getParameters();
 
         assert(
-            count($parameters) === 3,
-            'AvailabilityService constructor must have three dependencies.'
+            count($parameters) === 6,
+            'AvailabilityService constructor must have six dependencies.'
         );
 
-        assert(
-            $parameters[0]->getType() instanceof ReflectionNamedType
-                && $parameters[0]->getType()->getName()
-                    === AvailabilityRepository::class,
-            'First dependency must be AvailabilityRepository.'
-        );
+        $expectedTypes = [
+            AvailabilityRepository::class,
+            ResourceRepositoryInterface::class,
+            TimeSlotRepository::class,
+            AvailabilityValidator::class,
+            PolicyEngine::class,
+            BookingPolicy::class,
+        ];
 
-        assert(
-            $parameters[1]->getType() instanceof ReflectionNamedType
-                && $parameters[1]->getType()->getName()
-                    === ResourceRepositoryInterface::class,
-            'Second dependency must be ResourceRepositoryInterface.'
-        );
+        foreach ($expectedTypes as $index => $expectedType) {
+            $type = $parameters[$index]->getType();
 
-        assert(
-            $parameters[2]->getType() instanceof ReflectionNamedType
-                && $parameters[2]->getType()->getName()
-                    === TimeSlotRepository::class,
-            'Third dependency must be TimeSlotRepository.'
-        );
+            assert(
+                $type instanceof ReflectionNamedType
+                    && $type->getName() === $expectedType,
+                "Dependency {$index} must be {$expectedType}."
+            );
+        }
     }
 
     private static function testExecuteMethodExists(): void
