@@ -7,23 +7,40 @@ require_once dirname(__DIR__) . '/bootstrap.php';
 use App\Core\Result;
 use App\Exceptions\ConflictException;
 use App\Exceptions\NotFoundException;
+use App\Policies\AdminPolicy;
+use App\Policies\PolicyEngine;
+use App\Repositories\PermissionRepository;
 use App\Repositories\PolicyRepository;
+use App\Repositories\RoleRepository;
+use App\Services\AuthorizationService;
 use App\Services\PolicyService;
 use App\Validators\PolicyValidator;
 
+$authorizationService = new AuthorizationService(
+    new RoleRepository(),
+    new PermissionRepository()
+);
+
 $service = new PolicyService(
     new PolicyRepository(),
-    new PolicyValidator()
+    new PolicyValidator(),
+    new PolicyEngine(),
+    new AdminPolicy($authorizationService)
 );
+
+$userId = 1;
 
 $policyKey = 'test_policy_' . bin2hex(random_bytes(6));
 
-$created = $service->create([
-    'policy_key' => $policyKey,
-    'policy_value' => '10',
-    'description' => 'Policy service test.',
-    'is_active' => true,
-]);
+$created = $service->create(
+    $userId,
+    [
+        'policy_key' => $policyKey,
+        'policy_value' => '10',
+        'description' => 'Policy service test.',
+        'is_active' => true,
+    ]
+);
 
 if ($created->getId() === null) {
     throw new RuntimeException(
@@ -33,7 +50,10 @@ if ($created->getId() === null) {
 
 echo "PASS: Policy service creates policies." . PHP_EOL;
 
-$found = $service->find($created->getId());
+$found = $service->find(
+    $userId,
+    $created->getId()
+);
 
 if ($found->getPolicyKey() !== $policyKey) {
     throw new RuntimeException(
@@ -43,7 +63,10 @@ if ($found->getPolicyKey() !== $policyKey) {
 
 echo "PASS: Policy service finds policies." . PHP_EOL;
 
-$foundByKey = $service->findByKey($policyKey);
+$foundByKey = $service->findByKey(
+    $userId,
+    $policyKey
+);
 
 if ($foundByKey->getId() !== $created->getId()) {
     throw new RuntimeException(
@@ -54,6 +77,7 @@ if ($foundByKey->getId() !== $created->getId()) {
 echo "PASS: Policy service finds policies by key." . PHP_EOL;
 
 $updated = $service->update(
+    $userId,
     $created->getId(),
     [
         'policy_key' => $policyKey,
@@ -72,6 +96,7 @@ if ($updated->getPolicyValue() !== '20') {
 echo "PASS: Policy service updates policies." . PHP_EOL;
 
 $deactivated = $service->deactivate(
+    $userId,
     $created->getId()
 );
 
@@ -84,6 +109,7 @@ if ($deactivated->isActive()) {
 echo "PASS: Policy service deactivates policies." . PHP_EOL;
 
 $activated = $service->activate(
+    $userId,
     $created->getId()
 );
 
@@ -96,11 +122,14 @@ if (!$activated->isActive()) {
 echo "PASS: Policy service activates policies." . PHP_EOL;
 
 try {
-    $service->create([
-        'policy_key' => $policyKey,
-        'policy_value' => '30',
-        'is_active' => true,
-    ]);
+    $service->create(
+        $userId,
+        [
+            'policy_key' => $policyKey,
+            'policy_value' => '30',
+            'is_active' => true,
+        ]
+    );
 
     throw new RuntimeException(
         'Duplicate policy key should be rejected.'
@@ -110,7 +139,10 @@ try {
 }
 
 try {
-    $service->find(0);
+    $service->find(
+        $userId,
+        0
+    );
 
     throw new RuntimeException(
         'Invalid policy ID should be rejected.'
@@ -119,10 +151,16 @@ try {
     echo "PASS: Invalid policy IDs are rejected." . PHP_EOL;
 }
 
-$service->delete($created->getId());
+$service->delete(
+    $userId,
+    $created->getId()
+);
 
 try {
-    $service->find($created->getId());
+    $service->find(
+        $userId,
+        $created->getId()
+    );
 
     throw new RuntimeException(
         'Deleted policy should not be found.'
@@ -133,6 +171,7 @@ try {
 
 $result = $service->execute([
     'operation' => 'list',
+    'user_id' => $userId,
 ]);
 
 if (!$result instanceof Result || !$result->isSuccess()) {

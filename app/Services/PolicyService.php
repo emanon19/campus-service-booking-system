@@ -8,6 +8,8 @@ use App\Core\Result;
 use App\Exceptions\ConflictException;
 use App\Exceptions\NotFoundException;
 use App\Models\Policy;
+use App\Policies\AdminPolicy;
+use App\Policies\PolicyEngine;
 use App\Repositories\PolicyRepository;
 use App\Support\SearchCriteria;
 use App\Validators\PolicyValidator;
@@ -16,7 +18,9 @@ final class PolicyService implements ServiceInterface
 {
     public function __construct(
         private readonly PolicyRepository $policyRepository,
-        private readonly PolicyValidator $validator
+        private readonly PolicyValidator $validator,
+        private readonly PolicyEngine $policyEngine,
+        private readonly AdminPolicy $policy
     ) {
     }
 
@@ -36,30 +40,54 @@ final class PolicyService implements ServiceInterface
             );
         }
 
+        $userId = $input['user_id'] ?? null;
+
+        if (
+            !is_int($userId)
+            && !(
+                is_string($userId)
+                && ctype_digit($userId)
+            )
+        ) {
+            throw new \InvalidArgumentException(
+                'Authenticated user ID is required.'
+            );
+        }
+
+        $userId = (int) $userId;
+
         $result = match ($operation) {
             'list' => $this->list(
+                $userId,
                 $input['criteria'] ?? null
             ),
             'find' => $this->find(
+                $userId,
                 (int) ($input['id'] ?? 0)
             ),
             'find_by_key' => $this->findByKey(
+                $userId,
                 (string) ($input['policy_key'] ?? '')
             ),
             'create' => $this->create(
+                $userId,
                 (array) ($input['data'] ?? [])
             ),
             'update' => $this->update(
+                $userId,
                 (int) ($input['id'] ?? 0),
                 (array) ($input['data'] ?? [])
             ),
             'delete' => $this->delete(
+                $userId,
                 (int) ($input['id'] ?? 0)
             ),
             'activate' => $this->activate(
+                $userId,
                 (int) ($input['id'] ?? 0)
             ),
             'deactivate' => $this->deactivate(
+                $userId,
                 (int) ($input['id'] ?? 0)
             ),
             default => throw new \InvalidArgumentException(
@@ -73,34 +101,48 @@ final class PolicyService implements ServiceInterface
     /**
      * List policies.
      *
+     * @param int $userId Authenticated user ID.
      * @param SearchCriteria|null $criteria Search criteria.
      * @return array<int, Policy>
      */
     public function list(
+        int $userId,
         ?SearchCriteria $criteria = null
     ): array {
+        $this->authorize($userId, 'view');
+
         return $this->policyRepository->findAll($criteria);
     }
 
     /**
      * Find a policy by ID.
      *
+     * @param int $userId Authenticated user ID.
      * @param int $id Policy ID.
      * @return Policy
      */
-    public function find(int $id): Policy
-    {
+    public function find(
+        int $userId,
+        int $id
+    ): Policy {
+        $this->authorize($userId, 'view');
+
         return $this->findOrFail($id);
     }
 
     /**
      * Find a policy by its unique key.
      *
+     * @param int $userId Authenticated user ID.
      * @param string $policyKey Policy key.
      * @return Policy
      */
-    public function findByKey(string $policyKey): Policy
-    {
+    public function findByKey(
+        int $userId,
+        string $policyKey
+    ): Policy {
+        $this->authorize($userId, 'view');
+
         $policyKey = trim($policyKey);
 
         if ($policyKey === '') {
@@ -125,11 +167,19 @@ final class PolicyService implements ServiceInterface
     /**
      * Create a policy.
      *
+     * @param int $userId Authenticated user ID.
      * @param array<string, mixed> $data Policy input.
      * @return Policy
      */
-    public function create(array $data): Policy
-    {
+    public function create(
+        int $userId,
+        array $data
+    ): Policy {
+        $this->authorize(
+            $userId,
+            'update_system_settings'
+        );
+
         $this->validator->validate($data);
 
         $policyKey = trim((string) $data['policy_key']);
@@ -151,14 +201,21 @@ final class PolicyService implements ServiceInterface
     /**
      * Update a policy.
      *
+     * @param int $userId Authenticated user ID.
      * @param int $id Policy ID.
      * @param array<string, mixed> $data Policy input.
      * @return Policy
      */
     public function update(
+        int $userId,
         int $id,
         array $data
     ): Policy {
+        $this->authorize(
+            $userId,
+            'update_system_settings'
+        );
+
         $policy = $this->findOrFail($id);
 
         $this->validator->validate($data);
@@ -196,10 +253,18 @@ final class PolicyService implements ServiceInterface
     /**
      * Delete a policy.
      *
+     * @param int $userId Authenticated user ID.
      * @param int $id Policy ID.
      */
-    public function delete(int $id): void
-    {
+    public function delete(
+        int $userId,
+        int $id
+    ): void {
+        $this->authorize(
+            $userId,
+            'update_system_settings'
+        );
+
         $this->findOrFail($id);
 
         if (!$this->policyRepository->delete($id)) {
@@ -213,23 +278,37 @@ final class PolicyService implements ServiceInterface
     /**
      * Activate a policy.
      *
+     * @param int $userId Authenticated user ID.
      * @param int $id Policy ID.
      * @return Policy
      */
-    public function activate(int $id): Policy
-    {
-        return $this->changeActiveStatus($id, true);
+    public function activate(
+        int $userId,
+        int $id
+    ): Policy {
+        return $this->changeActiveStatus(
+            $userId,
+            $id,
+            true
+        );
     }
 
     /**
      * Deactivate a policy.
      *
+     * @param int $userId Authenticated user ID.
      * @param int $id Policy ID.
      * @return Policy
      */
-    public function deactivate(int $id): Policy
-    {
-        return $this->changeActiveStatus($id, false);
+    public function deactivate(
+        int $userId,
+        int $id
+    ): Policy {
+        return $this->changeActiveStatus(
+            $userId,
+            $id,
+            false
+        );
     }
 
     /**
@@ -262,14 +341,21 @@ final class PolicyService implements ServiceInterface
     /**
      * Change the active status of a policy.
      *
+     * @param int $userId Authenticated user ID.
      * @param int $id Policy ID.
      * @param bool $active Desired active status.
      * @return Policy
      */
     private function changeActiveStatus(
+        int $userId,
         int $id,
         bool $active
     ): Policy {
+        $this->authorize(
+            $userId,
+            'update_system_settings'
+        );
+
         $policy = $this->findOrFail($id);
 
         if ($policy->isActive() === $active) {
@@ -279,5 +365,25 @@ final class PolicyService implements ServiceInterface
         $policy->setActive($active);
 
         return $this->policyRepository->update($policy);
+    }
+
+    /**
+     * Authorize a policy configuration operation.
+     *
+     * @param int $userId Authenticated user ID.
+     * @param string $action Authorization action.
+     */
+    private function authorize(
+        int $userId,
+        string $action
+    ): void {
+        $this->policyEngine->enforce(
+            $this->policy,
+            [
+                'user_id' => $userId,
+                'action' => $action,
+                'resource_type' => 'policy',
+            ]
+        );
     }
 }
