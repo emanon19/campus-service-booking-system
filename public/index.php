@@ -6,6 +6,7 @@ use App\Controllers\AuthController;
 use App\Controllers\LocationController;
 use App\Controllers\ResourceController;
 use App\Controllers\ResourceTypeController;
+use App\Controllers\TimeSlotController;
 use App\Controllers\ViewController;
 use App\Core\Application;
 use App\Core\ExceptionHandler;
@@ -17,10 +18,12 @@ use App\Policies\LocationPolicy;
 use App\Policies\PolicyEngine;
 use App\Policies\ResourcePolicy;
 use App\Policies\ResourceTypePolicy;
+use App\Policies\TimeSlotPolicy;
 use App\Repositories\LocationRepository;
 use App\Repositories\PermissionRepository;
 use App\Repositories\ResourceRepository;
 use App\Repositories\ResourceTypeRepository;
+use App\Repositories\TimeSlotRepository;
 use App\Repositories\RoleRepository;
 use App\Repositories\UserRepository;
 use App\Security\PasswordHasher;
@@ -29,10 +32,12 @@ use App\Services\AuthorizationService;
 use App\Services\LocationService;
 use App\Services\ResourceService;
 use App\Services\ResourceTypeService;
+use App\Services\TimeSlotService;
 use App\Validators\AuthValidator;
 use App\Validators\LocationValidator;
 use App\Validators\ResourceValidator;
 use App\Validators\ResourceTypeValidator;
+use App\Validators\TimeSlotValidator;
 
 require dirname(__DIR__) . '/vendor/autoload.php';
 
@@ -138,6 +143,25 @@ $resourceController = new ResourceController(
     $resourceService
 );
 
+$timeSlotRepository = new TimeSlotRepository();
+$timeSlotValidator = new TimeSlotValidator();
+
+$timeSlotPolicy = new TimeSlotPolicy(
+    $authorizationService
+);
+
+$timeSlotService = new TimeSlotService(
+    $timeSlotRepository,
+    $timeSlotValidator,
+    $policyEngine,
+    $timeSlotPolicy
+);
+
+$timeSlotController = new TimeSlotController(
+    $request,
+    $timeSlotService
+);
+
 $registerWebRoutes = require dirname(__DIR__) . '/routes/web.php';
 
 $registerWebRoutes(
@@ -155,6 +179,7 @@ $registerApiRoutes(
     $resourceTypeController,
     $locationController,
     $resourceController,
+    $timeSlotController,
     $authMiddleware,
     $csrfMiddleware
 );

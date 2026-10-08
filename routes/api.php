@@ -6,6 +6,7 @@ use App\Controllers\AuthController;
 use App\Controllers\LocationController;
 use App\Controllers\ResourceController;
 use App\Controllers\ResourceTypeController;
+use App\Controllers\TimeSlotController;
 use App\Core\Router;
 use App\Middleware\AuthMiddleware;
 use App\Middleware\CsrfMiddleware;
@@ -18,6 +19,7 @@ use App\Middleware\CsrfMiddleware;
  * @param ResourceTypeController $resourceTypeController Resource type controller.
  * @param LocationController $locationController Location controller.
  * @param ResourceController $resourceController Resource controller.
+ * @param TimeSlotController $timeSlotController Time slot controller.
  * @param AuthMiddleware $authMiddleware Authentication middleware.
  * @param CsrfMiddleware $csrfMiddleware CSRF middleware.
  */
@@ -27,6 +29,7 @@ return static function (
     ResourceTypeController $resourceTypeController,
     LocationController $locationController,
     ResourceController $resourceController,
+    TimeSlotController $timeSlotController,
     AuthMiddleware $authMiddleware,
     CsrfMiddleware $csrfMiddleware
 ): void {
@@ -197,6 +200,63 @@ return static function (
     $router->patch(
         '/api/resources/{id}/activate',
         [$resourceController, 'activate'],
+        [
+            $authMiddleware,
+            $csrfMiddleware,
+        ]
+    );
+
+        $router->get(
+        '/api/time-slots',
+        [$timeSlotController, 'index'],
+        [$authMiddleware]
+    );
+
+    $router->get(
+        '/api/time-slots/{id}',
+        [$timeSlotController, 'show'],
+        [$authMiddleware]
+    );
+
+    $router->post(
+        '/api/time-slots',
+        [$timeSlotController, 'store'],
+        [
+            $authMiddleware,
+            $csrfMiddleware,
+        ]
+    );
+
+    $router->put(
+        '/api/time-slots/{id}',
+        [$timeSlotController, 'update'],
+        [
+            $authMiddleware,
+            $csrfMiddleware,
+        ]
+    );
+
+    $router->delete(
+        '/api/time-slots/{id}',
+        [$timeSlotController, 'destroy'],
+        [
+            $authMiddleware,
+            $csrfMiddleware,
+        ]
+    );
+
+    $router->patch(
+        '/api/time-slots/{id}/activate',
+        [$timeSlotController, 'activate'],
+        [
+            $authMiddleware,
+            $csrfMiddleware,
+        ]
+    );
+
+    $router->patch(
+        '/api/time-slots/{id}/deactivate',
+        [$timeSlotController, 'deactivate'],
         [
             $authMiddleware,
             $csrfMiddleware,
