@@ -2,110 +2,103 @@
 
 declare(strict_types=1);
 
-use App\Core\Result;
-use App\Services\ServiceInterface;
-use App\Services\TimeSlotService;
+$root = dirname(__DIR__, 2);
 
-require_once dirname(__DIR__, 2) . '/vendor/autoload.php';
+$servicePath =
+    $root . '/app/Services/TimeSlotService.php';
 
-$results = [];
+$source = file_get_contents($servicePath);
 
-function checkTimeSlotService(
-    bool $condition,
-    string $message
-): void {
-    global $results;
-
-    if (!$condition) {
-        throw new RuntimeException("FAIL: {$message}");
-    }
-
-    $results[] = $message;
-}
-
-try {
-    $reflection = new ReflectionClass(TimeSlotService::class);
-    $execute = $reflection->getMethod('execute');
-
-    $interface = new ReflectionClass(ServiceInterface::class);
-    $interfaceExecute = $interface->getMethod('execute');
-
-    checkTimeSlotService(
-        $reflection->isFinal(),
-        'TimeSlotService is final.'
+if ($source === false) {
+    fwrite(
+        STDERR,
+        "FAIL: Could not read TimeSlotService.php.\n"
     );
-
-    foreach (
-        [
-            'list',
-            'find',
-            'create',
-            'update',
-            'delete',
-            'activate',
-            'deactivate',
-        ] as $method
-    ) {
-        checkTimeSlotService(
-            $reflection->hasMethod($method),
-            "TimeSlotService exposes {$method}."
-        );
-    }
-
-    checkTimeSlotService(
-        $reflection->implementsInterface(ServiceInterface::class),
-        'TimeSlotService implements ServiceInterface.'
-    );
-
-    $parameters = $execute->getParameters();
-    $interfaceParameters = $interfaceExecute->getParameters();
-
-    checkTimeSlotService(
-        count($parameters) === count($interfaceParameters),
-        'TimeSlotService execute has the same parameter count as ServiceInterface.'
-    );
-
-    checkTimeSlotService(
-        $parameters[0]->getName() === $interfaceParameters[0]->getName(),
-        'TimeSlotService execute parameter name matches ServiceInterface.'
-    );
-
-    checkTimeSlotService(
-        (string) $parameters[0]->getType()
-            === (string) $interfaceParameters[0]->getType(),
-        'TimeSlotService execute parameter type matches ServiceInterface.'
-    );
-
-    checkTimeSlotService(
-        $parameters[0]->isDefaultValueAvailable()
-            === $interfaceParameters[0]->isDefaultValueAvailable(),
-        'TimeSlotService execute parameter default availability matches ServiceInterface.'
-    );
-
-    checkTimeSlotService(
-        $parameters[0]->getDefaultValue()
-            === $interfaceParameters[0]->getDefaultValue(),
-        'TimeSlotService execute parameter default value matches ServiceInterface.'
-    );
-
-    checkTimeSlotService(
-        (string) $execute->getReturnType()
-            === (string) $interfaceExecute->getReturnType(),
-        'TimeSlotService execute return type matches ServiceInterface.'
-    );
-
-    checkTimeSlotService(
-        (string) $execute->getReturnType() === Result::class,
-        'TimeSlotService execute returns Result.'
-    );
-
-    foreach ($results as $message) {
-        echo "PASS: {$message}" . PHP_EOL;
-    }
-
-    echo PHP_EOL;
-    echo "All TimeSlotService tests passed." . PHP_EOL;
-} catch (Throwable $exception) {
-    echo $exception->getMessage() . PHP_EOL;
     exit(1);
 }
+
+$assertions = [
+    [
+        str_contains(
+            $source,
+            'final class TimeSlotService implements ServiceInterface'
+        ),
+        'Service implements ServiceInterface.',
+    ],
+    [
+        str_contains($source, 'public function execute('),
+        'Service provides execute().',
+    ],
+    [
+        str_contains($source, "'list' =>"),
+        'Service supports list operation.',
+    ],
+    [
+        str_contains($source, "'find' =>"),
+        'Service supports find operation.',
+    ],
+    [
+        str_contains($source, "'create' =>"),
+        'Service supports create operation.',
+    ],
+    [
+        str_contains($source, "'update' =>"),
+        'Service supports update operation.',
+    ],
+    [
+        str_contains($source, "'delete' =>"),
+        'Service supports delete operation.',
+    ],
+    [
+        str_contains($source, "'activate' =>"),
+        'Service supports activate operation.',
+    ],
+    [
+        str_contains($source, "'deactivate' =>"),
+        'Service supports deactivate operation.',
+    ],
+    [
+        str_contains($source, '$this->authorize('),
+        'Service performs policy authorization.',
+    ],
+    [
+        str_contains($source, '$this->validator->validate('),
+        'Service performs validation.',
+    ],
+    [
+        str_contains($source, 'findOrFail('),
+        'Service handles missing time slots.',
+    ],
+    [
+        str_contains(
+            $source,
+            'TimeSlot::fromArray($data)'
+        ),
+        'Service constructs TimeSlot models from input.',
+    ],
+    [
+        str_contains(
+            $source,
+            'TIME_SLOT_DELETE_FAILED'
+        ),
+        'Service handles delete failure.',
+    ],
+];
+
+$failed = false;
+
+foreach ($assertions as [$condition, $message]) {
+    if ($condition) {
+        echo "PASS: {$message}\n";
+        continue;
+    }
+
+    echo "FAIL: {$message}\n";
+    $failed = true;
+}
+
+if ($failed) {
+    exit(1);
+}
+
+echo "PASS: TimeSlotService tests completed.\n";

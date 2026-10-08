@@ -45,6 +45,9 @@ final class TimeSlotPolicy extends AbstractPolicy
 
     /**
      * Determine whether the administrator may view time slots.
+     *
+     * @param AuthorizationContext $context Authorization context.
+     * @return bool True when authorized.
      */
     private function canView(
         AuthorizationContext $context
@@ -57,6 +60,9 @@ final class TimeSlotPolicy extends AbstractPolicy
 
     /**
      * Determine whether the administrator may create a time slot.
+     *
+     * @param AuthorizationContext $context Authorization context.
+     * @return bool True when authorized.
      */
     private function canCreate(
         AuthorizationContext $context
@@ -69,6 +75,9 @@ final class TimeSlotPolicy extends AbstractPolicy
 
     /**
      * Determine whether the administrator may update a time slot.
+     *
+     * @param AuthorizationContext $context Authorization context.
+     * @return bool True when authorized.
      */
     private function canUpdate(
         AuthorizationContext $context
@@ -82,7 +91,10 @@ final class TimeSlotPolicy extends AbstractPolicy
     /**
      * Determine whether the administrator may delete a time slot.
      *
-     * A referenced time slot is protected from deletion.
+     * Referenced and system-required time slots are protected from deletion.
+     *
+     * @param AuthorizationContext $context Authorization context.
+     * @return bool True when deletion is authorized.
      */
     private function canDelete(
         AuthorizationContext $context
@@ -94,11 +106,18 @@ final class TimeSlotPolicy extends AbstractPolicy
             return false;
         }
 
-        return !$this->hasBookingReference($context);
+        if ($this->hasBookingReference($context)) {
+            return false;
+        }
+
+        return !$this->isSystemRequired($context);
     }
 
     /**
      * Determine whether the administrator may change active status.
+     *
+     * @param AuthorizationContext $context Authorization context.
+     * @return bool True when authorized.
      */
     private function canChangeActiveStatus(
         AuthorizationContext $context
@@ -111,6 +130,9 @@ final class TimeSlotPolicy extends AbstractPolicy
 
     /**
      * Determine whether the time slot is referenced by a booking.
+     *
+     * @param AuthorizationContext $context Authorization context.
+     * @return bool True when referenced.
      */
     private function hasBookingReference(
         AuthorizationContext $context
@@ -127,6 +149,21 @@ final class TimeSlotPolicy extends AbstractPolicy
 
         return $context->attribute(
             'has_booking_reference',
+            false
+        ) === true;
+    }
+
+    /**
+     * Determine whether the time slot is required by the system.
+     *
+     * @param AuthorizationContext $context Authorization context.
+     * @return bool True when system-required.
+     */
+    private function isSystemRequired(
+        AuthorizationContext $context
+    ): bool {
+        return $context->attribute(
+            'is_system_required',
             false
         ) === true;
     }

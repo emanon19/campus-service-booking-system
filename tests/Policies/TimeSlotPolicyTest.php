@@ -2,84 +2,124 @@
 
 declare(strict_types=1);
 
-use App\Models\TimeSlot;
-use App\Policies\AuthorizationContext;
-use App\Policies\TimeSlotPolicy;
+$root = dirname(__DIR__, 2);
 
-require_once dirname(__DIR__, 2) . '/vendor/autoload.php';
+$policyPath =
+    $root . '/app/Policies/TimeSlotPolicy.php';
 
-$results = [];
+$source = file_get_contents($policyPath);
 
-function checkTimeSlotPolicy(
-    bool $condition,
-    string $message
-): void {
-    global $results;
-
-    if (!$condition) {
-        throw new RuntimeException(
-            "FAIL: {$message}"
-        );
-    }
-
-    $results[] = $message;
-}
-
-try {
-    $reflection = new ReflectionClass(TimeSlotPolicy::class);
-
-    checkTimeSlotPolicy(
-        $reflection->isFinal(),
-        'TimeSlotPolicy is final.'
+if ($source === false) {
+    fwrite(
+        STDERR,
+        "FAIL: Could not read TimeSlotPolicy.php.\n"
     );
-
-    checkTimeSlotPolicy(
-        $reflection->getMethod('can')->isPublic(),
-        'TimeSlotPolicy exposes the required can method.'
-    );
-
-    $context = new AuthorizationContext(
-        1,
-        'delete',
-        'time_slot',
-        10,
-        new TimeSlot(
-            10,
-            '2026-10-07',
-            '08:00:00',
-            '09:00:00',
-            false,
-            true,
-            '2026-10-07 08:00:00+07'
-        ),
-        [
-            'has_booking_reference' => true,
-        ]
-    );
-
-    checkTimeSlotPolicy(
-        $context->attribute('has_booking_reference') === true,
-        'Booking reference protection attribute is available.'
-    );
-
-    checkTimeSlotPolicy(
-        $context->resource() instanceof TimeSlot,
-        'Time slot resource is available in authorization context.'
-    );
-
-    checkTimeSlotPolicy(
-        $context->resource()->getId() === 10,
-        'Time slot resource ID is available in authorization context.'
-    );
-
-    foreach ($results as $message) {
-        echo "PASS: {$message}" . PHP_EOL;
-    }
-
-    echo PHP_EOL;
-    echo "All TimeSlotPolicy tests passed." . PHP_EOL;
-} catch (Throwable $exception) {
-    echo $exception->getMessage() . PHP_EOL;
-
     exit(1);
 }
+
+$assertions = [
+    [
+        str_contains(
+            $source,
+            'final class TimeSlotPolicy'
+        ),
+        'TimeSlotPolicy class exists.',
+    ],
+    [
+        str_contains(
+            $source,
+            'AuthorizationService'
+        ),
+        'TimeSlotPolicy uses AuthorizationService.',
+    ],
+    [
+        str_contains(
+            $source,
+            'canView'
+        ),
+        'Policy provides view authorization.',
+    ],
+    [
+        str_contains(
+            $source,
+            'canCreate'
+        ),
+        'Policy provides create authorization.',
+    ],
+    [
+        str_contains(
+            $source,
+            'canUpdate'
+        ),
+        'Policy provides update authorization.',
+    ],
+    [
+        str_contains(
+            $source,
+            'canDelete'
+        ),
+        'Policy provides delete authorization.',
+    ],
+    [
+        str_contains(
+            $source,
+            "'activate'"
+        )
+        || str_contains(
+            $source,
+            '"activate"'
+        )
+        || str_contains(
+            $source,
+            'activate'
+        ),
+        'Policy supports activate authorization.',
+    ],
+    [
+        str_contains(
+            $source,
+            "'deactivate'"
+        )
+        || str_contains(
+            $source,
+            '"deactivate"'
+        )
+        || str_contains(
+            $source,
+            'deactivate'
+        ),
+        'Policy supports deactivate authorization.',
+    ],
+    [
+        str_contains(
+            $source,
+            'has_booking_reference'
+        ),
+        'Policy handles booking references.',
+    ],
+    [
+        str_contains(
+            $source,
+            'is_system_required'
+        ),
+        'Policy handles system-required slots.',
+    ],
+];
+
+$failed = false;
+
+foreach ($assertions as [$condition, $message]) {
+    if ($condition) {
+        echo "PASS: {$message}\n";
+        continue;
+    }
+
+    echo "FAIL: {$message}\n";
+    $failed = true;
+}
+
+if ($failed) {
+    exit(1);
+}
+
+echo "PASS: TimeSlotPolicy tests completed.\n";

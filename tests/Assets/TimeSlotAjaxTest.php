@@ -2,131 +2,136 @@
 
 declare(strict_types=1);
 
-$files = [
-    dirname(__DIR__, 2)
-        . '/public/assets/js/pages/time-slots/time-slots.js',
+$root = dirname(__DIR__, 2);
 
-    dirname(__DIR__, 2)
-        . '/public/assets/js/pages/time-slots/time-slots-page.js',
-];
+$clientPath = $root . '/public/assets/js/pages/time-slots/time-slots.js';
+$pagePath = $root . '/public/assets/js/pages/time-slots/time-slots-page.js';
+$viewPath = $root . '/resources/views/admin/time-slots.php';
 
-foreach ($files as $file) {
-    if (!is_file($file)) {
-        fwrite(
-            STDERR,
-            sprintf(
-                "FAIL: Required file does not exist: %s\n",
-                $file
-            )
-        );
-        exit(1);
-    }
+$client = file_get_contents($clientPath);
+$page = file_get_contents($pagePath);
+$view = file_get_contents($viewPath);
 
-    $content = file_get_contents($file);
-
-    if ($content === false) {
-        fwrite(
-            STDERR,
-            sprintf(
-                "FAIL: Required file could not be read: %s\n",
-                $file
-            )
-        );
-        exit(1);
-    }
-
-    if (!str_contains($content, "'use strict';")) {
-        fwrite(
-            STDERR,
-            sprintf(
-                "FAIL: Strict mode is missing: %s\n",
-                $file
-            )
-        );
-        exit(1);
-    }
-}
-
-$apiContent = file_get_contents($files[0]);
-
-if ($apiContent === false) {
-    fwrite(
-        STDERR,
-        "FAIL: Time slot API client could not be read.\n"
-    );
+if ($client === false) {
+    fwrite(STDERR, "FAIL: Unable to read time slot AJAX client.\n");
     exit(1);
 }
 
-$requiredApiMethods = [
-    'function getApiBase',
-    'function list',
-    'function find',
-    'function create',
-    'function update',
-    'function remove',
-    'function activate',
-    'function deactivate',
-    'App.Core.Ajax.get',
-    'App.Core.Ajax.post',
-    'App.Core.Ajax.put',
-    'App.Core.Ajax.delete',
-    'App.Core.Ajax.patch',
-];
-
-foreach ($requiredApiMethods as $fragment) {
-    if (!str_contains($apiContent, $fragment)) {
-        fwrite(
-            STDERR,
-            sprintf(
-                "FAIL: Missing AJAX API fragment: %s\n",
-                $fragment
-            )
-        );
-        exit(1);
-    }
-}
-
-$pageContent = file_get_contents($files[1]);
-
-if ($pageContent === false) {
-    fwrite(
-        STDERR,
-        "FAIL: Time slot page JavaScript could not be read.\n"
-    );
+if ($page === false) {
+    fwrite(STDERR, "FAIL: Unable to read time slot page script.\n");
     exit(1);
 }
 
-$requiredPageFragments = [
-    'timeSlotsPage',
-    'time-slot-table-body',
-    'time-slot-pagination',
-    'time-slot-form',
-    'time-slot-filter-button',
-    'time-slot-reset-button',
-    'time-slot-add-button',
-    'data-time-slot-action="edit"',
-    'data-time-slot-action="delete"',
-    'data-time-slot-action="activate"',
-    'data-time-slot-action="deactivate"',
-    'data-time-slot-page',
-    'App.Pages.TimeSlots.Api',
-    'App.Core.Response',
-];
-
-foreach ($requiredPageFragments as $fragment) {
-    if (!str_contains($pageContent, $fragment)) {
-        fwrite(
-            STDERR,
-            sprintf(
-                "FAIL: Missing page JavaScript fragment: %s\n",
-                $fragment
-            )
-        );
-        exit(1);
-    }
+if ($view === false) {
+    fwrite(STDERR, "FAIL: Unable to read time slot view.\n");
+    exit(1);
 }
 
-fwrite(
-    STDOUT,
-    "PASS: Time slot AJAX assets contain the required API and page behavior.\n"
+$failed = false;
+
+/**
+ * Assert a condition.
+ *
+ * @param bool $condition Assertion condition.
+ * @param string $message Assertion message.
+ */
+function assertPass(bool $condition, string $message): void
+{
+    global $failed;
+
+    if ($condition) {
+        echo "PASS: {$message}\n";
+        return;
+    }
+
+    echo "FAIL: {$message}\n";
+    $failed = true;
+}
+
+assertPass(
+    str_contains($client, 'App.Core.Ajax'),
+    'Time slot AJAX client uses the shared AJAX layer.'
 );
+
+assertPass(
+    str_contains($page, 'App.Core.Response'),
+    'Time slot AJAX implementation uses shared response handling.'
+);
+
+assertPass(
+    str_contains($client, 'dataset.apiUrl')
+        && str_contains($view, 'apiUrl')
+        && str_contains($view, '/api/time-slots'),
+    'Time slot API endpoint is configured.'
+);
+
+assertPass(
+    preg_match('/\.get\s*\(/', $client) === 1,
+    'Time slot client supports GET requests.'
+);
+
+assertPass(
+    preg_match('/\.post\s*\(/', $client) === 1,
+    'Time slot client supports POST requests.'
+);
+
+assertPass(
+    preg_match('/\.put\s*\(/', $client) === 1,
+    'Time slot client supports PUT requests.'
+);
+
+assertPass(
+    preg_match('/\.delete\s*\(/', $client) === 1,
+    'Time slot client supports DELETE requests.'
+);
+
+assertPass(
+    preg_match('/\.patch\s*\(/', $client) === 1,
+    'Time slot client supports PATCH requests.'
+);
+
+assertPass(
+    str_contains($client, '/activate'),
+    'Time slot activation endpoint is configured.'
+);
+
+assertPass(
+    str_contains($client, '/deactivate'),
+    'Time slot deactivation endpoint is configured.'
+);
+
+assertPass(
+    str_contains($page, 'timeSlotsPage'),
+    'Time slot page initializes the time slot interface.'
+);
+
+assertPass(
+    str_contains($page, 'time-slot-table-body'),
+    'Time slot page renders the table body.'
+);
+
+assertPass(
+    str_contains($page, 'time-slot-pagination'),
+    'Time slot page renders pagination.'
+);
+
+assertPass(
+    str_contains($page, 'timeSlotModal'),
+    'Time slot page uses the management modal.'
+);
+
+assertPass(
+    str_contains($page, 'time-slot-form'),
+    'Time slot page handles the form.'
+);
+
+assertPass(
+    str_contains($page, 'escapeHtml'),
+    'Time slot page escapes dynamic HTML.'
+);
+
+if ($failed) {
+    exit(1);
+}
+
+echo "PASS: Time slot AJAX tests completed.\n";

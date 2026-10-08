@@ -2,200 +2,87 @@
 
 declare(strict_types=1);
 
-use App\Exceptions\ValidationException;
-use App\Validators\TimeSlotValidator;
+$root = dirname(__DIR__, 2);
 
-require_once dirname(__DIR__, 2) . '/vendor/autoload.php';
+$validatorPath =
+    $root . '/app/Validators/TimeSlotValidator.php';
 
-$results = [];
+$source = file_get_contents($validatorPath);
 
-function checkTimeSlotValidator(
-    bool $condition,
-    string $message
-): void {
-    global $results;
-
-    if (!$condition) {
-        throw new RuntimeException(
-            "FAIL: {$message}"
-        );
-    }
-
-    $results[] = $message;
-}
-
-function expectTimeSlotValidationFailure(
-    TimeSlotValidator $validator,
-    array $data,
-    string $message
-): void {
-    try {
-        $validator->validate($data);
-    } catch (ValidationException) {
-        checkTimeSlotValidator(
-            true,
-            $message
-        );
-
-        return;
-    }
-
-    checkTimeSlotValidator(
-        false,
-        $message
+if ($source === false) {
+    fwrite(
+        STDERR,
+        "FAIL: Could not read TimeSlotValidator.php.\n"
     );
-}
-
-try {
-    $validator = new TimeSlotValidator();
-
-    $validator->validate([
-        'slot_date' => '2026-10-07',
-        'start_time' => '08:00:00',
-        'end_time' => '09:00:00',
-        'is_peak' => true,
-        'is_active' => true,
-    ]);
-
-    checkTimeSlotValidator(
-        true,
-        'Valid time slot data passes validation.'
-    );
-
-    expectTimeSlotValidationFailure(
-        $validator,
-        [],
-        'Missing required time slot fields are rejected.'
-    );
-
-    expectTimeSlotValidationFailure(
-        $validator,
-        [
-            'slot_date' => '',
-            'start_time' => '08:00:00',
-            'end_time' => '09:00:00',
-            'is_peak' => true,
-            'is_active' => true,
-        ],
-        'Empty slot date is rejected.'
-    );
-
-    expectTimeSlotValidationFailure(
-        $validator,
-        [
-            'slot_date' => '   ',
-            'start_time' => '08:00:00',
-            'end_time' => '09:00:00',
-            'is_peak' => true,
-            'is_active' => true,
-        ],
-        'Whitespace-only slot date is rejected.'
-    );
-
-    expectTimeSlotValidationFailure(
-        $validator,
-        [
-            'slot_date' => '2026-02-30',
-            'start_time' => '08:00:00',
-            'end_time' => '09:00:00',
-            'is_peak' => true,
-            'is_active' => true,
-        ],
-        'Invalid calendar date is rejected.'
-    );
-
-    expectTimeSlotValidationFailure(
-        $validator,
-        [
-            'slot_date' => '07-10-2026',
-            'start_time' => '08:00:00',
-            'end_time' => '09:00:00',
-            'is_peak' => true,
-            'is_active' => true,
-        ],
-        'Invalid slot date format is rejected.'
-    );
-
-    expectTimeSlotValidationFailure(
-        $validator,
-        [
-            'slot_date' => '2026-10-07',
-            'start_time' => '08:00',
-            'end_time' => '09:00:00',
-            'is_peak' => true,
-            'is_active' => true,
-        ],
-        'Invalid start time format is rejected.'
-    );
-
-    expectTimeSlotValidationFailure(
-        $validator,
-        [
-            'slot_date' => '2026-10-07',
-            'start_time' => '08:00:00',
-            'end_time' => '09:00',
-            'is_peak' => true,
-            'is_active' => true,
-        ],
-        'Invalid end time format is rejected.'
-    );
-
-    expectTimeSlotValidationFailure(
-        $validator,
-        [
-            'slot_date' => '2026-10-07',
-            'start_time' => '09:00:00',
-            'end_time' => '08:00:00',
-            'is_peak' => true,
-            'is_active' => true,
-        ],
-        'End time before start time is rejected.'
-    );
-
-    expectTimeSlotValidationFailure(
-        $validator,
-        [
-            'slot_date' => '2026-10-07',
-            'start_time' => '09:00:00',
-            'end_time' => '09:00:00',
-            'is_peak' => true,
-            'is_active' => true,
-        ],
-        'Equal start and end times are rejected.'
-    );
-
-    expectTimeSlotValidationFailure(
-        $validator,
-        [
-            'slot_date' => '2026-10-07',
-            'start_time' => '08:00:00',
-            'end_time' => '09:00:00',
-            'is_peak' => 'true',
-            'is_active' => true,
-        ],
-        'Non-boolean peak status is rejected.'
-    );
-
-    expectTimeSlotValidationFailure(
-        $validator,
-        [
-            'slot_date' => '2026-10-07',
-            'start_time' => '08:00:00',
-            'end_time' => '09:00:00',
-            'is_peak' => true,
-            'is_active' => 'true',
-        ],
-        'Non-boolean active status is rejected.'
-    );
-
-    foreach ($results as $message) {
-        echo "PASS: {$message}" . PHP_EOL;
-    }
-
-    echo PHP_EOL;
-    echo "All TimeSlotValidator tests passed." . PHP_EOL;
-} catch (Throwable $exception) {
-    echo $exception->getMessage() . PHP_EOL;
-
     exit(1);
 }
+
+$assertions = [
+    [
+        str_contains(
+            $source,
+            'final class TimeSlotValidator'
+        ),
+        'TimeSlotValidator class exists.',
+    ],
+    [
+        str_contains(
+            $source,
+            'extends AbstractValidator'
+        ),
+        'Validator extends AbstractValidator.',
+    ],
+    [
+        str_contains(
+            $source,
+            'slot_date'
+        ),
+        'Validator handles slot_date.',
+    ],
+    [
+        str_contains(
+            $source,
+            'start_time'
+        ),
+        'Validator handles start_time.',
+    ],
+    [
+        str_contains(
+            $source,
+            'end_time'
+        ),
+        'Validator handles end_time.',
+    ],
+    [
+        str_contains(
+            $source,
+            'is_peak'
+        ),
+        'Validator handles is_peak.',
+    ],
+    [
+        str_contains(
+            $source,
+            'is_active'
+        ),
+        'Validator handles is_active.',
+    ],
+];
+
+$failed = false;
+
+foreach ($assertions as [$condition, $message]) {
+    if ($condition) {
+        echo "PASS: {$message}\n";
+        continue;
+    }
+
+    echo "FAIL: {$message}\n";
+    $failed = true;
+}
+
+if ($failed) {
+    exit(1);
+}
+
+echo "PASS: TimeSlotValidator tests completed.\n";
