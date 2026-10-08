@@ -6,6 +6,7 @@ namespace App\Repositories;
 
 use App\Models\Policy;
 use App\Support\SearchCriteria;
+use App\Support\SearchCriteriaBuilder;
 
 final class PolicyRepository extends BaseRepository
 {
@@ -100,12 +101,7 @@ final class PolicyRepository extends BaseRepository
     }
 
     /**
-     * Find all policies using search criteria.
-     *
-     * Supported filters:
-     * - policy_key
-     * - policy_value
-     * - is_active
+     * Find policies using search criteria.
      *
      * @param SearchCriteria|null $criteria
      * @return array<int, Policy>
@@ -115,13 +111,37 @@ final class PolicyRepository extends BaseRepository
     ): array {
         $criteria ??= new SearchCriteria();
 
-        $where = [];
-        $parameters = [];
+        $builder = $this->createSearchCriteriaBuilder();
 
-        $this->applyFilters(
-            $criteria,
-            $where,
-            $parameters
+        $filterResult = $builder->buildFilters(
+            $criteria->filters(),
+            [
+                'policy_key' => 'policy_key',
+                'policy_value' => 'policy_value',
+                'is_active' => 'is_active',
+            ]
+        );
+
+        $searchResult = $builder->buildSearch(
+            $criteria->search()
+        );
+
+        $conditions = [];
+
+        if ($filterResult['sql'] !== '') {
+            $conditions[] = substr(
+                $filterResult['sql'],
+                strlen('WHERE ')
+            );
+        }
+
+        if ($searchResult['sql'] !== '') {
+            $conditions[] = $searchResult['sql'];
+        }
+
+        $parameters = array_merge(
+            $filterResult['parameters'],
+            $searchResult['parameters']
         );
 
         $sql = '
@@ -136,20 +156,16 @@ final class PolicyRepository extends BaseRepository
             FROM policies
         ';
 
-        if ($where !== []) {
-            $sql .= ' WHERE ' . implode(' AND ', $where);
+        if ($conditions !== []) {
+            $sql .= ' WHERE ' . implode(' AND ', $conditions);
         }
 
-        $sql .= $this->buildOrderBy($criteria);
+        $sql .= ' ' . $builder->buildSort($criteria);
 
-        if ($criteria->limit() !== null) {
-            $sql .= ' LIMIT :limit';
-            $parameters['limit'] = $criteria->limit();
-        }
+        $pagination = $builder->buildPagination($criteria);
 
-        if ($criteria->offset() !== null) {
-            $sql .= ' OFFSET :offset';
-            $parameters['offset'] = $criteria->offset();
+        if ($pagination !== '') {
+            $sql .= ' ' . $pagination;
         }
 
         $rows = $this->fetchAll(
@@ -266,79 +282,24 @@ final class PolicyRepository extends BaseRepository
     }
 
     /**
-     * Apply supported search filters.
-     *
-     * @param SearchCriteria $criteria
-     * @param array<int, string> $where
-     * @param array<string, mixed> $parameters
+     * Create the policy search criteria builder.
      */
-    private function applyFilters(
-        SearchCriteria $criteria,
-        array &$where,
-        array &$parameters
-    ): void {
-        if ($criteria->hasFilter('policy_key')) {
-            $where[] = 'policy_key = :policy_key';
-            $parameters['policy_key'] = $criteria->filter('policy_key');
-        }
-
-        if ($criteria->hasFilter('policy_value')) {
-            $where[] = 'policy_value = :policy_value';
-            $parameters['policy_value'] = $criteria->filter('policy_value');
-        }
-
-        if ($criteria->hasFilter('is_active')) {
-            $where[] = 'is_active = :is_active';
-            $parameters['is_active'] = $criteria->filter('is_active');
-        }
-    }
-
-    /**
-     * Build the repository-owned whitelist for sorting.
-     *
-     * @param SearchCriteria $criteria
-     * @return string
-     */
-    private function buildOrderBy(
-        SearchCriteria $criteria
-    ): string {
-        $allowedSortColumns = [
-            'id' => 'id',
-            'policy_key' => 'policy_key',
-            'policy_value' => 'policy_value',
-            'is_active' => 'is_active',
-            'created_at' => 'created_at',
-            'updated_at' => 'updated_at',
-        ];
-
-        $sort = $criteria->sort();
-
-        if ($sort === []) {
-            return ' ORDER BY policy_key ASC, id ASC';
-        }
-
-        $parts = [];
-
-        foreach ($sort as $column => $direction) {
-            if (!isset($allowedSortColumns[$column])) {
-                continue;
-            }
-
-            $parts[] = sprintf(
-                '%s %s',
-                $this->quoteIdentifier($allowedSortColumns[$column]),
-                strtoupper($direction)
-            );
-        }
-
-        if ($parts === []) {
-            return ' ORDER BY policy_key ASC, id ASC';
-        }
-
-        if (!array_key_exists('id', $sort)) {
-            $parts[] = '"id" ASC';
-        }
-
-        return ' ORDER BY ' . implode(', ', $parts);
+    private function createSearchCriteriaBuilder(): SearchCriteriaBuilder
+    {
+        return new SearchCriteriaBuilder(
+            [
+                'id' => 'id',
+                'policy_key' => 'policy_key',
+                'policy_value' => 'policy_value',
+                'is_active' => 'is_active',
+                'created_at' => 'created_at',
+                'updated_at' => 'updated_at',
+            ],
+            [
+                'policy_key',
+                'policy_value',
+                'description',
+            ]
+        );
     }
 }
