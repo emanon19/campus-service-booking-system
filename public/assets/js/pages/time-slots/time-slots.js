@@ -7,6 +7,7 @@
  *
  * Responsibilities:
  * - Provide time slot API endpoints.
+ * - Normalize time values before submission.
  * - Delegate HTTP requests to App.Core.Ajax.
  * - Keep response interpretation outside the API client.
  */
@@ -71,6 +72,43 @@
     }
 
     /**
+     * Normalize a time value to HH:MM:SS.
+     *
+     * @param {string} value Time value.
+     * @returns {string} Normalized time value.
+     */
+    function normalizeTime(value) {
+        if (
+            typeof value !== 'string' ||
+            value === ''
+        ) {
+            return value;
+        }
+
+        return /^\d{2}:\d{2}$/.test(value)
+            ? `${value}:00`
+            : value;
+    }
+
+    /**
+     * Normalize time slot data before submission.
+     *
+     * @param {Object} data Time slot data.
+     * @returns {Object} Normalized time slot data.
+     */
+    function normalizeData(data = {}) {
+        return {
+            ...data,
+            start_time: normalizeTime(
+                data.start_time
+            ),
+            end_time: normalizeTime(
+                data.end_time
+            ),
+        };
+    }
+
+    /**
      * List time slots.
      *
      * @param {Object} params Query parameters.
@@ -104,7 +142,7 @@
     function create(data = {}) {
         return window.App.Core.Ajax.post(
             getApiBase(),
-            data
+            normalizeData(data)
         );
     }
 
@@ -118,7 +156,7 @@
     function update(id, data = {}) {
         return window.App.Core.Ajax.put(
             `${getApiBase()}/${normalizeId(id)}`,
-            data
+            normalizeData(data)
         );
     }
 
@@ -169,5 +207,4 @@
 
     window.App.Pages.TimeSlots.Api =
         TimeSlots;
-
 })(window);
