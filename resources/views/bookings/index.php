@@ -362,7 +362,6 @@ $apiUrl = static fn (string $path): string =>
                         type="submit"
                         id="submit-edit-booking"
                         class="btn btn-primary"
-                        disabled
                     >
                         Save changes
                     </button>

@@ -1159,6 +1159,15 @@
         }
 
         state.editingBooking = booking;
+
+        state.submitting = false;
+
+        if (elements.submit) {
+            elements.submit.disabled = false;
+            elements.submit.textContent =
+                elements.submit.dataset.defaultText || 'Save changes';
+        }
+
         hideEditFeedback();
 
         elements.id.value = String(booking.id ?? booking.booking_id);
