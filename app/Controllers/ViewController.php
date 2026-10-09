@@ -296,7 +296,8 @@ final class ViewController
                         'assets/js/pages/time-slots/time-slots.js',
                         'assets/js/pages/bookings/availability.js',
                         'assets/js/pages/bookings/bookings.js',
-                        '/assets/js/pages/bookings/booking-history.js',
+                        'assets/js/pages/bookings/booking-history.js',
+                        'assets/js/pages/bookings/booking-availability.js',
                     ],
                 ]
             ),
