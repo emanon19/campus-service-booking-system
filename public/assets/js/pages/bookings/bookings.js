@@ -2,9 +2,7 @@
 'use strict';
 
 /**
- * Booking form and availability selection.
- *
- * Booking submission is implemented in Task 14.12.
+ * Booking form, availability selection, and AJAX submission.
  */
 (function (window, document) {
     window.App = window.App || {};
@@ -21,10 +19,12 @@
         resourceLoading: false,
         timeSlotLoading: false,
         availabilityLoading: false,
+        submitting: false,
         availabilityStatus: null,
         availabilityRequestId: 0,
         resourceRequestId: 0,
-        timeSlotRequestId: 0
+        timeSlotRequestId: 0,
+        submissionRequestId: 0
     };
 
     const elements = {};
@@ -90,11 +90,7 @@
      * @returns {number|null} Normalized ID or null.
      */
     function normalizeId(value) {
-        if (
-            value === null ||
-            value === undefined ||
-            value === ''
-        ) {
+        if (value === null || value === undefined || value === '') {
             return null;
         }
 
@@ -147,7 +143,7 @@
     /**
      * Extract the API error code.
      *
-     * @param {*} response API error response.
+     * @param {*} response API response or jqXHR.
      * @returns {string|null} Error code.
      */
     function getErrorCode(response) {
@@ -163,7 +159,7 @@
     /**
      * Extract a useful API error message.
      *
-     * @param {*} response API error response.
+     * @param {*} response API response or jqXHR.
      * @param {string} fallback Fallback message.
      * @returns {string} Error message.
      */
@@ -175,8 +171,7 @@
             responseHelper &&
             typeof responseHelper.getErrorMessage === 'function'
         ) {
-            const message =
-                responseHelper.getErrorMessage(response);
+            const message = responseHelper.getErrorMessage(response);
 
             if (message) {
                 return message;
@@ -399,7 +394,6 @@
 
             state.resourceLoading = false;
             renderResources(state.resources);
-            hidePageFeedback();
             updateSubmitState();
         });
 
@@ -561,7 +555,7 @@
         let request;
 
         try {
-            request = window.App.Pages.TimeSlots.Api.list({
+            request = api.list({
                 slot_date: date,
                 is_active: 1
             });
@@ -900,7 +894,220 @@
             state.resourceLoading ||
             state.timeSlotLoading ||
             state.availabilityLoading ||
+            state.submitting ||
             state.availabilityStatus !== 'AVAILABLE';
+
+        elements.submit.setAttribute(
+            'aria-busy',
+            state.submitting ? 'true' : 'false'
+        );
+
+        if (elements.submit.dataset.defaultText === undefined) {
+            elements.submit.dataset.defaultText =
+                elements.submit.textContent.trim();
+        }
+
+        elements.submit.textContent = state.submitting
+            ? 'Submitting...'
+            : elements.submit.dataset.defaultText;
+    }
+
+    /**
+     * Get the booking creation endpoint.
+     *
+     * @returns {string} Booking API URL.
+     */
+    function getBookingApiUrl() {
+        return elements.page?.dataset.bookingsApiUrl || '/api/bookings';
+    }
+
+    /**
+     * Handle a booking conflict returned during submission.
+     *
+     * @param {number} timeSlotId Conflicting time-slot ID.
+     */
+    function handleSubmissionConflict(timeSlotId) {
+        state.unavailableTimeSlotIds.add(timeSlotId);
+        state.timeSlotId = null;
+        state.availabilityStatus = 'BOOKED';
+
+        if (elements.timeSlotId) {
+            elements.timeSlotId.value = '';
+        }
+
+        renderTimeSlots(state.timeSlots);
+
+        showAvailabilityFeedback(
+            'This resource is already booked for the selected time slot. Please choose another time.',
+            'warning'
+        );
+    }
+
+    /**
+     * Submit a booking using the booking API.
+     *
+     * @returns {jqXHR|null} Booking request.
+     */
+    function submitBooking() {
+        const ajax = window.App.Core && window.App.Core.Ajax;
+
+        if (!ajax || typeof ajax.post !== 'function') {
+            showPageFeedback(
+                'Booking service is unavailable. Please refresh the page.',
+                'danger'
+            );
+            return null;
+        }
+
+        const resourceId = getResourceInput();
+        const timeSlotId = state.timeSlotId;
+
+        const payload = {
+            resource_id: resourceId,
+            time_slot_id: timeSlotId,
+            booking_date: elements.date.value,
+            purpose: elements.purpose.value.trim()
+        };
+
+        state.submitting = true;
+        const requestId = ++state.submissionRequestId;
+
+        hidePageFeedback();
+        updateSubmitState();
+
+        let request;
+
+        try {
+            request = ajax.post(getBookingApiUrl(), payload);
+        } catch (error) {
+            state.submitting = false;
+            showPageFeedback(
+                'Unable to submit the booking. Please try again.',
+                'danger'
+            );
+            updateSubmitState();
+            return null;
+        }
+
+        request.done(function (response) {
+            if (requestId !== state.submissionRequestId) {
+                return;
+            }
+
+            const data = getResponseData(response);
+
+            state.submitting = false;
+            state.timeSlotId = null;
+            state.availabilityStatus = null;
+
+            if (elements.purpose) {
+                elements.purpose.value = '';
+                elements.purpose.classList.remove('is-invalid');
+            }
+
+            if (elements.timeSlotId) {
+                elements.timeSlotId.value = '';
+            }
+
+            if (elements.timeSlotFeedback) {
+                elements.timeSlotFeedback.classList.remove('d-block');
+            }
+
+            showPageFeedback(
+                response?.message ||
+                    data?.message ||
+                    'Booking submitted successfully.',
+                'success'
+            );
+
+            resetAvailability();
+            loadTimeSlots();
+            updateSubmitState();
+        });
+
+        request.fail(function (xhr) {
+            if (requestId !== state.submissionRequestId) {
+                return;
+            }
+
+            state.submitting = false;
+
+            const code = getErrorCode(xhr);
+
+            if (code === 'BOOKING_CONFLICT') {
+                handleSubmissionConflict(timeSlotId);
+                showPageFeedback(
+                    'The selected time slot was just booked. Please choose another time.',
+                    'warning'
+                );
+            } else if (
+                code === 'POLICY_VIOLATION' ||
+                code === 'BOOKING_POLICY_VIOLATION'
+            ) {
+                state.availabilityStatus = 'POLICY_BLOCKED';
+                showAvailabilityFeedback(
+                    getErrorMessage(
+                        xhr,
+                        'Booking is restricted by the current booking policy.'
+                    ),
+                    'warning'
+                );
+                showPageFeedback(
+                    getErrorMessage(
+                        xhr,
+                        'This booking is not permitted by the current booking policy.'
+                    ),
+                    'warning'
+                );
+            } else if (
+                code === 'RESOURCE_INACTIVE' ||
+                code === 'INVALID_RESOURCE'
+            ) {
+                state.availabilityStatus = 'RESOURCE_INACTIVE';
+                showPageFeedback(
+                    getErrorMessage(
+                        xhr,
+                        'The selected resource is no longer available.'
+                    ),
+                    'warning'
+                );
+                checkAvailability();
+            } else if (
+                code === 'TIME_SLOT_INACTIVE' ||
+                code === 'INVALID_TIME_SLOT'
+            ) {
+                state.availabilityStatus = 'TIME_SLOT_INACTIVE';
+                showPageFeedback(
+                    getErrorMessage(
+                        xhr,
+                        'The selected time slot is no longer available.'
+                    ),
+                    'warning'
+                );
+                checkAvailability();
+            } else {
+                showPageFeedback(
+                    getErrorMessage(
+                        xhr,
+                        'Unable to submit the booking. Please try again.'
+                    ),
+                    'danger'
+                );
+            }
+
+            updateSubmitState();
+        });
+
+        request.always(function () {
+            if (requestId !== state.submissionRequestId) {
+                return;
+            }
+
+            state.submitting = false;
+            updateSubmitState();
+        });
+
+        return request;
     }
 
     /**
@@ -956,12 +1163,17 @@
     }
 
     /**
-     * Validate form fields without submitting a booking.
+     * Validate and submit the booking form.
      *
      * @param {SubmitEvent} event Form submit event.
      */
     function handleSubmit(event) {
         event.preventDefault();
+
+        if (state.submitting) {
+            return;
+        }
+
         hidePageFeedback();
 
         if (!validateForm(true)) {
@@ -973,18 +1185,19 @@
             return;
         }
 
-        if (state.availabilityStatus !== 'AVAILABLE') {
+        if (
+            state.availabilityLoading ||
+            state.availabilityStatus !== 'AVAILABLE'
+        ) {
             showPageFeedback(
                 'Please wait until resource availability is confirmed.',
                 'warning'
             );
+            updateSubmitState();
             return;
         }
 
-        showPageFeedback(
-            'The form is valid. Booking submission will be enabled in Task 14.12.',
-            'info'
-        );
+        submitBooking();
     }
 
     /**
@@ -1056,6 +1269,7 @@
         loadTimeSlots: loadTimeSlots,
         checkAvailability: checkAvailability,
         validateForm: validateForm,
+        submitBooking: submitBooking,
         getBookingDate: function () {
             return state.bookingDate;
         },
