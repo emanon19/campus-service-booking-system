@@ -55,6 +55,7 @@ use App\Controllers\BookingController;
 use App\Repositories\BookingRepository;
 use App\Support\Transaction;
 use App\Validators\BookingValidator;
+use App\Policies\BookingLimitPolicy;
 
 require dirname(__DIR__) . '/vendor/autoload.php';
 
@@ -182,6 +183,15 @@ $timeSlotController = new TimeSlotController(
 $availabilityRepository = new AvailabilityRepository();
 $availabilityValidator = new AvailabilityValidator();
 
+$bookingRepository = new BookingRepository();
+
+$policyRepository = new PolicyRepository();
+
+$bookingLimitPolicy = new BookingLimitPolicy(
+    $policyRepository,
+    $bookingRepository
+);
+
 $bookingPolicy = new BookingPolicy(
     $authorizationService,
     $bookingLimitPolicy
@@ -201,7 +211,6 @@ $availabilityController = new AvailabilityController(
     $availabilityService
 );
 
-$bookingRepository = new BookingRepository();
 $bookingValidator = new BookingValidator();
 
 $bookingService = new \App\Services\BookingService(
