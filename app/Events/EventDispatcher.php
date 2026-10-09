@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Events;
 
 use App\Observers\Observer;
+use Throwable;
+use InvalidArgumentException;
 
 final class EventDispatcher
 {
@@ -16,12 +18,13 @@ final class EventDispatcher
     /**
      * Register an observer for an event class.
      *
-     * @param class-string<Event> $eventClass
+     * @param class-string<Event> $eventClass Event class.
+     * @param Observer $observer Observer instance.
      */
     public function listen(string $eventClass, Observer $observer): void
     {
         if (!is_a($eventClass, Event::class, true)) {
-            throw new \InvalidArgumentException(
+            throw new InvalidArgumentException(
                 sprintf(
                     'Event class "%s" must implement %s.',
                     $eventClass,
@@ -30,9 +33,7 @@ final class EventDispatcher
             );
         }
 
-        if (!isset($this->observers[$eventClass])) {
-            $this->observers[$eventClass] = [];
-        }
+        $this->observers[$eventClass] ??= [];
 
         foreach ($this->observers[$eventClass] as $registeredObserver) {
             if ($registeredObserver === $observer) {
@@ -44,21 +45,34 @@ final class EventDispatcher
     }
 
     /**
-     * Dispatch an event to all registered observers.
+     * Dispatch an event without allowing listener failures to escape.
+     *
+     * @param Event $event Event to dispatch.
      */
     public function dispatch(Event $event): void
     {
         $eventClass = $event::class;
 
         foreach ($this->observers[$eventClass] ?? [] as $observer) {
-            $observer->handle($event);
+            try {
+                $observer->handle($event);
+            } catch (Throwable $exception) {
+                error_log(sprintf(
+                    'Event listener failed: event=%s observer=%s exception=%s message=%s',
+                    $eventClass,
+                    $observer::class,
+                    $exception::class,
+                    $exception->getMessage()
+                ));
+            }
         }
     }
 
     /**
      * Remove an observer from an event.
      *
-     * @param class-string<Event> $eventClass
+     * @param class-string<Event> $eventClass Event class.
+     * @param Observer $observer Observer instance.
      */
     public function forget(string $eventClass, Observer $observer): void
     {
@@ -80,9 +94,9 @@ final class EventDispatcher
     }
 
     /**
-     * Remove all observers.
+     * Remove registered observers.
      *
-     * @param class-string<Event>|null $eventClass
+     * @param class-string<Event>|null $eventClass Event class, or null for all.
      */
     public function forgetAll(?string $eventClass = null): void
     {
@@ -97,7 +111,7 @@ final class EventDispatcher
     /**
      * Check whether an event has registered observers.
      *
-     * @param class-string<Event> $eventClass
+     * @param class-string<Event> $eventClass Event class.
      */
     public function hasListeners(string $eventClass): bool
     {
@@ -108,7 +122,7 @@ final class EventDispatcher
     /**
      * Get the number of registered observers for an event.
      *
-     * @param class-string<Event> $eventClass
+     * @param class-string<Event> $eventClass Event class.
      */
     public function listenerCount(string $eventClass): int
     {
