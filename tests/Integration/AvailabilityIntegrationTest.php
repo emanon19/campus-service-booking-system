@@ -112,14 +112,12 @@ $checks = [
             'AvailabilityValidator'
         ),
 
-    'Service depends on policy engine' =>
-        str_contains(
+    'Availability checks do not enforce booking-creation policy' =>
+        !str_contains(
             $sources['service'],
             'PolicyEngine'
-        ),
-
-    'Service uses booking policy' =>
-        str_contains(
+        )
+        && !str_contains(
             $sources['service'],
             'BookingPolicy'
         ),

@@ -5,13 +5,10 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Core\Result;
-use App\Policies\BookingPolicy;
-use App\Policies\PolicyEngine;
 use App\Repositories\AvailabilityRepository;
 use App\Repositories\ResourceRepositoryInterface;
 use App\Repositories\TimeSlotRepository;
 use App\Validators\AvailabilityValidator;
-use InvalidArgumentException;
 
 final class AvailabilityService implements ServiceInterface
 {
@@ -19,14 +16,12 @@ final class AvailabilityService implements ServiceInterface
         private readonly AvailabilityRepository $availabilityRepository,
         private readonly ResourceRepositoryInterface $resourceRepository,
         private readonly TimeSlotRepository $timeSlotRepository,
-        private readonly AvailabilityValidator $validator,
-        private readonly PolicyEngine $policyEngine,
-        private readonly BookingPolicy $bookingPolicy
+        private readonly AvailabilityValidator $validator
     ) {
     }
 
     /**
-     * Execute an availability check.
+     * Execute a read-only availability check.
      *
      * @param array<string, mixed> $input Availability input.
      * @return Result Availability result.
@@ -40,10 +35,6 @@ final class AvailabilityService implements ServiceInterface
         ];
 
         $this->validator->validate($data);
-
-        $userId = $this->requireUserId(
-            $input['user_id'] ?? null
-        );
 
         $resourceId = (int) $data['resource_id'];
         $timeSlotId = (int) $data['time_slot_id'];
@@ -91,24 +82,6 @@ final class AvailabilityService implements ServiceInterface
             );
         }
 
-        $this->policyEngine->enforce(
-            $this->bookingPolicy,
-            [
-                'user_id' => $userId,
-                'action' => 'create',
-                'resource_type' => 'booking',
-                'resource_id' => $resourceId,
-                'attributes' => [
-                    'resource' => $resource,
-                    'resource_type' => null,
-                    'time_slot' => $timeSlot,
-                    'resource_id' => $resourceId,
-                    'time_slot_id' => $timeSlotId,
-                    'booking_date' => $bookingDate,
-                ],
-            ]
-        );
-
         if (
             $this->availabilityRepository->hasActiveBooking(
                 $resourceId,
@@ -131,34 +104,5 @@ final class AvailabilityService implements ServiceInterface
             ],
             'Resource is available.'
         );
-    }
-
-    /**
-     * @param mixed $value User ID input.
-     * @return int Valid user ID.
-     */
-    private function requireUserId(mixed $value): int
-    {
-        if (
-            !is_int($value)
-            && !(
-                is_string($value)
-                && ctype_digit($value)
-            )
-        ) {
-            throw new InvalidArgumentException(
-                'User ID must be a positive integer.'
-            );
-        }
-
-        $userId = (int) $value;
-
-        if ($userId <= 0) {
-            throw new InvalidArgumentException(
-                'User ID must be a positive integer.'
-            );
-        }
-
-        return $userId;
     }
 }

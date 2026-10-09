@@ -3,8 +3,6 @@
 declare(strict_types=1);
 
 use App\Core\Result;
-use App\Policies\BookingPolicy;
-use App\Policies\PolicyEngine;
 use App\Repositories\AvailabilityRepository;
 use App\Repositories\ResourceRepositoryInterface;
 use App\Repositories\TimeSlotRepository;
@@ -53,8 +51,8 @@ final class AvailabilityServiceTest
         $parameters = $reflection->getParameters();
 
         assert(
-            count($parameters) === 6,
-            'AvailabilityService constructor must have six dependencies.'
+            count($parameters) === 4,
+            'AvailabilityService constructor must have four dependencies.'
         );
 
         $expectedTypes = [
@@ -62,8 +60,6 @@ final class AvailabilityServiceTest
             ResourceRepositoryInterface::class,
             TimeSlotRepository::class,
             AvailabilityValidator::class,
-            PolicyEngine::class,
-            BookingPolicy::class,
         ];
 
         foreach ($expectedTypes as $index => $expectedType) {

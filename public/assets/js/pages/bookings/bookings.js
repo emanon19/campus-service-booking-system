@@ -144,6 +144,22 @@
         return normalized.data ?? normalized;
     }
 
+        /**
+     * Extract the API error code.
+     *
+     * @param {*} response API error response.
+     * @returns {string|null} Error code.
+     */
+    function getErrorCode(response) {
+        const data = response && response.responseJSON
+            ? response.responseJSON
+            : response;
+
+        return typeof data?.error?.code === 'string'
+            ? data.error.code
+            : (typeof data?.code === 'string' ? data.code : null);
+    }
+
     /**
      * Extract a useful API error message.
      *
@@ -171,9 +187,15 @@
             ? response.responseJSON
             : response;
 
-        return data && typeof data.message === 'string'
-            ? data.message
-            : fallback;
+        if (typeof data?.error?.message === 'string') {
+            return data.error.message;
+        }
+
+        if (typeof data?.message === 'string') {
+            return data.message;
+        }
+
+        return fallback;
     }
 
     /**
@@ -688,10 +710,17 @@
                     'Resource is available for the selected date and time.',
                     'success'
                 );
-            } else {
-                const message = response && response.message
-                    ? response.message
-                    : 'This resource is not available for the selected date and time.';
+                        } else {
+                const statusMessages = {
+                    BOOKED: 'This resource is already booked for the selected time slot.',
+                    BOOKING_CONFLICT: 'This resource is already booked for the selected time slot.',
+                    RESOURCE_INACTIVE: 'This resource is inactive or unavailable.',
+                    TIME_SLOT_INACTIVE: 'This time slot is inactive or unavailable.',
+                    POLICY_BLOCKED: 'Booking is restricted by the current booking policy.'
+                };
+
+                const message = statusMessages[state.availabilityStatus] ||
+                    'This resource is not available for the selected date and time.';
 
                 state.timeSlotId = null;
 
@@ -701,27 +730,71 @@
 
                 renderTimeSlots(state.timeSlots);
 
-                showAvailabilityFeedback(message, 'warning');
+                showAvailabilityFeedback(
+                    message,
+                    'warning'
+                );
             }
 
             updateSubmitState();
         });
 
-        request.fail(function (xhr) {
+                request.fail(function (xhr) {
             if (requestId !== state.availabilityRequestId) {
                 return;
             }
 
             state.availabilityLoading = false;
-            state.availabilityStatus = 'ERROR';
 
-            showAvailabilityFeedback(
-                getErrorMessage(
-                    xhr,
-                    'Unable to check availability. Please try again.'
-                ),
-                'danger'
-            );
+            const code = getErrorCode(xhr);
+
+            const knownErrors = {
+                BOOKING_CONFLICT: {
+                    status: 'BOOKED',
+                    message: 'This resource is already booked for the selected time slot.'
+                },
+                RESOURCE_INACTIVE: {
+                    status: 'RESOURCE_INACTIVE',
+                    message: 'This resource is inactive or unavailable.'
+                },
+                TIME_SLOT_INACTIVE: {
+                    status: 'TIME_SLOT_INACTIVE',
+                    message: 'This time slot is inactive or unavailable.'
+                },
+                POLICY_VIOLATION: {
+                    status: 'POLICY_BLOCKED',
+                    message: 'Booking is restricted by the current booking policy.'
+                }
+            };
+
+            const knownError = knownErrors[code];
+
+            state.availabilityStatus = knownError
+                ? knownError.status
+                : 'ERROR';
+
+            if (knownError) {
+                state.timeSlotId = null;
+
+                if (elements.timeSlotId) {
+                    elements.timeSlotId.value = '';
+                }
+
+                renderTimeSlots(state.timeSlots);
+
+                showAvailabilityFeedback(
+                    knownError.message,
+                    'warning'
+                );
+            } else {
+                showAvailabilityFeedback(
+                    getErrorMessage(
+                        xhr,
+                        'Unable to check resource availability.'
+                    ),
+                    'danger'
+                );
+            }
 
             updateSubmitState();
         });
