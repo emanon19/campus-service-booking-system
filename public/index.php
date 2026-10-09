@@ -201,9 +201,7 @@ $availabilityService = new AvailabilityService(
     $availabilityRepository,
     $resourceRepository,
     $timeSlotRepository,
-    $availabilityValidator,
-    $policyEngine,
-    $bookingPolicy
+    $availabilityValidator
 );
 
 $availabilityController = new AvailabilityController(
