@@ -72,6 +72,8 @@ use App\Repositories\BookingStatusHistoryRepository;
 use App\Services\BookingApprovalService;
 use App\Validators\ApprovalValidator;
 
+use App\Repositories\ResourceSupervisorRepository;
+
 require dirname(__DIR__) . '/vendor/autoload.php';
 
 $app = Application::getInstance();
@@ -242,6 +244,8 @@ $bookingService = new \App\Services\BookingService(
     $policyEngine,
     $bookingPolicy,
     new Transaction(),
+    $bookingApprovalRepository,
+    new ResourceSupervisorRepository(),
     $eventDispatcher
 );
 

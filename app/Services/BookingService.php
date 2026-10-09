@@ -5,11 +5,19 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Core\Result;
+use App\Events\BookingCancelled;
+use App\Events\BookingCreated;
+use App\Events\BookingUpdated;
+use App\Events\Event;
+use App\Events\EventDispatcher;
 use App\Models\Booking;
+use App\Models\BookingApproval;
 use App\Policies\BookingPolicy;
 use App\Policies\PolicyEngine;
+use App\Repositories\BookingApprovalRepository;
 use App\Repositories\BookingRepository;
 use App\Repositories\ResourceRepositoryInterface;
+use App\Repositories\ResourceSupervisorRepository;
 use App\Repositories\ResourceTypeRepositoryInterface;
 use App\Repositories\TimeSlotRepository;
 use App\Support\BookingStatus;
@@ -19,12 +27,6 @@ use App\Validators\BookingValidator;
 use DateTimeImmutable;
 use InvalidArgumentException;
 use RuntimeException;
-
-use App\Events\BookingCancelled;
-use App\Events\BookingCreated;
-use App\Events\BookingUpdated;
-use App\Events\Event;
-use App\Events\EventDispatcher;
 
 final class BookingService implements ServiceInterface
 {
@@ -37,6 +39,8 @@ final class BookingService implements ServiceInterface
         private readonly PolicyEngine $policyEngine,
         private readonly BookingPolicy $bookingPolicy,
         private readonly Transaction $transaction,
+        private readonly BookingApprovalRepository $approvalRepository,
+        private readonly ResourceSupervisorRepository $resourceSupervisorRepository,
         private readonly ?EventDispatcher $eventDispatcher = null
     ) {
     }
@@ -74,7 +78,11 @@ final class BookingService implements ServiceInterface
     }
 
     /**
-     * Create a new booking inside one transaction.
+     * Create a booking and initialize its approval state atomically.
+     *
+     * Resources requiring approval receive a pending booking and one
+     * approval assigned to the lowest-ID supervisor assigned to the resource.
+     * Other resources receive an approved booking without an approval record.
      *
      * @param array<string, mixed> $input Booking creation input.
      * @return Result Created booking result.
@@ -198,22 +206,66 @@ final class BookingService implements ServiceInterface
                     );
                 }
 
+                $requiresApproval = $resourceType->requiresApproval();
+                $supervisorId = null;
+
+                if ($requiresApproval) {
+                    $supervisorId =
+                        $this->resourceSupervisorRepository
+                            ->findLowestSupervisorIdForResource(
+                                $resourceId
+                            );
+
+                    if ($supervisorId === null) {
+                        return Result::failure(
+                            'No supervisor is assigned to approve bookings for this resource.',
+                            'NO_ASSIGNED_SUPERVISOR'
+                        );
+                    }
+                }
+
+                $initialStatus = $requiresApproval
+                    ? BookingStatus::PENDING
+                    : BookingStatus::CONFIRMED;
+
                 $booking = new Booking(
                     id: null,
                     userId: $userId,
                     resourceId: $resourceId,
                     timeSlotId: $timeSlotId,
                     purpose: $purpose,
-                    status: 'pending'
+                    status: $initialStatus
                 );
 
                 $created = $this->bookingRepository->create($booking);
+                $createdId = $created->getId();
 
-                $this->dispatchAfterCommit(new BookingCreated($created));
+                if ($createdId === null || $createdId <= 0) {
+                    throw new RuntimeException(
+                        'Created booking has no valid ID.'
+                    );
+                }
+
+                if ($requiresApproval) {
+                    $this->approvalRepository->create(
+                        new BookingApproval(
+                            id: null,
+                            bookingId: $createdId,
+                            supervisorId: $supervisorId,
+                            status: BookingApproval::PENDING
+                        )
+                    );
+                }
+
+                $this->dispatchAfterCommit(
+                    new BookingCreated($created)
+                );
 
                 return Result::success(
                     $this->serializeBooking($created),
-                    'Booking created successfully.'
+                    $requiresApproval
+                        ? 'Booking created and submitted for approval.'
+                        : 'Booking created and approved successfully.'
                 );
             }
         );
@@ -222,7 +274,7 @@ final class BookingService implements ServiceInterface
     /**
      * Update an existing booking inside one transaction.
      *
-     * Lock order: user, booking, then target resource and time slot.
+     * Lock order: booking, then target resource and time slot.
      *
      * @param array<string, mixed> $input Booking update input.
      * @return Result Updated booking result.
@@ -293,7 +345,10 @@ final class BookingService implements ServiceInterface
                 if (
                     !in_array(
                         $existing->getStatus(),
-                        ['pending', 'approved'],
+                        [
+                            BookingStatus::PENDING,
+                            BookingStatus::CONFIRMED,
+                        ],
                         true
                     )
                 ) {
@@ -401,7 +456,7 @@ final class BookingService implements ServiceInterface
                 }
 
                 $before = clone $existing;
-            
+
                 $existing->setResourceId($resourceId);
                 $existing->setTimeSlotId($timeSlotId);
                 $existing->setPurpose($purpose);
