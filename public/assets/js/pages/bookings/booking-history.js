@@ -1,4 +1,3 @@
-
 'use strict';
 
 /**
@@ -16,22 +15,19 @@
         editingBooking: null,
         loading: false,
         submitting: false,
+        cancellingIds: new Set(),
         requestId: 0,
         slotRequestId: 0
     };
 
     const elements = {};
 
-    /**
-     * Cache history and edit-modal elements.
-     */
     function cacheElements() {
         elements.page = document.getElementById('bookingsPage');
         elements.tableBody = document.getElementById('my-bookings-body');
         elements.empty = document.getElementById('my-bookings-empty');
         elements.refresh = document.getElementById('refresh-bookings');
         elements.feedback = document.getElementById('bookings-feedback');
-
         elements.modal = document.getElementById('editBookingModal');
         elements.form = document.getElementById('edit-booking-form');
         elements.id = document.getElementById('edit-booking-id');
@@ -58,7 +54,6 @@
         }
 
         const id = Number(value);
-
         return Number.isInteger(id) && id > 0 ? id : null;
     }
 
@@ -76,9 +71,9 @@
         const parts = value.split('-').map(Number);
         const date = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
 
-        return date.getUTCFullYear() === parts[0] &&
-            date.getUTCMonth() === parts[1] - 1 &&
-            date.getUTCDate() === parts[2];
+        return date.getUTCFullYear() === parts[0]
+            && date.getUTCMonth() === parts[1] - 1
+            && date.getUTCDate() === parts[2];
     }
 
     /**
@@ -100,7 +95,7 @@
     /**
      * Extract the API response payload.
      *
-     * @param {Object} response API response.
+     * @param {*} response API response.
      * @returns {*} Response data.
      */
     function getData(response) {
@@ -125,20 +120,14 @@
             return data;
         }
 
-        if (Array.isArray(data?.items)) {
-            return data.items;
+        if (!data || typeof data !== 'object') {
+            return [];
         }
 
-        if (Array.isArray(data?.data)) {
-            return data.data;
-        }
-
-        if (Array.isArray(data?.bookings)) {
-            return data.bookings;
-        }
-
-        if (Array.isArray(data?.user_list)) {
-            return data.user_list;
+        for (const key of ['items', 'data', 'bookings', 'user_list']) {
+            if (Array.isArray(data[key])) {
+                return data[key];
+            }
         }
 
         return [];
@@ -173,9 +162,11 @@
      * @returns {string} API URL.
      */
     function getBookingsUrl() {
-        return elements.page?.dataset.apiUrl ||
-            elements.page?.dataset.bookingsApiUrl ||
-            '/ins3064/finalterm/campus-booking/public/api/bookings';
+        return (
+            elements.page?.dataset.bookingsApiUrl
+            || elements.page?.dataset.apiUrl
+            || '/ins3064/finalterm/campus-booking/public/api/bookings'
+        ).replace(/\/+$/, '');
     }
 
     /**
@@ -184,8 +175,8 @@
      * @returns {string} API URL.
      */
     function getMineUrl() {
-        return elements.page?.dataset.myBookingsApiUrl ||
-            getBookingsUrl().replace(/\/$/, '') + '/mine';
+        return elements.page?.dataset.myBookingsApiUrl
+            || getBookingsUrl() + '/mine';
     }
 
     /**
@@ -196,11 +187,15 @@
      */
     function showPageFeedback(message, type) {
         if (!elements.feedback) {
+            if (message) {
+                window.alert(message);
+            }
             return;
         }
 
         elements.feedback.className = 'alert alert-' + type;
         elements.feedback.textContent = message;
+        elements.feedback.hidden = !message;
     }
 
     /**
@@ -214,20 +209,16 @@
             return;
         }
 
-        elements.editFeedback.className = 'alert alert-' + type;
+        elements.editFeedback.className = message
+            ? 'alert alert-' + type
+            : 'alert d-none';
+
         elements.editFeedback.textContent = message;
+        elements.editFeedback.hidden = !message;
     }
 
-    /**
-     * Hide edit-modal feedback.
-     */
     function hideEditFeedback() {
-        if (!elements.editFeedback) {
-            return;
-        }
-
-        elements.editFeedback.textContent = '';
-        elements.editFeedback.className = 'alert d-none';
+        showEditFeedback('', 'info');
     }
 
     /**
@@ -241,8 +232,12 @@
             return;
         }
 
-        elements.timeSlotFeedback.className = 'alert alert-' + type;
+        elements.timeSlotFeedback.className = message
+            ? 'alert alert-' + type
+            : 'alert d-none';
+
         elements.timeSlotFeedback.textContent = message;
+        elements.timeSlotFeedback.hidden = !message;
     }
 
     /**
@@ -256,8 +251,12 @@
             return;
         }
 
-        elements.availabilityFeedback.className = 'alert alert-' + type;
+        elements.availabilityFeedback.className = message
+            ? 'alert alert-' + type
+            : 'alert d-none';
+
         elements.availabilityFeedback.textContent = message;
+        elements.availabilityFeedback.hidden = !message;
     }
 
     /**
@@ -288,7 +287,6 @@
         }
 
         const date = String(value).slice(0, 10);
-
         return isValidDate(date) ? date : '—';
     }
 
@@ -300,8 +298,9 @@
      */
     function getResourceName(resourceId) {
         const id = normalizeId(resourceId);
+
         const resource = state.resources.find(function (item) {
-            return normalizeId(item.id) === id;
+            return normalizeId(item.id ?? item.resource_id) === id;
         });
 
         return resource
@@ -319,7 +318,7 @@
         const id = normalizeId(slotId);
 
         return state.timeSlots.find(function (slot) {
-            return normalizeId(slot.id) === id;
+            return normalizeId(slot.id ?? slot.time_slot_id) === id;
         }) || null;
     }
 
@@ -333,23 +332,23 @@
         const slot = findTimeSlot(booking.time_slot_id);
 
         if (slot) {
-            return String(slot.start_time || '—') +
-                ' - ' + String(slot.end_time || '—');
+            return String(slot.start_time || '—')
+                + ' - ' + String(slot.end_time || '—');
         }
 
         if (booking.start_time || booking.end_time) {
-            return String(booking.start_time || '—') +
-                ' - ' + String(booking.end_time || '—');
+            return String(booking.start_time || '—')
+                + ' - ' + String(booking.end_time || '—');
         }
 
         return '—';
     }
 
     /**
-     * Determine whether a booking can be edited.
+     * Determine whether a booking can be edited or cancelled.
      *
      * @param {Object} booking Booking record.
-     * @returns {boolean} Whether editing is allowed.
+     * @returns {boolean} Whether the action is allowed.
      */
     function canEdit(booking) {
         return ['pending', 'approved'].includes(
@@ -370,6 +369,26 @@
     }
 
     /**
+     * Create an action button.
+     *
+     * @param {string} label Button label.
+     * @param {string} className Button classes.
+     * @param {string} dataAttribute Data attribute name.
+     * @param {number} bookingId Booking ID.
+     * @returns {HTMLButtonElement} Action button.
+     */
+    function createActionButton(label, className, dataAttribute, bookingId) {
+        const button = document.createElement('button');
+
+        button.type = 'button';
+        button.className = className;
+        button.dataset[dataAttribute] = String(bookingId);
+        button.textContent = label;
+
+        return button;
+    }
+
+    /**
      * Render booking history.
      *
      * @param {Array<Object>} bookings Booking records.
@@ -383,7 +402,7 @@
         let renderedCount = 0;
 
         bookings.forEach(function (booking) {
-            const id = normalizeId(booking.id);
+            const id = normalizeId(booking.id ?? booking.booking_id);
 
             if (!id) {
                 return;
@@ -391,24 +410,19 @@
 
             const row = document.createElement('tr');
             const status = String(booking.status || 'unknown');
-            const statusBadge = document.createElement('span');
+            const normalizedStatus = status.toLowerCase();
 
+            const statusBadge = document.createElement('span');
             statusBadge.className = 'badge text-bg-secondary';
             statusBadge.textContent = status;
-            statusBadge.classList.toggle(
-                'text-bg-success',
-                status.toLowerCase() === 'approved' ||
-                    status.toLowerCase() === 'confirmed'
-            );
-            statusBadge.classList.toggle(
-                'text-bg-warning',
-                status.toLowerCase() === 'pending'
-            );
-            statusBadge.classList.toggle(
-                'text-bg-danger',
-                status.toLowerCase() === 'rejected' ||
-                    status.toLowerCase() === 'cancelled'
-            );
+
+            if (['approved', 'confirmed'].includes(normalizedStatus)) {
+                statusBadge.className = 'badge text-bg-success';
+            } else if (normalizedStatus === 'pending') {
+                statusBadge.className = 'badge text-bg-warning';
+            } else if (['rejected', 'cancelled'].includes(normalizedStatus)) {
+                statusBadge.className = 'badge text-bg-danger';
+            }
 
             row.appendChild(createCell(String(id)));
             row.appendChild(createCell(getResourceName(booking.resource_id)));
@@ -430,13 +444,28 @@
             const actions = document.createElement('td');
 
             if (canEdit(booking)) {
-                const editButton = document.createElement('button');
+                const actionGroup = document.createElement('div');
+                actionGroup.className = 'd-flex flex-wrap gap-2';
 
-                editButton.type = 'button';
-                editButton.className = 'btn btn-sm btn-outline-primary';
-                editButton.dataset.editBookingId = String(id);
-                editButton.textContent = 'Edit';
-                actions.appendChild(editButton);
+                const editButton = createActionButton(
+                    'Edit',
+                    'btn btn-sm btn-outline-primary',
+                    'editBookingId',
+                    id
+                );
+
+                const cancelButton = createActionButton(
+                    state.cancellingIds.has(id) ? 'Cancelling...' : 'Cancel',
+                    'btn btn-sm btn-outline-danger',
+                    'cancelBookingId',
+                    id
+                );
+
+                cancelButton.disabled = state.cancellingIds.has(id);
+
+                actionGroup.appendChild(editButton);
+                actionGroup.appendChild(cancelButton);
+                actions.appendChild(actionGroup);
             } else {
                 actions.textContent = '—';
             }
@@ -450,6 +479,7 @@
 
         if (elements.empty) {
             elements.empty.classList.toggle('d-none', renderedCount > 0);
+            elements.empty.hidden = renderedCount > 0;
         }
     }
 
@@ -477,7 +507,7 @@
             const data = getData(response);
 
             state.resources = getList(data).filter(function (resource) {
-                return normalizeId(resource.id) !== null;
+                return normalizeId(resource.id ?? resource.resource_id) !== null;
             });
 
             renderBookings(state.bookings);
@@ -514,6 +544,7 @@
             cell.colSpan = 7;
             cell.className = 'text-center text-muted';
             cell.textContent = 'Loading bookings...';
+
             row.appendChild(cell);
             elements.tableBody.replaceChildren(row);
         }
@@ -587,7 +618,7 @@
         fragment.appendChild(placeholder);
 
         state.resources.forEach(function (resource) {
-            const id = normalizeId(resource.id);
+            const id = normalizeId(resource.id ?? resource.resource_id);
 
             if (!id) {
                 return;
@@ -629,7 +660,7 @@
         const fragment = document.createDocumentFragment();
 
         state.timeSlots.forEach(function (slot) {
-            const id = normalizeId(slot.id);
+            const id = normalizeId(slot.id ?? slot.time_slot_id);
 
             if (!id) {
                 return;
@@ -639,12 +670,12 @@
             const selected = id === selectedId;
 
             button.type = 'button';
-            button.className = 'btn btn-outline-primary booking-time-slot' +
-                (selected ? ' active' : '');
+            button.className = 'btn btn-outline-primary booking-time-slot'
+                + (selected ? ' active' : '');
             button.dataset.editTimeSlotId = String(id);
             button.setAttribute('aria-pressed', selected ? 'true' : 'false');
-            button.textContent = String(slot.start_time || '') +
-                ' - ' + String(slot.end_time || '');
+            button.textContent = String(slot.start_time || '')
+                + ' - ' + String(slot.end_time || '');
 
             fragment.appendChild(button);
         });
@@ -696,14 +727,13 @@
             }
 
             state.timeSlots = getList(getData(response)).filter(function (slot) {
-                return normalizeId(slot.id) !== null &&
-                    (!slot.slot_date ||
-                        String(slot.slot_date).slice(0, 10) === date);
+                return normalizeId(slot.id ?? slot.time_slot_id) !== null
+                    && (!slot.slot_date || String(slot.slot_date).slice(0, 10) === date);
             });
 
             const preferredId = state.editPreferredSlotId;
             const hasPreferred = state.timeSlots.some(function (slot) {
-                return normalizeId(slot.id) === preferredId;
+                return normalizeId(slot.id ?? slot.time_slot_id) === preferredId;
             });
 
             const selectedId = hasPreferred ? preferredId : null;
@@ -716,7 +746,7 @@
 
             if (selectedId) {
                 showAvailabilityFeedback(
-                    'The original time slot is selected. Availability will be checked when you choose a different slot.',
+                    'The original time slot is selected.',
                     'info'
                 );
             }
@@ -743,7 +773,7 @@
      */
     function findBooking(bookingId) {
         return state.bookings.find(function (booking) {
-            return normalizeId(booking.id) === bookingId;
+            return normalizeId(booking.id ?? booking.booking_id) === bookingId;
         }) || null;
     }
 
@@ -761,18 +791,22 @@
         state.editingBooking = booking;
         hideEditFeedback();
 
-        elements.id.value = String(booking.id);
+        elements.id.value = String(booking.id ?? booking.booking_id);
+        renderEditResources();
+
         elements.resource.value = String(booking.resource_id || '');
         elements.date.value = formatDate(
-            booking.booking_date || booking.slot_date
+            booking.booking_date || booking.slot_date || booking.time_slot?.slot_date
         ) === '—'
             ? ''
-            : formatDate(booking.booking_date || booking.slot_date);
+            : formatDate(
+                booking.booking_date || booking.slot_date || booking.time_slot?.slot_date
+            );
 
         elements.purpose.value = String(booking.purpose || '');
 
-        if (elements.date.min) {
-            elements.date.min = new Date().toISOString().slice(0, 10);
+        if (elements.date) {
+            elements.date.min = new Date().toLocaleDateString('en-CA');
         }
 
         if (elements.timeSlotId) {
@@ -812,7 +846,7 @@
         let request;
 
         try {
-            request = ajax.get(getBookingsUrl().replace(/\/$/, '') + '/' + id);
+            request = ajax.get(getBookingsUrl() + '/' + id);
         } catch (error) {
             showPageFeedback('Unable to open this booking.', 'danger');
             return null;
@@ -822,7 +856,7 @@
             const data = getData(response);
             const record = data?.booking || data?.item || data?.get || data;
 
-            if (!record || normalizeId(record.id) !== id) {
+            if (!record || normalizeId(record.id ?? record.booking_id) !== id) {
                 showPageFeedback('Booking details could not be loaded.', 'danger');
                 return;
             }
@@ -875,11 +909,16 @@
         request.done(function (response) {
             const data = getData(response) || {};
 
-            if (data.available === true) {
+            if (data.available === true || data.is_available === true) {
                 showAvailabilityFeedback('Resource is available.', 'success');
-            } else {
+            } else if (data.available === false || data.is_available === false) {
                 showAvailabilityFeedback(
                     'This resource is not available for the selected time slot.',
+                    'warning'
+                );
+            } else {
+                showAvailabilityFeedback(
+                    'Availability could not be confirmed. The server will validate the booking.',
                     'warning'
                 );
             }
@@ -902,8 +941,9 @@
      */
     function selectEditTimeSlot(rawId) {
         const slotId = normalizeId(rawId);
+
         const slot = state.timeSlots.find(function (item) {
-            return normalizeId(item.id) === slotId;
+            return normalizeId(item.id ?? item.time_slot_id) === slotId;
         });
 
         if (!slot || !elements.timeSlotId) {
@@ -914,16 +954,13 @@
         renderEditTimeSlots(slotId);
 
         const original = state.editingBooking;
-        const unchanged = original &&
-            normalizeId(original.resource_id) === normalizeId(elements.resource.value) &&
-            normalizeId(original.time_slot_id) === slotId &&
-            formatDate(original.booking_date || original.slot_date) === elements.date.value;
+        const unchanged = original
+            && normalizeId(original.resource_id) === normalizeId(elements.resource.value)
+            && normalizeId(original.time_slot_id) === slotId
+            && formatDate(original.booking_date || original.slot_date) === elements.date.value;
 
         if (unchanged) {
-            showAvailabilityFeedback(
-                'The original time slot is unchanged.',
-                'info'
-            );
+            showAvailabilityFeedback('The original time slot is unchanged.', 'info');
             return;
         }
 
@@ -945,19 +982,19 @@
         const purpose = elements.purpose?.value.trim() || '';
         const slotId = normalizeId(elements.timeSlotId?.value);
 
-        const validResource = resourceId !== null &&
-            state.resources.some(function (resource) {
-                return normalizeId(resource.id) === resourceId;
+        const validResource = resourceId !== null
+            && state.resources.some(function (resource) {
+                return normalizeId(resource.id ?? resource.resource_id) === resourceId;
             });
 
-        const validDate = isValidDate(date) &&
-            (!elements.date.min || date >= elements.date.min);
+        const validDate = isValidDate(date)
+            && (!elements.date.min || date >= elements.date.min);
 
         const validPurpose = purpose.length > 0 && purpose.length <= 1000;
 
-        const validSlot = slotId !== null &&
-            state.timeSlots.some(function (slot) {
-                return normalizeId(slot.id) === slotId;
+        const validSlot = slotId !== null
+            && state.timeSlots.some(function (slot) {
+                return normalizeId(slot.id ?? slot.time_slot_id) === slotId;
             });
 
         elements.resource?.classList.toggle('is-invalid', !validResource);
@@ -993,10 +1030,10 @@
         const date = elements.date.value;
         const purpose = elements.purpose.value.trim();
 
-        const unchanged = normalizeId(original.resource_id) === resourceId &&
-            normalizeId(original.time_slot_id) === slotId &&
-            formatDate(original.booking_date || original.slot_date) === date &&
-            String(original.purpose || '').trim() === purpose;
+        const unchanged = normalizeId(original.resource_id) === resourceId
+            && normalizeId(original.time_slot_id) === slotId
+            && formatDate(original.booking_date || original.slot_date) === date
+            && String(original.purpose || '').trim() === purpose;
 
         if (unchanged) {
             showEditFeedback('No changes to save.', 'info');
@@ -1014,7 +1051,7 @@
             resource_id: resourceId,
             time_slot_id: slotId,
             booking_date: date,
-            purpose: purpose
+            purpose
         };
 
         state.submitting = true;
@@ -1028,7 +1065,7 @@
 
         try {
             request = ajax.put(
-                getBookingsUrl().replace(/\/$/, '') + '/' + normalizeId(original.id),
+                getBookingsUrl() + '/' + normalizeId(original.id ?? original.booking_id),
                 payload
             );
         } catch (error) {
@@ -1068,9 +1105,6 @@
         return request;
     }
 
-    /**
-     * Restore the edit submit button.
-     */
     function restoreEditSubmitButton() {
         if (!elements.submit) {
             return;
@@ -1082,19 +1116,110 @@
     }
 
     /**
+     * Cancel a booking after user confirmation.
+     *
+     * @param {number|string} rawId Booking ID.
+     * @param {HTMLButtonElement} button Cancel button.
+     * @returns {jqXHR|null} Cancellation request.
+     */
+    function cancelBooking(rawId, button) {
+        const bookingId = normalizeId(rawId);
+        const ajax = window.App.Core?.Ajax;
+
+        if (!bookingId || !button || state.cancellingIds.has(bookingId)) {
+            return null;
+        }
+
+        const booking = findBooking(bookingId);
+
+        if (!booking || !canEdit(booking)) {
+            showPageFeedback('This booking can no longer be cancelled.', 'warning');
+            loadBookings();
+            return null;
+        }
+
+        if (!ajax || typeof ajax.patch !== 'function') {
+            showPageFeedback('Booking cancellation is unavailable.', 'danger');
+            return null;
+        }
+
+        if (!window.confirm(
+            'Cancel booking #' + bookingId + '? This action cannot be undone.'
+        )) {
+            return null;
+        }
+
+        state.cancellingIds.add(bookingId);
+        button.disabled = true;
+        button.textContent = 'Cancelling...';
+
+        let request;
+
+        try {
+            request = ajax.patch(
+                getBookingsUrl() + '/' + bookingId + '/cancel',
+                {}
+            );
+        } catch (error) {
+            state.cancellingIds.delete(bookingId);
+            button.disabled = false;
+            button.textContent = 'Cancel';
+            showPageFeedback('Unable to cancel the booking.', 'danger');
+            return null;
+        }
+
+        request.done(function (response) {
+            const data = getData(response);
+
+            showPageFeedback(
+                response?.message || data?.message || 'Booking cancelled successfully.',
+                'success'
+            );
+
+            loadBookings();
+        });
+
+        request.fail(function (xhr) {
+            showPageFeedback(
+                getErrorMessage(xhr, 'Unable to cancel this booking. It may no longer be cancellable.'),
+                'danger'
+            );
+        });
+
+        request.always(function () {
+            state.cancellingIds.delete(bookingId);
+            button.disabled = false;
+            button.textContent = 'Cancel';
+        });
+
+        return request;
+    }
+
+    /**
      * Bind history and edit-modal events.
      */
     function bindEvents() {
         elements.refresh?.addEventListener('click', loadBookings);
 
         elements.tableBody?.addEventListener('click', function (event) {
-            const button = event.target.closest('[data-edit-booking-id]');
+            const target = event.target;
 
-            if (!button) {
+            if (!(target instanceof Element)) {
                 return;
             }
 
-            openEditBooking(button.dataset.editBookingId);
+            const editButton = target.closest('[data-edit-booking-id]');
+
+            if (editButton) {
+                openEditBooking(editButton.dataset.editBookingId);
+                return;
+            }
+
+            const cancelButton = target.closest('[data-cancel-booking-id]');
+
+            if (cancelButton) {
+                cancelBooking(cancelButton.dataset.cancelBookingId, cancelButton);
+            }
         });
 
         elements.form?.addEventListener('submit', submitEditBooking);
@@ -1117,7 +1242,13 @@
         });
 
         elements.timeSlots?.addEventListener('click', function (event) {
-            const button = event.target.closest('[data-edit-time-slot-id]');
+            const target = event.target;
+
+            if (!(target instanceof Element)) {
+                return;
+            }
+
+            const button = target.closest('[data-edit-time-slot-id]');
 
             if (!button) {
                 return;
@@ -1133,6 +1264,8 @@
 
             elements.form?.reset();
             hideEditFeedback();
+            showSlotFeedback('', 'info');
+            showAvailabilityFeedback('', 'info');
         });
     }
 
@@ -1152,7 +1285,7 @@
 
         if (elements.submit) {
             elements.submit.dataset.defaultText =
-                elements.submit.textContent.trim();
+                elements.submit.textContent.trim() || 'Save changes';
         }
 
         bindEvents();
@@ -1161,13 +1294,14 @@
     }
 
     window.App.Pages.Bookings.History = {
-        init: init,
-        loadBookings: loadBookings,
-        openEditBooking: openEditBooking
+        init,
+        loadBookings,
+        openEditBooking,
+        cancelBooking
     };
 
     if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', init);
+        document.addEventListener('DOMContentLoaded', init, { once: true });
     } else {
         init();
     }
