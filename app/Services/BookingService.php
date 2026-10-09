@@ -20,6 +20,12 @@ use DateTimeImmutable;
 use InvalidArgumentException;
 use RuntimeException;
 
+use App\Events\BookingCancelled;
+use App\Events\BookingCreated;
+use App\Events\BookingUpdated;
+use App\Events\Event;
+use App\Events\EventDispatcher;
+
 final class BookingService implements ServiceInterface
 {
     public function __construct(
@@ -30,7 +36,8 @@ final class BookingService implements ServiceInterface
         private readonly BookingValidator $validator,
         private readonly PolicyEngine $policyEngine,
         private readonly BookingPolicy $bookingPolicy,
-        private readonly Transaction $transaction
+        private readonly Transaction $transaction,
+        private readonly ?EventDispatcher $eventDispatcher = null
     ) {
     }
 
@@ -201,6 +208,8 @@ final class BookingService implements ServiceInterface
                 );
 
                 $created = $this->bookingRepository->create($booking);
+
+                $this->dispatchAfterCommit(new BookingCreated($created));
 
                 return Result::success(
                     $this->serializeBooking($created),
@@ -391,6 +400,8 @@ final class BookingService implements ServiceInterface
                     );
                 }
 
+                $before = clone $existing;
+            
                 $existing->setResourceId($resourceId);
                 $existing->setTimeSlotId($timeSlotId);
                 $existing->setPurpose($purpose);
@@ -412,6 +423,10 @@ final class BookingService implements ServiceInterface
                         'BOOKING_NOT_FOUND'
                     );
                 }
+
+                $this->dispatchAfterCommit(
+                    new BookingUpdated($before, $updated)
+                );
 
                 return Result::success(
                     $this->serializeBooking($updated),
@@ -515,6 +530,10 @@ final class BookingService implements ServiceInterface
                         'BOOKING_NOT_FOUND'
                     );
                 }
+
+                $this->dispatchAfterCommit(
+                    new BookingCancelled($cancelled)
+                );
 
                 return Result::success(
                     $this->serializeBooking($cancelled),
@@ -831,5 +850,25 @@ final class BookingService implements ServiceInterface
         }
 
         return $number;
+    }
+
+    /**
+     * Schedule a booking event for dispatch after the outermost commit.
+     *
+     * @param Event $event Event to dispatch after commit.
+     */
+    private function dispatchAfterCommit(Event $event): void
+    {
+        if ($this->eventDispatcher === null) {
+            return;
+        }
+
+        $dispatcher = $this->eventDispatcher;
+
+        $this->transaction->afterCommit(
+            static function () use ($dispatcher, $event): void {
+                $dispatcher->dispatch($event);
+            }
+        );
     }
 }

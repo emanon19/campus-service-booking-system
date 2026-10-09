@@ -6,8 +6,6 @@ require dirname(__DIR__, 2) . '/vendor/autoload.php';
 
 use App\Core\Application;
 use App\Support\Transaction;
-use PDO;
-use RuntimeException;
 
 Application::getInstance()->boot();
 

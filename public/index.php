@@ -57,6 +57,12 @@ use App\Support\Transaction;
 use App\Validators\BookingValidator;
 use App\Policies\BookingLimitPolicy;
 
+use App\Events\BookingCancelled;
+use App\Events\BookingCreated;
+use App\Events\BookingUpdated;
+use App\Events\EventDispatcher;
+use App\Observers\BookingObserver;
+
 require dirname(__DIR__) . '/vendor/autoload.php';
 
 $app = Application::getInstance();
@@ -211,6 +217,13 @@ $availabilityController = new AvailabilityController(
 
 $bookingValidator = new BookingValidator();
 
+$eventDispatcher = new EventDispatcher();
+$bookingObserver = new BookingObserver();
+
+$eventDispatcher->listen(BookingCreated::class, $bookingObserver);
+$eventDispatcher->listen(BookingUpdated::class, $bookingObserver);
+$eventDispatcher->listen(BookingCancelled::class, $bookingObserver);
+
 $bookingService = new \App\Services\BookingService(
     $bookingRepository,
     $resourceRepository,
@@ -219,7 +232,8 @@ $bookingService = new \App\Services\BookingService(
     $bookingValidator,
     $policyEngine,
     $bookingPolicy,
-    new Transaction()
+    new Transaction(),
+    $eventDispatcher
 );
 
 $bookingController = new BookingController(

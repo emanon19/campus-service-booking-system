@@ -13,18 +13,16 @@ final class Transaction
 {
     private PDO $connection;
 
-    /**
-     * Current transaction nesting depth.
-     *
-     * 0 = no transaction
-     * 1 = root transaction
-     * 2+ = nested transaction using savepoints
-     */
     private int $depth = 0;
 
-    public function __construct(
-        ?PDO $connection = null
-    ) {
+    /** @var list<callable(): void> */
+    private array $afterCommitCallbacks = [];
+
+    /** @var array<int, int> Callback count when each nested scope began. */
+    private array $callbackCheckpoints = [];
+
+    public function __construct(?PDO $connection = null)
+    {
         $this->connection = $connection
             ?? Database::getInstance()->getConnection();
     }
@@ -32,26 +30,14 @@ final class Transaction
     /**
      * Execute a callback inside a transaction scope.
      *
-     * Root scope:
-     *   BEGIN → callback → COMMIT
-     *
-     * Nested scope:
-     *   SAVEPOINT → callback → RELEASE SAVEPOINT
-     *
-     * If the callback throws:
-     *   Root scope → ROLLBACK
-     *   Nested scope → ROLLBACK TO SAVEPOINT
-     *
      * @throws Throwable
      */
-    public function run(
-        callable $callback
-    ): mixed {
+    public function run(callable $callback): mixed
+    {
         $this->begin();
 
         try {
             $result = $callback($this->connection);
-
             $this->commit();
 
             return $result;
@@ -63,11 +49,23 @@ final class Transaction
     }
 
     /**
-     * Begin a transaction scope.
+     * Queue a callback for execution after the outermost commit.
      *
-     * Starts a real database transaction for the root scope.
-     * Uses a savepoint for nested scopes.
+     * Callbacks registered inside a rolled-back scope are discarded.
+     *
+     * @param callable(): void $callback Callback to execute after commit.
      */
+    public function afterCommit(callable $callback): void
+    {
+        if ($this->depth === 0) {
+            $this->executeAfterCommitCallbacks([$callback]);
+
+            return;
+        }
+
+        $this->afterCommitCallbacks[] = $callback;
+    }
+
     public function begin(): void
     {
         if ($this->depth === 0) {
@@ -79,20 +77,20 @@ final class Transaction
 
             $this->connection->beginTransaction();
             $this->depth = 1;
+            $this->afterCommitCallbacks = [];
+            $this->callbackCheckpoints = [];
 
             return;
         }
 
-        $this->createSavepoint($this->savepointName($this->depth + 1));
-        $this->depth++;
+        $nextDepth = $this->depth + 1;
+
+        $this->createSavepoint($this->savepointName($nextDepth));
+        $this->depth = $nextDepth;
+        $this->callbackCheckpoints[$nextDepth] =
+            count($this->afterCommitCallbacks);
     }
 
-    /**
-     * Commit the current transaction scope.
-     *
-     * The root scope performs a real database COMMIT.
-     * Nested scopes release their savepoint.
-     */
     public function commit(): void
     {
         if ($this->depth === 0) {
@@ -101,25 +99,26 @@ final class Transaction
             );
         }
 
-        if ($this->depth === 1) {
-            $this->connection->commit();
-            $this->depth = 0;
+        if ($this->depth > 1) {
+            $savepoint = $this->savepointName($this->depth);
+
+            $this->releaseSavepoint($savepoint);
+            unset($this->callbackCheckpoints[$this->depth]);
+            $this->depth--;
 
             return;
         }
 
-        $savepoint = $this->savepointName($this->depth);
+        $this->connection->commit();
+        $this->depth = 0;
 
-        $this->releaseSavepoint($savepoint);
-        $this->depth--;
+        $callbacks = $this->afterCommitCallbacks;
+        $this->afterCommitCallbacks = [];
+        $this->callbackCheckpoints = [];
+
+        $this->executeAfterCommitCallbacks($callbacks);
     }
 
-    /**
-     * Roll back the current transaction scope.
-     *
-     * The root scope performs a real database ROLLBACK.
-     * Nested scopes roll back to their savepoint.
-     */
     public function rollback(): void
     {
         if ($this->depth === 0) {
@@ -127,62 +126,78 @@ final class Transaction
         }
 
         if ($this->depth === 1) {
-            if ($this->connection->inTransaction()) {
-                $this->connection->rollBack();
+            try {
+                if ($this->connection->inTransaction()) {
+                    $this->connection->rollBack();
+                }
+            } finally {
+                $this->depth = 0;
+                $this->afterCommitCallbacks = [];
+                $this->callbackCheckpoints = [];
             }
-
-            $this->depth = 0;
 
             return;
         }
 
-        $savepoint = $this->savepointName($this->depth);
+        $depth = $this->depth;
+        $savepoint = $this->savepointName($depth);
+        $checkpoint = $this->callbackCheckpoints[$depth] ?? 0;
 
         try {
             $this->rollbackToSavepoint($savepoint);
             $this->releaseSavepoint($savepoint);
         } finally {
+            $this->afterCommitCallbacks = array_slice(
+                $this->afterCommitCallbacks,
+                0,
+                $checkpoint
+            );
+
+            unset($this->callbackCheckpoints[$depth]);
             $this->depth--;
         }
     }
 
-    /**
-     * Check whether a transaction scope is active.
-     */
     public function isActive(): bool
     {
         return $this->depth > 0;
     }
 
-    /**
-     * Return the current transaction nesting depth.
-     */
     public function depth(): int
     {
         return $this->depth;
     }
 
-    /**
-     * Get the underlying PDO connection.
-     *
-     * Intended for infrastructure-level use only.
-     */
     public function connection(): PDO
     {
         return $this->connection;
     }
 
     /**
-     * Generate a deterministic savepoint name.
+     * Run post-commit callbacks without changing the outcome of a committed
+     * database transaction when a callback fails.
+     *
+     * @param list<callable(): void> $callbacks
      */
+    private function executeAfterCommitCallbacks(array $callbacks): void
+    {
+        foreach ($callbacks as $callback) {
+            try {
+                $callback();
+            } catch (Throwable $exception) {
+                error_log(sprintf(
+                    'After-commit callback failed: %s',
+                    $exception->getMessage()
+                ));
+            }
+        }
+    }
+
     private function savepointName(int $depth): string
     {
         return 'app_transaction_' . $depth;
     }
 
-    /**
-     * Create a database savepoint.
-     */
     private function createSavepoint(string $savepoint): void
     {
         $this->connection->exec(
@@ -190,9 +205,6 @@ final class Transaction
         );
     }
 
-    /**
-     * Roll back to a database savepoint.
-     */
     private function rollbackToSavepoint(string $savepoint): void
     {
         $this->connection->exec(
@@ -200,9 +212,6 @@ final class Transaction
         );
     }
 
-    /**
-     * Release a database savepoint.
-     */
     private function releaseSavepoint(string $savepoint): void
     {
         $this->connection->exec(
@@ -210,9 +219,6 @@ final class Transaction
         );
     }
 
-    /**
-     * Savepoint names are generated internally.
-     */
     private function quoteSavepoint(string $savepoint): string
     {
         if (!preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $savepoint)) {
