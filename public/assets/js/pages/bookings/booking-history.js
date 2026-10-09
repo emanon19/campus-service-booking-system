@@ -1,12 +1,15 @@
+
 'use strict';
 
 /**
- * Booking history, edit modal, and AJAX updates.
+ * Booking history, filters, pagination, detail modal, editing, and cancellation.
  */
 (function (window, document) {
     window.App = window.App || {};
     window.App.Pages = window.App.Pages || {};
     window.App.Pages.Bookings = window.App.Pages.Bookings || {};
+
+    const PAGE_SIZE_OPTIONS = [10, 20, 50];
 
     const state = {
         bookings: [],
@@ -17,7 +20,17 @@
         submitting: false,
         cancellingIds: new Set(),
         requestId: 0,
-        slotRequestId: 0
+        slotRequestId: 0,
+        filters: {
+            search: '',
+            status: '',
+            resourceId: ''
+        },
+        pagination: {
+            limit: 10,
+            offset: 0,
+            total: 0
+        }
     };
 
     const elements = {};
@@ -79,7 +92,7 @@
     /**
      * Normalize an API response.
      *
-     * @param {Object} response API response.
+     * @param {*} response API response.
      * @returns {Object} Normalized response.
      */
     function normalizeResponse(response) {
@@ -152,7 +165,6 @@
         }
 
         const data = response?.responseJSON || response;
-
         return data?.error?.message || data?.message || fallback;
     }
 
@@ -167,16 +179,6 @@
             || elements.page?.dataset.apiUrl
             || '/ins3064/finalterm/campus-booking/public/api/bookings'
         ).replace(/\/+$/, '');
-    }
-
-    /**
-     * Get the current-user booking endpoint.
-     *
-     * @returns {string} API URL.
-     */
-    function getMineUrl() {
-        return elements.page?.dataset.myBookingsApiUrl
-            || getBookingsUrl() + '/mine';
     }
 
     /**
@@ -222,7 +224,7 @@
     }
 
     /**
-     * Display feedback beneath the edit time-slot choices.
+     * Display time-slot feedback.
      *
      * @param {string} message Feedback text.
      * @param {string} type Bootstrap alert type.
@@ -294,7 +296,7 @@
      * Find a resource name by ID.
      *
      * @param {number|string} resourceId Resource ID.
-     * @returns {string} Resource name or fallback.
+     * @returns {string} Resource name.
      */
     function getResourceName(resourceId) {
         const id = normalizeId(resourceId);
@@ -369,7 +371,7 @@
     }
 
     /**
-     * Create an action button.
+     * Create a button with a booking ID data attribute.
      *
      * @param {string} label Button label.
      * @param {string} className Button classes.
@@ -386,6 +388,193 @@
         button.textContent = label;
 
         return button;
+    }
+
+    /**
+     * Create the history filter and pagination controls.
+     */
+    function ensureHistoryControls() {
+        const table = elements.tableBody?.closest('table');
+        const container = table?.parentElement?.parentElement;
+
+        if (!table || !container) {
+            return;
+        }
+
+        let controls = document.getElementById('booking-history-controls');
+
+        if (!controls) {
+            controls = document.createElement('div');
+            controls.id = 'booking-history-controls';
+            controls.className = 'card card-body mb-3';
+
+            controls.innerHTML = `
+                <div class="row g-3 align-items-end">
+                    <div class="col-12 col-md-4">
+                        <label for="booking-history-search" class="form-label">Search</label>
+                        <input id="booking-history-search" type="search"
+                            class="form-control" maxlength="150"
+                            placeholder="Search booking purpose or status">
+                    </div>
+                    <div class="col-12 col-md-3">
+                        <label for="booking-history-status" class="form-label">Status</label>
+                        <select id="booking-history-status" class="form-select">
+                            <option value="">All statuses</option>
+                            <option value="pending">Pending</option>
+                            <option value="approved">Approved</option>
+                            <option value="confirmed">Confirmed</option>
+                            <option value="rejected">Rejected</option>
+                            <option value="cancelled">Cancelled</option>
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-3">
+                        <label for="booking-history-resource" class="form-label">Resource</label>
+                        <select id="booking-history-resource" class="form-select">
+                            <option value="">All resources</option>
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-2">
+                        <button id="booking-history-clear" type="button"
+                            class="btn btn-outline-secondary w-100">Clear filters</button>
+                    </div>
+                </div>
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mt-3">
+                    <div id="booking-history-summary" class="small text-muted"
+                        aria-live="polite"></div>
+                    <div class="d-flex align-items-center gap-2">
+                        <label for="booking-history-page-size" class="form-label mb-0">Rows</label>
+                        <select id="booking-history-page-size" class="form-select form-select-sm"
+                            style="width:auto">
+                            <option value="10">10</option>
+                            <option value="20">20</option>
+                            <option value="50">50</option>
+                        </select>
+                        <button id="booking-history-previous" type="button"
+                            class="btn btn-sm btn-outline-secondary">Previous</button>
+                        <button id="booking-history-next" type="button"
+                            class="btn btn-sm btn-outline-secondary">Next</button>
+                    </div>
+                </div>
+            `;
+
+            table.parentElement.insertBefore(controls, table);
+        }
+
+        elements.search = controls.querySelector('#booking-history-search');
+        elements.statusFilter = controls.querySelector('#booking-history-status');
+        elements.resourceFilter = controls.querySelector('#booking-history-resource');
+        elements.clearFilters = controls.querySelector('#booking-history-clear');
+        elements.summary = controls.querySelector('#booking-history-summary');
+        elements.pageSize = controls.querySelector('#booking-history-page-size');
+        elements.previous = controls.querySelector('#booking-history-previous');
+        elements.next = controls.querySelector('#booking-history-next');
+
+        ensureDetailModal();
+    }
+
+    /**
+     * Create the booking detail modal.
+     */
+    function ensureDetailModal() {
+        let modal = document.getElementById('bookingDetailModal');
+
+        if (!modal) {
+            modal = document.createElement('div');
+            modal.id = 'bookingDetailModal';
+            modal.className = 'modal fade';
+            modal.tabIndex = -1;
+            modal.setAttribute('aria-labelledby', 'bookingDetailModalTitle');
+            modal.setAttribute('aria-hidden', 'true');
+
+            modal.innerHTML = `
+                <div class="modal-dialog modal-dialog-centered">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h5 class="modal-title" id="bookingDetailModalTitle">Booking details</h5>
+                            <button type="button" class="btn-close"
+                                data-bs-dismiss="modal" aria-label="Close"></button>
+                        </div>
+                        <div class="modal-body">
+                            <div id="booking-detail-feedback" class="alert alert-info" hidden></div>
+                            <dl id="booking-detail-fields" class="row mb-0"></dl>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary"
+                                data-bs-dismiss="modal">Close</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            document.body.appendChild(modal);
+        }
+
+        elements.detailModal = modal;
+        elements.detailFeedback = modal.querySelector('#booking-detail-feedback');
+        elements.detailFields = modal.querySelector('#booking-detail-fields');
+    }
+
+    /**
+     * Render the pagination summary and navigation state.
+     */
+    function renderPagination() {
+        const total = Math.max(0, Number(state.pagination.total) || 0);
+        const limit = state.pagination.limit;
+        const offset = state.pagination.offset;
+        const start = total === 0 ? 0 : offset + 1;
+        const end = Math.min(offset + state.bookings.length, total);
+
+        if (elements.summary) {
+            elements.summary.textContent =
+                `Showing ${start}–${end} of ${total} bookings`;
+        }
+
+        if (elements.previous) {
+            elements.previous.disabled = state.loading || offset <= 0;
+        }
+
+        if (elements.next) {
+            elements.next.disabled = state.loading || offset + limit >= total;
+        }
+
+        if (elements.pageSize) {
+            elements.pageSize.value = String(limit);
+        }
+    }
+
+    /**
+     * Populate the resource filter.
+     */
+    function renderResourceFilter() {
+        if (!elements.resourceFilter) {
+            return;
+        }
+
+        const selected = state.filters.resourceId;
+        const fragment = document.createDocumentFragment();
+        const allOption = document.createElement('option');
+
+        allOption.value = '';
+        allOption.textContent = 'All resources';
+        fragment.appendChild(allOption);
+
+        state.resources.forEach(function (resource) {
+            const id = normalizeId(resource.id ?? resource.resource_id);
+
+            if (!id) {
+                return;
+            }
+
+            const option = document.createElement('option');
+            option.value = String(id);
+            option.textContent = String(
+                resource.name || resource.resource_name || ('Resource #' + id)
+            );
+            fragment.appendChild(option);
+        });
+
+        elements.resourceFilter.replaceChildren(fragment);
+        elements.resourceFilter.value = selected;
     }
 
     /**
@@ -411,8 +600,8 @@
             const row = document.createElement('tr');
             const status = String(booking.status || 'unknown');
             const normalizedStatus = status.toLowerCase();
-
             const statusBadge = document.createElement('span');
+
             statusBadge.className = 'badge text-bg-secondary';
             statusBadge.textContent = status;
 
@@ -442,17 +631,23 @@
             ));
 
             const actions = document.createElement('td');
+            const actionGroup = document.createElement('div');
+            actionGroup.className = 'd-flex flex-wrap gap-2';
+
+            actionGroup.appendChild(createActionButton(
+                'Details',
+                'btn btn-sm btn-outline-secondary',
+                'detailBookingId',
+                id
+            ));
 
             if (canEdit(booking)) {
-                const actionGroup = document.createElement('div');
-                actionGroup.className = 'd-flex flex-wrap gap-2';
-
-                const editButton = createActionButton(
+                actionGroup.appendChild(createActionButton(
                     'Edit',
                     'btn btn-sm btn-outline-primary',
                     'editBookingId',
                     id
-                );
+                ));
 
                 const cancelButton = createActionButton(
                     state.cancellingIds.has(id) ? 'Cancelling...' : 'Cancel',
@@ -462,14 +657,10 @@
                 );
 
                 cancelButton.disabled = state.cancellingIds.has(id);
-
-                actionGroup.appendChild(editButton);
                 actionGroup.appendChild(cancelButton);
-                actions.appendChild(actionGroup);
-            } else {
-                actions.textContent = '—';
             }
 
+            actions.appendChild(actionGroup);
             row.appendChild(actions);
             fragment.appendChild(row);
             renderedCount += 1;
@@ -481,10 +672,12 @@
             elements.empty.classList.toggle('d-none', renderedCount > 0);
             elements.empty.hidden = renderedCount > 0;
         }
+
+        renderPagination();
     }
 
     /**
-     * Load resources for history display and editing.
+     * Load resources for history filters and editing.
      *
      * @returns {jqXHR|null} Resource request.
      */
@@ -510,6 +703,7 @@
                 return normalizeId(resource.id ?? resource.resource_id) !== null;
             });
 
+            renderResourceFilter();
             renderBookings(state.bookings);
             renderEditResources();
         });
@@ -518,7 +712,34 @@
     }
 
     /**
-     * Load bookings for the authenticated user.
+     * Build the booking search query.
+     *
+     * @returns {string} Encoded query string.
+     */
+    function buildBookingQuery() {
+        const params = new URLSearchParams();
+
+        params.set('limit', String(state.pagination.limit));
+        params.set('offset', String(state.pagination.offset));
+        params.set('sort[created_at]', 'DESC');
+
+        if (state.filters.search.trim()) {
+            params.set('search', state.filters.search.trim());
+        }
+
+        if (state.filters.status) {
+            params.set('filters[status]', state.filters.status);
+        }
+
+        if (state.filters.resourceId) {
+            params.set('filters[resource_id]', state.filters.resourceId);
+        }
+
+        return params.toString();
+    }
+
+    /**
+     * Load the authenticated user's bookings with filters and pagination.
      *
      * @returns {jqXHR|null} Booking request.
      */
@@ -544,15 +765,18 @@
             cell.colSpan = 7;
             cell.className = 'text-center text-muted';
             cell.textContent = 'Loading bookings...';
-
             row.appendChild(cell);
             elements.tableBody.replaceChildren(row);
         }
 
+        renderPagination();
+
         let request;
 
         try {
-            request = ajax.get(getMineUrl());
+            request = ajax.get(
+                getBookingsUrl() + '?' + buildBookingQuery()
+            );
         } catch (error) {
             state.loading = false;
 
@@ -560,6 +784,7 @@
                 elements.refresh.disabled = false;
             }
 
+            renderPagination();
             showPageFeedback('Unable to load your bookings.', 'danger');
             return null;
         }
@@ -569,7 +794,27 @@
                 return;
             }
 
-            state.bookings = getList(getData(response));
+            const data = getData(response);
+            const items = getList(data);
+
+            state.pagination.total = Math.max(
+                0,
+                Number(data?.total ?? data?.pagination?.total ?? items.length) || 0
+            );
+
+            const maxOffset = state.pagination.total === 0
+                ? 0
+                : Math.floor((state.pagination.total - 1) / state.pagination.limit)
+                    * state.pagination.limit;
+
+            if (state.pagination.offset > maxOffset) {
+                state.pagination.offset = maxOffset;
+                loadBookings();
+                return;
+            }
+
+            state.bookings = items;
+            showPageFeedback('', 'info');
             renderBookings(state.bookings);
         });
 
@@ -579,6 +824,7 @@
             }
 
             state.bookings = [];
+            state.pagination.total = 0;
             renderBookings([]);
             showPageFeedback(
                 getErrorMessage(xhr, 'Unable to load your bookings.'),
@@ -596,9 +842,141 @@
             if (elements.refresh) {
                 elements.refresh.disabled = false;
             }
+
+            renderPagination();
         });
 
         return request;
+    }
+
+    /**
+     * Open the booking details modal and retrieve the latest record.
+     *
+     * @param {number|string} rawId Booking ID.
+     * @returns {jqXHR|null} Booking request.
+     */
+    function openBookingDetails(rawId) {
+        const id = normalizeId(rawId);
+        const ajax = window.App.Core?.Ajax;
+
+        if (!id || !ajax || typeof ajax.get !== 'function') {
+            showPageFeedback('Unable to open this booking.', 'danger');
+            return null;
+        }
+
+        if (!elements.detailModal || !window.bootstrap?.Modal) {
+            showPageFeedback('Booking details are unavailable.', 'danger');
+            return null;
+        }
+
+        elements.detailFeedback.hidden = true;
+        elements.detailFeedback.textContent = '';
+        elements.detailFields.replaceChildren();
+
+        const loading = document.createElement('p');
+        loading.className = 'text-muted mb-0';
+        loading.textContent = 'Loading booking details...';
+        elements.detailFields.appendChild(loading);
+
+        window.bootstrap.Modal.getOrCreateInstance(elements.detailModal).show();
+
+        let request;
+
+        try {
+            request = ajax.get(getBookingsUrl() + '/' + id);
+        } catch (error) {
+            showDetailError('Unable to load booking details.');
+            return null;
+        }
+
+        request.done(function (response) {
+            const data = getData(response);
+            const record = data?.booking || data?.item || data?.get || data;
+
+            if (!record || normalizeId(record.id ?? record.booking_id) !== id) {
+                showDetailError('Booking details could not be loaded.');
+                return;
+            }
+
+            renderBookingDetails(record);
+        });
+
+        request.fail(function (xhr) {
+            showDetailError(
+                getErrorMessage(xhr, 'Unable to load booking details.')
+            );
+        });
+
+        return request;
+    }
+
+    /**
+     * Display an error in the detail modal.
+     *
+     * @param {string} message Error message.
+     */
+    function showDetailError(message) {
+        if (elements.detailFeedback) {
+            elements.detailFeedback.className = 'alert alert-danger';
+            elements.detailFeedback.textContent = message;
+            elements.detailFeedback.hidden = false;
+        }
+
+        elements.detailFields?.replaceChildren();
+    }
+
+    /**
+     * Render booking detail fields safely.
+     *
+     * @param {Object} booking Booking record.
+     */
+    function renderBookingDetails(booking) {
+        const fields = [
+            ['Booking ID', String(booking.id ?? booking.booking_id ?? '—')],
+            ['Resource', getResourceName(booking.resource_id)],
+            ['Date', formatDate(
+                booking.booking_date || booking.slot_date || booking.time_slot?.slot_date
+            )],
+            ['Time', getBookingTime(booking)],
+            ['Status', String(booking.status || '—')],
+            ['Purpose', String(booking.purpose || '—')],
+            ['Created', booking.created_at
+                ? String(booking.created_at).replace('T', ' ').slice(0, 19)
+                : '—'],
+            ['Updated', booking.updated_at
+                ? String(booking.updated_at).replace('T', ' ').slice(0, 19)
+                : '—']
+        ];
+
+        if (booking.rejection_reason) {
+            fields.push(['Rejection reason', String(booking.rejection_reason)]);
+        }
+
+        if (booking.cancellation_reason) {
+            fields.push(['Cancellation reason', String(booking.cancellation_reason)]);
+        }
+
+        const fragment = document.createDocumentFragment();
+
+        fields.forEach(function ([label, value]) {
+            const term = document.createElement('dt');
+            term.className = 'col-sm-4';
+            term.textContent = label;
+
+            const description = document.createElement('dd');
+            description.className = 'col-sm-8';
+            description.textContent = value;
+
+            fragment.appendChild(term);
+            fragment.appendChild(description);
+        });
+
+        elements.detailFields.replaceChildren(fragment);
+
+        if (elements.detailFeedback) {
+            elements.detailFeedback.hidden = true;
+            elements.detailFeedback.textContent = '';
+        }
     }
 
     /**
@@ -712,10 +1090,7 @@
         let request;
 
         try {
-            request = api.list({
-                slot_date: date,
-                is_active: 1
-            });
+            request = api.list({ slot_date: date, is_active: 1 });
         } catch (error) {
             renderSlotMessage('Unable to load time slots.');
             return null;
@@ -745,10 +1120,7 @@
             renderEditTimeSlots(selectedId);
 
             if (selectedId) {
-                showAvailabilityFeedback(
-                    'The original time slot is selected.',
-                    'info'
-                );
+                showAvailabilityFeedback('The original time slot is selected.', 'info');
             }
         });
 
@@ -757,16 +1129,14 @@
                 return;
             }
 
-            renderSlotMessage(
-                getErrorMessage(xhr, 'Unable to load time slots.')
-            );
+            renderSlotMessage(getErrorMessage(xhr, 'Unable to load time slots.'));
         });
 
         return request;
     }
 
     /**
-     * Get a booking by ID from the current history.
+     * Find a booking in the current page.
      *
      * @param {number} bookingId Booking ID.
      * @returns {Object|null} Booking record.
@@ -793,16 +1163,13 @@
 
         elements.id.value = String(booking.id ?? booking.booking_id);
         renderEditResources();
-
         elements.resource.value = String(booking.resource_id || '');
-        elements.date.value = formatDate(
-            booking.booking_date || booking.slot_date || booking.time_slot?.slot_date
-        ) === '—'
-            ? ''
-            : formatDate(
-                booking.booking_date || booking.slot_date || booking.time_slot?.slot_date
-            );
 
+        const date = formatDate(
+            booking.booking_date || booking.slot_date || booking.time_slot?.slot_date
+        );
+
+        elements.date.value = date === '—' ? '' : date;
         elements.purpose.value = String(booking.purpose || '');
 
         if (elements.date) {
@@ -817,7 +1184,6 @@
         showAvailabilityFeedback('', 'info');
 
         loadEditTimeSlots(normalizeId(booking.time_slot_id));
-
         window.bootstrap.Modal.getOrCreateInstance(elements.modal).show();
     }
 
@@ -870,10 +1236,7 @@
         });
 
         request.fail(function (xhr) {
-            showPageFeedback(
-                getErrorMessage(xhr, 'Unable to load booking details.'),
-                'danger'
-            );
+            showPageFeedback(getErrorMessage(xhr, 'Unable to load booking details.'), 'danger');
         });
 
         return request;
@@ -925,10 +1288,7 @@
         });
 
         request.fail(function (xhr) {
-            showAvailabilityFeedback(
-                getErrorMessage(xhr, 'Unable to check availability.'),
-                'danger'
-            );
+            showAvailabilityFeedback(getErrorMessage(xhr, 'Unable to check availability.'), 'danger');
         });
 
         return request;
@@ -1091,10 +1451,7 @@
         });
 
         request.fail(function (xhr) {
-            showEditFeedback(
-                getErrorMessage(xhr, 'Unable to update the booking.'),
-                'danger'
-            );
+            showEditFeedback(getErrorMessage(xhr, 'Unable to update the booking.'), 'danger');
         });
 
         request.always(function () {
@@ -1156,10 +1513,7 @@
         let request;
 
         try {
-            request = ajax.patch(
-                getBookingsUrl() + '/' + bookingId + '/cancel',
-                {}
-            );
+            request = ajax.patch(getBookingsUrl() + '/' + bookingId + '/cancel', {});
         } catch (error) {
             state.cancellingIds.delete(bookingId);
             button.disabled = false;
@@ -1181,7 +1535,10 @@
 
         request.fail(function (xhr) {
             showPageFeedback(
-                getErrorMessage(xhr, 'Unable to cancel this booking. It may no longer be cancellable.'),
+                getErrorMessage(
+                    xhr,
+                    'Unable to cancel this booking. It may no longer be cancellable.'
+                ),
                 'danger'
             );
         });
@@ -1196,15 +1553,80 @@
     }
 
     /**
-     * Bind history and edit-modal events.
+     * Bind history, filter, pagination, and edit-modal events.
      */
     function bindEvents() {
         elements.refresh?.addEventListener('click', loadBookings);
+
+        elements.search?.addEventListener('input', function () {
+            state.filters.search = elements.search.value;
+            state.pagination.offset = 0;
+            loadBookings();
+        });
+
+        elements.statusFilter?.addEventListener('change', function () {
+            state.filters.status = elements.statusFilter.value;
+            state.pagination.offset = 0;
+            loadBookings();
+        });
+
+        elements.resourceFilter?.addEventListener('change', function () {
+            state.filters.resourceId = elements.resourceFilter.value;
+            state.pagination.offset = 0;
+            loadBookings();
+        });
+
+        elements.clearFilters?.addEventListener('click', function () {
+            state.filters.search = '';
+            state.filters.status = '';
+            state.filters.resourceId = '';
+            state.pagination.offset = 0;
+
+            if (elements.search) elements.search.value = '';
+            if (elements.statusFilter) elements.statusFilter.value = '';
+            if (elements.resourceFilter) elements.resourceFilter.value = '';
+
+            loadBookings();
+        });
+
+        elements.pageSize?.addEventListener('change', function () {
+            const limit = Number(elements.pageSize.value);
+
+            if (!PAGE_SIZE_OPTIONS.includes(limit)) {
+                return;
+            }
+
+            state.pagination.limit = limit;
+            state.pagination.offset = 0;
+            loadBookings();
+        });
+
+        elements.previous?.addEventListener('click', function () {
+            state.pagination.offset = Math.max(
+                0,
+                state.pagination.offset - state.pagination.limit
+            );
+            loadBookings();
+        });
+
+        elements.next?.addEventListener('click', function () {
+            if (state.pagination.offset + state.pagination.limit < state.pagination.total) {
+                state.pagination.offset += state.pagination.limit;
+                loadBookings();
+            }
+        });
 
         elements.tableBody?.addEventListener('click', function (event) {
             const target = event.target;
 
             if (!(target instanceof Element)) {
+                return;
+            }
+
+            const detailButton = target.closest('[data-detail-booking-id]');
+
+            if (detailButton) {
+                openBookingDetails(detailButton.dataset.detailBookingId);
                 return;
             }
 
@@ -1250,11 +1672,9 @@
 
             const button = target.closest('[data-edit-time-slot-id]');
 
-            if (!button) {
-                return;
+            if (button) {
+                selectEditTimeSlot(button.dataset.editTimeSlotId);
             }
-
-            selectEditTimeSlot(button.dataset.editTimeSlotId);
         });
 
         elements.modal?.addEventListener('hidden.bs.modal', function () {
@@ -1283,6 +1703,8 @@
             return;
         }
 
+        ensureHistoryControls();
+
         if (elements.submit) {
             elements.submit.dataset.defaultText =
                 elements.submit.textContent.trim() || 'Save changes';
@@ -1296,6 +1718,7 @@
     window.App.Pages.Bookings.History = {
         init,
         loadBookings,
+        openBookingDetails,
         openEditBooking,
         cancelBooking
     };
