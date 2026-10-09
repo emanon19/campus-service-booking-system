@@ -13,6 +13,7 @@ use App\Repositories\ResourceRepositoryInterface;
 use App\Repositories\ResourceTypeRepositoryInterface;
 use App\Repositories\TimeSlotRepository;
 use App\Support\SearchCriteria;
+use App\Support\Transaction;
 use App\Validators\BookingValidator;
 use DateTimeImmutable;
 use InvalidArgumentException;
@@ -26,7 +27,8 @@ final class BookingService implements ServiceInterface
         private readonly TimeSlotRepository $timeSlotRepository,
         private readonly BookingValidator $validator,
         private readonly PolicyEngine $policyEngine,
-        private readonly BookingPolicy $bookingPolicy
+        private readonly BookingPolicy $bookingPolicy,
+        private readonly Transaction $transaction
     ) {
     }
 
@@ -71,7 +73,7 @@ final class BookingService implements ServiceInterface
     }
 
     /**
-     * Create a new booking.
+     * Create a new booking inside one transaction.
      *
      * @param array<string, mixed> $input Booking creation input.
      * @return Result Created booking result.
@@ -96,102 +98,119 @@ final class BookingService implements ServiceInterface
         $bookingDate = trim((string) $data['booking_date']);
         $purpose = trim((string) $data['purpose']);
 
-        $resource = $this->resourceRepository->findById(
-            $resourceId
-        );
-
-        if ($resource === null) {
-            return Result::failure(
-                'Resource not found.',
-                'INVALID_RESOURCE'
-            );
-        }
-
-        $resourceType = $this->resourceTypeRepository->findById(
-            $resource->getResourceTypeId()
-        );
-
-        if ($resourceType === null) {
-            return Result::failure(
-                'Resource type not found.',
-                'INVALID_RESOURCE_TYPE'
-            );
-        }
-
-        $timeSlot = $this->timeSlotRepository->findById(
-            $timeSlotId
-        );
-
-        if ($timeSlot === null) {
-            return Result::failure(
-                'Time slot not found.',
-                'INVALID_TIME_SLOT'
-            );
-        }
-
-        if ($timeSlot->getSlotDate() !== $bookingDate) {
-            return Result::failure(
-                'Time slot does not belong to the booking date.',
-                'INVALID_TIME_SLOT'
-            );
-        }
-
-        if (!$timeSlot->isActive()) {
-            return Result::failure(
-                'Time slot is not available.',
-                'TIME_SLOT_INACTIVE'
-            );
-        }
-
-        $this->policyEngine->enforce(
-            $this->bookingPolicy,
-            [
-                'user_id' => $userId,
-                'action' => 'create',
-                'resource_type' => 'booking',
-                'resource_id' => $resourceId,
-                'attributes' => [
-                    'resource' => $resource,
-                    'resource_type' => $resourceType,
-                    'time_slot' => $timeSlot,
-                    'resource_id' => $resourceId,
-                    'time_slot_id' => $timeSlotId,
-                    'booking_date' => $bookingDate,
-                ],
-            ]
-        );
-
-        if (
-            $this->bookingRepository->hasActiveConflict(
+        return $this->transaction->run(
+            function () use (
+                $userId,
                 $resourceId,
-                $timeSlotId
-            )
-        ) {
-            return Result::failure(
-                'Resource is already booked for this time slot.',
-                'BOOKING_CONFLICT'
-            );
-        }
+                $timeSlotId,
+                $bookingDate,
+                $purpose
+            ): Result {
+                $this->bookingRepository->lockResourceAndTimeSlot(
+                    $resourceId,
+                    $timeSlotId
+                );
 
-        $booking = new Booking(
-            id: null,
-            userId: $userId,
-            resourceId: $resourceId,
-            timeSlotId: $timeSlotId,
-            purpose: $purpose,
-            status: 'pending'
-        );
+                $resource = $this->resourceRepository->findById(
+                    $resourceId
+                );
 
-        $created = $this->bookingRepository->create($booking);
+                if ($resource === null) {
+                    return Result::failure(
+                        'Resource not found.',
+                        'INVALID_RESOURCE'
+                    );
+                }
 
-        return Result::success(
-            $created->toArray(),
-            'Booking created successfully.'
+                $resourceType = $this->resourceTypeRepository->findById(
+                    $resource->getResourceTypeId()
+                );
+
+                if ($resourceType === null) {
+                    return Result::failure(
+                        'Resource type not found.',
+                        'INVALID_RESOURCE_TYPE'
+                    );
+                }
+
+                $timeSlot = $this->timeSlotRepository->findById(
+                    $timeSlotId
+                );
+
+                if ($timeSlot === null) {
+                    return Result::failure(
+                        'Time slot not found.',
+                        'INVALID_TIME_SLOT'
+                    );
+                }
+
+                if ($timeSlot->getSlotDate() !== $bookingDate) {
+                    return Result::failure(
+                        'Time slot does not belong to the booking date.',
+                        'INVALID_TIME_SLOT'
+                    );
+                }
+
+                if (!$timeSlot->isActive()) {
+                    return Result::failure(
+                        'Time slot is not available.',
+                        'TIME_SLOT_INACTIVE'
+                    );
+                }
+
+                $this->policyEngine->enforce(
+                    $this->bookingPolicy,
+                    [
+                        'user_id' => $userId,
+                        'action' => 'create',
+                        'resource_type' => 'booking',
+                        'resource_id' => $resourceId,
+                        'attributes' => [
+                            'resource' => $resource,
+                            'resource_type' => $resourceType,
+                            'time_slot' => $timeSlot,
+                            'resource_id' => $resourceId,
+                            'time_slot_id' => $timeSlotId,
+                            'booking_date' => $bookingDate,
+                        ],
+                    ]
+                );
+
+                if (
+                    $this->bookingRepository->hasActiveConflict(
+                        $resourceId,
+                        $timeSlotId
+                    )
+                ) {
+                    return Result::failure(
+                        'Resource is already booked for this time slot.',
+                        'BOOKING_CONFLICT'
+                    );
+                }
+
+                $booking = new Booking(
+                    id: null,
+                    userId: $userId,
+                    resourceId: $resourceId,
+                    timeSlotId: $timeSlotId,
+                    purpose: $purpose,
+                    status: 'pending'
+                );
+
+                $created = $this->bookingRepository->create(
+                    $booking
+                );
+
+                return Result::success(
+                    $created->toArray(),
+                    'Booking created successfully.'
+                );
+            }
         );
     }
 
     /**
-     * Update an existing booking.
+     * Update an existing booking inside one transaction.
      *
      * @param array<string, mixed> $input Booking update input.
      * @return Result Updated booking result.
@@ -218,145 +237,161 @@ final class BookingService implements ServiceInterface
         $bookingDate = trim((string) $data['booking_date']);
         $purpose = trim((string) $data['purpose']);
 
-        $existing = $this->bookingRepository->findById(
-            $bookingId
-        );
-
-        if ($existing === null) {
-            return Result::failure(
-                'Booking not found.',
-                'BOOKING_NOT_FOUND'
-            );
-        }
-
-        if (
-            !in_array(
-                $existing->getStatus(),
-                ['pending', 'approved'],
-                true
-            )
-        ) {
-            return Result::failure(
-                'This booking cannot be updated in its current status.',
-                'BOOKING_UPDATE_NOT_ALLOWED'
-            );
-        }
-
-        $this->policyEngine->enforce(
-            $this->bookingPolicy,
-            [
-                'user_id' => $userId,
-                'action' => 'update',
-                'resource_type' => 'booking',
-                'resource_id' => $bookingId,
-                'resource' => $existing,
-                'attributes' => [
-                    'owner_id' => $existing->getUserId(),
-                    'booking' => $existing,
-                ],
-            ]
-        );
-
-        $resource = $this->resourceRepository->findById(
-            $resourceId
-        );
-
-        if ($resource === null) {
-            return Result::failure(
-                'Resource not found.',
-                'INVALID_RESOURCE'
-            );
-        }
-
-        $resourceType = $this->resourceTypeRepository->findById(
-            $resource->getResourceTypeId()
-        );
-
-        if ($resourceType === null) {
-            return Result::failure(
-                'Resource type not found.',
-                'INVALID_RESOURCE_TYPE'
-            );
-        }
-
-        $timeSlot = $this->timeSlotRepository->findById(
-            $timeSlotId
-        );
-
-        if ($timeSlot === null) {
-            return Result::failure(
-                'Time slot not found.',
-                'INVALID_TIME_SLOT'
-            );
-        }
-
-        if ($timeSlot->getSlotDate() !== $bookingDate) {
-            return Result::failure(
-                'Time slot does not belong to the booking date.',
-                'INVALID_TIME_SLOT'
-            );
-        }
-
-        if (!$timeSlot->isActive()) {
-            return Result::failure(
-                'Time slot is not available.',
-                'TIME_SLOT_INACTIVE'
-            );
-        }
-
-        if (
-            !$resource->isActive()
-            || $resource->getStatus() !== 'available'
-        ) {
-            return Result::failure(
-                'Resource is not available.',
-                'RESOURCE_INACTIVE'
-            );
-        }
-
-        if (
-            $this->bookingRepository->hasActiveConflict(
+        return $this->transaction->run(
+            function () use (
+                $userId,
+                $bookingId,
                 $resourceId,
                 $timeSlotId,
-                $bookingId
-            )
-        ) {
-            return Result::failure(
-                'Resource is already booked for this time slot.',
-                'BOOKING_CONFLICT'
-            );
-        }
+                $bookingDate,
+                $purpose
+            ): Result {
+                $existing = $this->bookingRepository->findByIdForUpdate(
+                    $bookingId
+                );
 
-        $existing->setResourceId($resourceId);
-        $existing->setTimeSlotId($timeSlotId);
-        $existing->setPurpose($purpose);
+                if ($existing === null) {
+                    return Result::failure(
+                        'Booking not found.',
+                        'BOOKING_NOT_FOUND'
+                    );
+                }
 
-        if (!$this->bookingRepository->update($existing)) {
-            return Result::failure(
-                'Booking could not be updated.',
-                'BOOKING_UPDATE_FAILED'
-            );
-        }
+                if (
+                    !in_array(
+                        $existing->getStatus(),
+                        ['pending', 'approved'],
+                        true
+                    )
+                ) {
+                    return Result::failure(
+                        'This booking cannot be updated in its current status.',
+                        'BOOKING_UPDATE_NOT_ALLOWED'
+                    );
+                }
 
-        $updated = $this->bookingRepository->findById(
-            $bookingId
-        );
+                $this->policyEngine->enforce(
+                    $this->bookingPolicy,
+                    [
+                        'user_id' => $userId,
+                        'action' => 'update',
+                        'resource_type' => 'booking',
+                        'resource_id' => $bookingId,
+                        'resource' => $existing,
+                        'attributes' => [
+                            'owner_id' => $existing->getUserId(),
+                            'booking' => $existing,
+                        ],
+                    ]
+                );
 
-        if ($updated === null) {
-            return Result::failure(
-                'Updated booking could not be retrieved.',
-                'BOOKING_NOT_FOUND'
-            );
-        }
+                $this->bookingRepository->lockResourceAndTimeSlot(
+                    $resourceId,
+                    $timeSlotId
+                );
 
-        return Result::success(
-            $updated->toArray(),
-            'Booking updated successfully.'
+                $resource = $this->resourceRepository->findById(
+                    $resourceId
+                );
+
+                if ($resource === null) {
+                    return Result::failure(
+                        'Resource not found.',
+                        'INVALID_RESOURCE'
+                    );
+                }
+
+                $resourceType = $this->resourceTypeRepository->findById(
+                    $resource->getResourceTypeId()
+                );
+
+                if ($resourceType === null) {
+                    return Result::failure(
+                        'Resource type not found.',
+                        'INVALID_RESOURCE_TYPE'
+                    );
+                }
+
+                $timeSlot = $this->timeSlotRepository->findById(
+                    $timeSlotId
+                );
+
+                if ($timeSlot === null) {
+                    return Result::failure(
+                        'Time slot not found.',
+                        'INVALID_TIME_SLOT'
+                    );
+                }
+
+                if ($timeSlot->getSlotDate() !== $bookingDate) {
+                    return Result::failure(
+                        'Time slot does not belong to the booking date.',
+                        'INVALID_TIME_SLOT'
+                    );
+                }
+
+                if (!$timeSlot->isActive()) {
+                    return Result::failure(
+                        'Time slot is not available.',
+                        'TIME_SLOT_INACTIVE'
+                    );
+                }
+
+                if (
+                    !$resource->isActive()
+                    || $resource->getStatus() !== 'available'
+                ) {
+                    return Result::failure(
+                        'Resource is not available.',
+                        'RESOURCE_INACTIVE'
+                    );
+                }
+
+                if (
+                    $this->bookingRepository->hasActiveConflict(
+                        $resourceId,
+                        $timeSlotId,
+                        $bookingId
+                    )
+                ) {
+                    return Result::failure(
+                        'Resource is already booked for this time slot.',
+                        'BOOKING_CONFLICT'
+                    );
+                }
+
+                $existing->setResourceId($resourceId);
+                $existing->setTimeSlotId($timeSlotId);
+                $existing->setPurpose($purpose);
+
+                if (!$this->bookingRepository->update($existing)) {
+                    return Result::failure(
+                        'Booking could not be updated.',
+                        'BOOKING_UPDATE_FAILED'
+                    );
+                }
+
+                $updated = $this->bookingRepository->findByIdForUpdate(
+                    $bookingId
+                );
+
+                if ($updated === null) {
+                    return Result::failure(
+                        'Updated booking could not be retrieved.',
+                        'BOOKING_NOT_FOUND'
+                    );
+                }
+
+                return Result::success(
+                    $updated->toArray(),
+                    'Booking updated successfully.'
+                );
+            }
         );
     }
 
     /**
-     * Cancel an existing booking.
+     * Cancel an existing booking inside one transaction.
      *
      * @param array<string, mixed> $input Booking cancellation input.
      * @return Result Cancellation result.
@@ -375,81 +410,88 @@ final class BookingService implements ServiceInterface
 
         $bookingId = (int) $data['booking_id'];
 
-        $booking = $this->bookingRepository->findById(
-            $bookingId
-        );
+        return $this->transaction->run(
+            function () use (
+                $userId,
+                $bookingId
+            ): Result {
+                $booking = $this->bookingRepository->findByIdForUpdate(
+                    $bookingId
+                );
 
-        if ($booking === null) {
-            return Result::failure(
-                'Booking not found.',
-                'BOOKING_NOT_FOUND'
-            );
-        }
+                if ($booking === null) {
+                    return Result::failure(
+                        'Booking not found.',
+                        'BOOKING_NOT_FOUND'
+                    );
+                }
 
-        $this->policyEngine->enforce(
-            $this->bookingPolicy,
-            [
-                'user_id' => $userId,
-                'action' => 'cancel',
-                'resource_type' => 'booking',
-                'resource_id' => $bookingId,
-                'resource' => $booking,
-                'attributes' => [
-                    'owner_id' => $booking->getUserId(),
-                    'booking' => $booking,
-                ],
-            ]
-        );
+                $this->policyEngine->enforce(
+                    $this->bookingPolicy,
+                    [
+                        'user_id' => $userId,
+                        'action' => 'cancel',
+                        'resource_type' => 'booking',
+                        'resource_id' => $bookingId,
+                        'resource' => $booking,
+                        'attributes' => [
+                            'owner_id' => $booking->getUserId(),
+                            'booking' => $booking,
+                        ],
+                    ]
+                );
 
-        if ($booking->getStatus() === 'cancelled') {
-            return Result::failure(
-                'Booking is already cancelled.',
-                'BOOKING_ALREADY_CANCELLED'
-            );
-        }
+                if ($booking->getStatus() === 'cancelled') {
+                    return Result::failure(
+                        'Booking is already cancelled.',
+                        'BOOKING_ALREADY_CANCELLED'
+                    );
+                }
 
-        if (
-            !in_array(
-                $booking->getStatus(),
-                ['pending', 'approved'],
-                true
-            )
-        ) {
-            return Result::failure(
-                'This booking cannot be cancelled in its current status.',
-                'BOOKING_CANCELLATION_NOT_ALLOWED'
-            );
-        }
+                if (
+                    !in_array(
+                        $booking->getStatus(),
+                        ['pending', 'approved'],
+                        true
+                    )
+                ) {
+                    return Result::failure(
+                        'This booking cannot be cancelled in its current status.',
+                        'BOOKING_CANCELLATION_NOT_ALLOWED'
+                    );
+                }
 
-        $cancelledAt = (new DateTimeImmutable())
-            ->format('Y-m-d H:i:s');
+                $cancelledAt = (new DateTimeImmutable())
+                    ->format('Y-m-d H:i:s');
 
-        if (
-            !$this->bookingRepository->cancel(
-                $bookingId,
-                $cancelledAt
-            )
-        ) {
-            return Result::failure(
-                'Booking could not be cancelled.',
-                'BOOKING_CANCELLATION_FAILED'
-            );
-        }
+                if (
+                    !$this->bookingRepository->cancel(
+                        $bookingId,
+                        $cancelledAt
+                    )
+                ) {
+                    return Result::failure(
+                        'Booking could not be cancelled.',
+                        'BOOKING_CANCELLATION_FAILED'
+                    );
+                }
 
-        $cancelled = $this->bookingRepository->findById(
-            $bookingId
-        );
+                $cancelled = $this->bookingRepository->findByIdForUpdate(
+                    $bookingId
+                );
 
-        if ($cancelled === null) {
-            return Result::failure(
-                'Cancelled booking could not be retrieved.',
-                'BOOKING_NOT_FOUND'
-            );
-        }
+                if ($cancelled === null) {
+                    return Result::failure(
+                        'Cancelled booking could not be retrieved.',
+                        'BOOKING_NOT_FOUND'
+                    );
+                }
 
-        return Result::success(
-            $cancelled->toArray(),
-            'Booking cancelled successfully.'
+                return Result::success(
+                    $cancelled->toArray(),
+                    'Booking cancelled successfully.'
+                );
+            }
         );
     }
 
@@ -530,9 +572,6 @@ final class BookingService implements ServiceInterface
 
     /**
      * Search bookings using filters, search, sorting and pagination.
-     *
-     * Ordinary users are automatically restricted to their own bookings.
-     * Supervisors and administrators may search across booking records.
      *
      * @param array<string, mixed> $input Search input.
      * @return Result Booking search result.

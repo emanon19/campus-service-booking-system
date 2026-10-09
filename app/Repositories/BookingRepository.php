@@ -500,4 +500,66 @@ final class BookingRepository extends BaseRepository
 
         return implode(', ', $parts);
     }
+
+        /**
+     * Find a booking by ID and lock its row for update.
+     *
+     * @param int $id Booking identifier.
+     * @return Booking|null Locked booking or null when not found.
+     */
+    public function findByIdForUpdate(int $id): ?Booking
+    {
+        $row = $this->fetchOne(
+            'SELECT
+                id,
+                user_id,
+                resource_id,
+                time_slot_id,
+                purpose,
+                status,
+                created_at,
+                updated_at,
+                cancelled_at
+             FROM bookings
+             WHERE id = :id
+             LIMIT 1
+             FOR UPDATE',
+            [
+                'id' => $id,
+            ]
+        );
+
+        return $row !== null
+            ? Booking::fromArray($row)
+            : null;
+    }
+
+    /**
+     * Lock the resource and time-slot rows used by a booking operation.
+     *
+     * Locking both rows serializes concurrent operations targeting the
+     * same resource/time-slot pair before conflict detection.
+     *
+     * @param int $resourceId Resource identifier.
+     * @param int $timeSlotId Time-slot identifier.
+     */
+    public function lockResourceAndTimeSlot(
+        int $resourceId,
+        int $timeSlotId
+    ): void {
+        $this->fetchAll(
+            'SELECT
+                r.id AS resource_id,
+                ts.id AS time_slot_id
+             FROM resources r
+             CROSS JOIN time_slots ts
+             WHERE r.id = :resource_id
+               AND ts.id = :time_slot_id
+             FOR UPDATE OF r, ts',
+            [
+                'resource_id' => $resourceId,
+                'time_slot_id' => $timeSlotId,
+            ]
+        );
+    }
 }
