@@ -12,7 +12,8 @@ use InvalidArgumentException;
 
 final class BookingLimitPolicy extends AbstractPolicy
 {
-    public const MAX_PEAK_BOOKINGS_PER_USER = 'max_peak_bookings_per_user_per_week';
+    public const MAX_PEAK_BOOKINGS_PER_USER =
+        'max_peak_bookings_per_user_per_week';
 
     public function __construct(
         private readonly PolicyRepository $policyRepository,
@@ -22,9 +23,6 @@ final class BookingLimitPolicy extends AbstractPolicy
 
     /**
      * Evaluate whether the user may create another peak-hour booking.
-     *
-     * Peak status and the current booking count are derived from
-     * server-side booking/time-slot data.
      *
      * @param AuthorizationContext $context Authorization context.
      */
@@ -38,6 +36,43 @@ final class BookingLimitPolicy extends AbstractPolicy
             );
         }
 
+        return $this->allowsBooking(
+            $context->userId(),
+            $timeSlot
+        );
+    }
+
+    /**
+     * Evaluate a booking update against the owner's weekly limit.
+     *
+     * @param int $userId Booking owner identifier.
+     * @param TimeSlot $timeSlot Target time slot.
+     * @param int $excludeBookingId Existing booking identifier.
+     */
+    public function canUpdate(
+        int $userId,
+        TimeSlot $timeSlot,
+        int $excludeBookingId
+    ): bool {
+        return $this->allowsBooking(
+            $userId,
+            $timeSlot,
+            $excludeBookingId
+        );
+    }
+
+    /**
+     * Check the weekly limit, optionally excluding an existing booking.
+     *
+     * @param int $userId Booking owner identifier.
+     * @param TimeSlot $timeSlot Target time slot.
+     * @param int|null $excludeBookingId Existing booking to exclude.
+     */
+    private function allowsBooking(
+        int $userId,
+        TimeSlot $timeSlot,
+        ?int $excludeBookingId = null
+    ): bool {
         if (!$timeSlot->isPeak()) {
             return true;
         }
@@ -53,17 +88,18 @@ final class BookingLimitPolicy extends AbstractPolicy
             );
         }
 
-        $currentCount = $this->bookingRepository
-            ->countActivePeakBookingsForUserInWeek(
-                $context->userId(),
-                $slotDate
-            );
-
         $limit = $this->getConfiguredLimit();
 
         if ($limit === null) {
             return false;
         }
+
+        $currentCount =
+            $this->bookingRepository->countActivePeakBookingsForUserInWeek(
+                $userId,
+                $slotDate,
+                $excludeBookingId
+            );
 
         return $currentCount < $limit;
     }
@@ -88,8 +124,7 @@ final class BookingLimitPolicy extends AbstractPolicy
         if (!ctype_digit($value)) {
             throw new InvalidArgumentException(
                 "Invalid limit configured for policy '" .
-                self::MAX_PEAK_BOOKINGS_PER_USER .
-                "'."
+                self::MAX_PEAK_BOOKINGS_PER_USER . "'."
             );
         }
 

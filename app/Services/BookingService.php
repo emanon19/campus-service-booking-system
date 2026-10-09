@@ -12,13 +12,13 @@ use App\Repositories\BookingRepository;
 use App\Repositories\ResourceRepositoryInterface;
 use App\Repositories\ResourceTypeRepositoryInterface;
 use App\Repositories\TimeSlotRepository;
+use App\Support\BookingStatus;
 use App\Support\SearchCriteria;
 use App\Support\Transaction;
 use App\Validators\BookingValidator;
 use DateTimeImmutable;
 use InvalidArgumentException;
-
-use App\Support\BookingStatus;
+use RuntimeException;
 
 final class BookingService implements ServiceInterface
 {
@@ -36,14 +36,6 @@ final class BookingService implements ServiceInterface
 
     /**
      * Execute a booking use case.
-     *
-     * Supported actions:
-     * - create
-     * - update
-     * - cancel
-     * - get
-     * - user_list
-     * - search
      *
      * @param array<string, mixed> $input Service input.
      * @return Result Service result.
@@ -201,9 +193,7 @@ final class BookingService implements ServiceInterface
                     status: 'pending'
                 );
 
-                $created = $this->bookingRepository->create(
-                    $booking
-                );
+                $created = $this->bookingRepository->create($booking);
 
                 return Result::success(
                     $created->toArray(),
@@ -215,6 +205,8 @@ final class BookingService implements ServiceInterface
 
     /**
      * Update an existing booking inside one transaction.
+     *
+     * Lock order: user, booking, then target resource and time slot.
      *
      * @param array<string, mixed> $input Booking update input.
      * @return Result Updated booking result.
@@ -250,6 +242,21 @@ final class BookingService implements ServiceInterface
                 $bookingDate,
                 $purpose
             ): Result {
+                $initial = $this->bookingRepository->findById(
+                    $bookingId
+                );
+
+                if ($initial === null) {
+                    return Result::failure(
+                        'Booking not found.',
+                        'BOOKING_NOT_FOUND'
+                    );
+                }
+
+                $this->bookingRepository->lockUserForBooking(
+                    $initial->getUserId()
+                );
+
                 $existing = $this->bookingRepository->findByIdForUpdate(
                     $bookingId
                 );
@@ -258,6 +265,12 @@ final class BookingService implements ServiceInterface
                     return Result::failure(
                         'Booking not found.',
                         'BOOKING_NOT_FOUND'
+                    );
+                }
+
+                if ($existing->getUserId() !== $initial->getUserId()) {
+                    throw new RuntimeException(
+                        'Booking owner changed during update.'
                     );
                 }
 
@@ -273,21 +286,6 @@ final class BookingService implements ServiceInterface
                         'BOOKING_UPDATE_NOT_ALLOWED'
                     );
                 }
-
-                $this->policyEngine->enforce(
-                    $this->bookingPolicy,
-                    [
-                        'user_id' => $userId,
-                        'action' => 'update',
-                        'resource_type' => 'booking',
-                        'resource_id' => $bookingId,
-                        'resource' => $existing,
-                        'attributes' => [
-                            'owner_id' => $existing->getUserId(),
-                            'booking' => $existing,
-                        ],
-                    ]
-                );
 
                 $this->bookingRepository->lockResourceAndTimeSlot(
                     $resourceId,
@@ -350,6 +348,28 @@ final class BookingService implements ServiceInterface
                         'RESOURCE_INACTIVE'
                     );
                 }
+
+                $this->policyEngine->enforce(
+                    $this->bookingPolicy,
+                    [
+                        'user_id' => $userId,
+                        'action' => 'update',
+                        'resource_type' => 'booking',
+                        'resource_id' => $bookingId,
+                        'resource' => $existing,
+                        'attributes' => [
+                            'owner_id' => $existing->getUserId(),
+                            'booking_id' => $bookingId,
+                            'booking' => $existing,
+                            'resource' => $resource,
+                            'resource_type' => $resourceType,
+                            'time_slot' => $timeSlot,
+                            'resource_id' => $resourceId,
+                            'time_slot_id' => $timeSlotId,
+                            'booking_date' => $bookingDate,
+                        ],
+                    ]
+                );
 
                 if (
                     $this->bookingRepository->hasActiveConflict(
@@ -415,10 +435,7 @@ final class BookingService implements ServiceInterface
         $bookingId = (int) $data['booking_id'];
 
         return $this->transaction->run(
-            function () use (
-                $userId,
-                $bookingId
-            ): Result {
+            function () use ($userId, $bookingId): Result {
                 $booking = $this->bookingRepository->findByIdForUpdate(
                     $bookingId
                 );
@@ -517,9 +534,7 @@ final class BookingService implements ServiceInterface
             $input['user_id'] ?? null
         );
 
-        $booking = $this->bookingRepository->findById(
-            $bookingId
-        );
+        $booking = $this->bookingRepository->findById($bookingId);
 
         if ($booking === null) {
             return Result::failure(
@@ -561,14 +576,11 @@ final class BookingService implements ServiceInterface
             $input['user_id'] ?? null
         );
 
-        $bookings = $this->bookingRepository->findByUserId(
-            $userId
-        );
+        $bookings = $this->bookingRepository->findByUserId($userId);
 
         return Result::success(
             array_map(
-                static fn (Booking $booking): array =>
-                    $booking->toArray(),
+                static fn (Booking $booking): array => $booking->toArray(),
                 $bookings
             ),
             'User bookings retrieved successfully.'
@@ -661,19 +673,13 @@ final class BookingService implements ServiceInterface
             search: $search
         );
 
-        $bookings = $this->bookingRepository->search(
-            $criteria
-        );
-
-        $total = $this->bookingRepository->count(
-            $criteria
-        );
+        $bookings = $this->bookingRepository->search($criteria);
+        $total = $this->bookingRepository->count($criteria);
 
         return Result::success(
             [
                 'items' => array_map(
-                    static fn (Booking $booking): array =>
-                        $booking->toArray(),
+                    static fn (Booking $booking): array => $booking->toArray(),
                     $bookings
                 ),
                 'total' => $total,
@@ -692,10 +698,7 @@ final class BookingService implements ServiceInterface
      */
     private function requireUserId(mixed $value): int
     {
-        return $this->requirePositiveId(
-            $value,
-            'User ID'
-        );
+        return $this->requirePositiveId($value, 'User ID');
     }
 
     /**
@@ -711,10 +714,7 @@ final class BookingService implements ServiceInterface
     ): int {
         if (
             !is_int($value)
-            && !(
-                is_string($value)
-                && ctype_digit($value)
-            )
+            && !(is_string($value) && ctype_digit($value))
         ) {
             throw new InvalidArgumentException(
                 "{$label} must be a positive integer."
@@ -747,10 +747,7 @@ final class BookingService implements ServiceInterface
     ): int {
         if (
             !is_int($value)
-            && !(
-                is_string($value)
-                && ctype_digit($value)
-            )
+            && !(is_string($value) && ctype_digit($value))
         ) {
             throw new InvalidArgumentException(
                 "{$label} must be an integer."
@@ -759,11 +756,7 @@ final class BookingService implements ServiceInterface
 
         $number = (int) $value;
 
-        if (
-            $allowZero
-                ? $number < 1
-                : $number < 0
-        ) {
+        if ($allowZero ? $number < 1 : $number < 0) {
             throw new InvalidArgumentException(
                 $allowZero
                     ? "{$label} must be greater than zero."
