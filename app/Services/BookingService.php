@@ -203,7 +203,7 @@ final class BookingService implements ServiceInterface
                 $created = $this->bookingRepository->create($booking);
 
                 return Result::success(
-                    $created->toArray(),
+                    $this->serializeBooking($created),
                     'Booking created successfully.'
                 );
             }
@@ -414,7 +414,7 @@ final class BookingService implements ServiceInterface
                 }
 
                 return Result::success(
-                    $updated->toArray(),
+                    $this->serializeBooking($updated),
                     'Booking updated successfully.'
                 );
             }
@@ -517,7 +517,7 @@ final class BookingService implements ServiceInterface
                 }
 
                 return Result::success(
-                    $cancelled->toArray(),
+                    $this->serializeBooking($cancelled),
                     'Booking cancelled successfully.'
                 );
             }
@@ -566,7 +566,7 @@ final class BookingService implements ServiceInterface
         );
 
         return Result::success(
-            $booking->toArray(),
+            $this->serializeBooking($booking),
             'Booking retrieved successfully.'
         );
     }
@@ -587,7 +587,8 @@ final class BookingService implements ServiceInterface
 
         return Result::success(
             array_map(
-                static fn (Booking $booking): array => $booking->toArray(),
+                fn (Booking $booking): array =>
+                    $this->serializeBooking($booking),
                 $bookings
             ),
             'User bookings retrieved successfully.'
@@ -595,7 +596,7 @@ final class BookingService implements ServiceInterface
     }
 
     /**
-     * Search bookings using filters, search, sorting and pagination.
+     * Search bookings using filters, free-text search, sorting and pagination.
      *
      * @param array<string, mixed> $input Search input.
      * @return Result Booking search result.
@@ -686,7 +687,8 @@ final class BookingService implements ServiceInterface
         return Result::success(
             [
                 'items' => array_map(
-                    static fn (Booking $booking): array => $booking->toArray(),
+                    fn (Booking $booking): array =>
+                        $this->serializeBooking($booking),
                     $bookings
                 ),
                 'total' => $total,
@@ -695,6 +697,63 @@ final class BookingService implements ServiceInterface
             ],
             'Bookings retrieved successfully.'
         );
+    }
+
+    /**
+     * Add resource and time-slot information to a booking API response.
+     *
+     * @param Booking $booking Booking to serialize.
+     * @return array<string, mixed> Enriched booking data.
+     */
+    private function serializeBooking(Booking $booking): array
+    {
+        $data = $booking->toArray();
+
+        $resource = $this->resourceRepository->findById(
+            $booking->getResourceId()
+        );
+
+        if ($resource !== null) {
+            $resourceData = $resource->toArray();
+
+            $data['resource'] = $resourceData;
+            $data['resource_details'] = $resourceData;
+            $data['resource_name'] = $resource->getName();
+        } else {
+            $data['resource'] = null;
+            $data['resource_details'] = null;
+            $data['resource_name'] = null;
+        }
+
+        $timeSlot = $this->timeSlotRepository->findById(
+            $booking->getTimeSlotId()
+        );
+
+        if ($timeSlot !== null) {
+            $slotDate = $timeSlot->getSlotDate();
+            $startTime = $timeSlot->getStartTime();
+            $endTime = $timeSlot->getEndTime();
+
+            $data['time_slot'] = [
+                'id' => $booking->getTimeSlotId(),
+                'slot_date' => $slotDate,
+                'start_time' => $startTime,
+                'end_time' => $endTime,
+            ];
+
+            $data['slot_date'] = $slotDate;
+            $data['booking_date'] = $slotDate;
+            $data['start_time'] = $startTime;
+            $data['end_time'] = $endTime;
+        } else {
+            $data['time_slot'] = null;
+            $data['slot_date'] = null;
+            $data['booking_date'] = null;
+            $data['start_time'] = null;
+            $data['end_time'] = null;
+        }
+
+        return $data;
     }
 
     /**
