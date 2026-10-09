@@ -918,7 +918,13 @@
      * @returns {string} Booking API URL.
      */
     function getBookingApiUrl() {
-        return elements.page?.dataset.bookingsApiUrl || '/api/bookings';
+        if (elements.page?.dataset.bookingsApiUrl) {
+            return elements.page.dataset.bookingsApiUrl;
+        }
+
+        const appBaseUrl = '/ins3064/finalterm/campus-booking/public';
+
+        return appBaseUrl + '/api/bookings';
     }
 
     /**
