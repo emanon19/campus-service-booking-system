@@ -11,6 +11,7 @@ use App\Controllers\TimeSlotController;
 use App\Core\Router;
 use App\Middleware\AuthMiddleware;
 use App\Middleware\CsrfMiddleware;
+use App\Controllers\AvailabilityController;
 
 /**
  * Register API routes.
@@ -22,6 +23,7 @@ use App\Middleware\CsrfMiddleware;
  * @param ResourceController $resourceController Resource controller.
  * @param TimeSlotController $timeSlotController Time slot controller.
  * @param PolicyController $policyController Policy controller.
+ * @param AvailabilityController $availabilityController Availability controller.
  * @param AuthMiddleware $authMiddleware Authentication middleware.
  * @param CsrfMiddleware $csrfMiddleware CSRF middleware.
  */
@@ -33,6 +35,7 @@ return static function (
     ResourceController $resourceController,
     TimeSlotController $timeSlotController,
     PolicyController $policyController,
+    AvailabilityController $availabilityController,
     AuthMiddleware $authMiddleware,
     CsrfMiddleware $csrfMiddleware
 ): void {
@@ -264,6 +267,12 @@ return static function (
             $authMiddleware,
             $csrfMiddleware,
         ]
+    );
+
+    $router->get(
+        '/api/availability',
+        [$availabilityController, 'check'],
+        [$authMiddleware]
     );
 
     $router->get(

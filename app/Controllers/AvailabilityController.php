@@ -13,25 +13,28 @@ final class AvailabilityController extends Controller
 {
     public function __construct(
         Request $request,
-        private readonly AvailabilityService $service
+        private readonly AvailabilityService $availabilityService
     ) {
         parent::__construct($request);
     }
 
     /**
-     * Check resource availability.
+     * Check resource availability for the requested time slot.
      *
      * @param Request $request Current HTTP request.
-     * @return Response API response.
+     * @return Response JSON availability response.
      */
     public function check(Request $request): Response
     {
-        $input = $request->query();
-
-        $input['user_id'] = $this->authenticatedUserId();
+        $input = [
+            'resource_id' => $request->query('resource_id'),
+            'time_slot_id' => $request->query('time_slot_id'),
+            'booking_date' => $request->query('booking_date'),
+            'user_id' => $this->authenticatedUserId(),
+        ];
 
         return Response::fromResult(
-            $this->service->execute($input)
+            $this->availabilityService->execute($input)
         );
     }
 

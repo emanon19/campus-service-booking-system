@@ -45,6 +45,12 @@ use App\Repositories\PolicyRepository;
 use App\Services\PolicyService;
 use App\Validators\PolicyValidator;
 
+use App\Controllers\AvailabilityController;
+use App\Repositories\AvailabilityRepository;
+use App\Policies\BookingPolicy;
+use App\Services\AvailabilityService;
+use App\Validators\AvailabilityValidator;
+
 require dirname(__DIR__) . '/vendor/autoload.php';
 
 $app = Application::getInstance();
@@ -168,6 +174,27 @@ $timeSlotController = new TimeSlotController(
     $timeSlotService
 );
 
+$availabilityRepository = new AvailabilityRepository();
+$availabilityValidator = new AvailabilityValidator();
+
+$bookingPolicy = new BookingPolicy(
+    $authorizationService
+);
+
+$availabilityService = new AvailabilityService(
+    $availabilityRepository,
+    $resourceRepository,
+    $timeSlotRepository,
+    $availabilityValidator,
+    $policyEngine,
+    $bookingPolicy
+);
+
+$availabilityController = new AvailabilityController(
+    $request,
+    $availabilityService
+);
+
 $policyRepository = new PolicyRepository();
 $policyValidator = new PolicyValidator();
 $adminPolicy = new AdminPolicy(
@@ -205,6 +232,7 @@ $registerApiRoutes(
     $resourceController,
     $timeSlotController,
     $policyController,
+    $availabilityController,
     $authMiddleware,
     $csrfMiddleware
 );
