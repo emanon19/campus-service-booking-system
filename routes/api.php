@@ -14,6 +14,8 @@ use App\Middleware\CsrfMiddleware;
 use App\Controllers\AvailabilityController;
 use App\Controllers\BookingController;
 
+use App\Controllers\BookingApprovalController;
+
 /**
  * Register API routes.
  *
@@ -26,6 +28,7 @@ use App\Controllers\BookingController;
  * @param PolicyController $policyController Policy controller.
  * @param AvailabilityController $availabilityController Availability controller.
  * @param BookingController $bookingController Booking controller.
+ * @param BookingApprovalController $bookingApprovalController Booking approval controller.
  * @param AuthMiddleware $authMiddleware Authentication middleware.
  * @param CsrfMiddleware $csrfMiddleware CSRF middleware.
  */
@@ -39,6 +42,7 @@ return static function (
     PolicyController $policyController,
     AvailabilityController $availabilityController,
     BookingController $bookingController,
+    BookingApprovalController $bookingApprovalController,
     AuthMiddleware $authMiddleware,
     CsrfMiddleware $csrfMiddleware
 ): void {
@@ -317,6 +321,24 @@ return static function (
     $router->patch(
         '/api/bookings/{id}/cancel',
         [$bookingController, 'cancel'],
+        [
+            $authMiddleware,
+            $csrfMiddleware,
+        ]
+    );
+
+    $router->post(
+        '/api/approvals/{id}/approve',
+        [$bookingApprovalController, 'approve'],
+        [
+            $authMiddleware,
+            $csrfMiddleware,
+        ]
+    );
+
+    $router->post(
+        '/api/approvals/{id}/reject',
+        [$bookingApprovalController, 'reject'],
         [
             $authMiddleware,
             $csrfMiddleware,

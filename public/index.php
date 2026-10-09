@@ -63,6 +63,15 @@ use App\Events\BookingUpdated;
 use App\Events\EventDispatcher;
 use App\Observers\BookingObserver;
 
+use App\Controllers\BookingApprovalController;
+use App\Events\BookingApproved;
+use App\Events\BookingRejected;
+use App\Policies\ApprovalPolicy;
+use App\Repositories\BookingApprovalRepository;
+use App\Repositories\BookingStatusHistoryRepository;
+use App\Services\BookingApprovalService;
+use App\Validators\ApprovalValidator;
+
 require dirname(__DIR__) . '/vendor/autoload.php';
 
 $app = Application::getInstance();
@@ -241,6 +250,30 @@ $bookingController = new BookingController(
     $bookingService
 );
 
+$bookingApprovalRepository = new BookingApprovalRepository();
+$bookingStatusHistoryRepository = new BookingStatusHistoryRepository();
+$approvalValidator = new ApprovalValidator();
+
+$approvalPolicy = new ApprovalPolicy(
+    $authorizationService
+);
+
+$bookingApprovalService = new BookingApprovalService(
+    $bookingRepository,
+    $bookingApprovalRepository,
+    $bookingStatusHistoryRepository,
+    $approvalValidator,
+    $policyEngine,
+    $approvalPolicy,
+    new Transaction(),
+    $eventDispatcher
+);
+
+$bookingApprovalController = new BookingApprovalController(
+    $request,
+    $bookingApprovalService
+);
+
 $policyRepository = new PolicyRepository();
 $policyValidator = new PolicyValidator();
 $adminPolicy = new AdminPolicy(
@@ -280,6 +313,7 @@ $registerApiRoutes(
     $policyController,
     $availabilityController,
     $bookingController,
+    $bookingApprovalController,
     $authMiddleware,
     $csrfMiddleware
 );
