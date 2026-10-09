@@ -51,6 +51,11 @@ use App\Policies\BookingPolicy;
 use App\Services\AvailabilityService;
 use App\Validators\AvailabilityValidator;
 
+use App\Controllers\BookingController;
+use App\Repositories\BookingRepository;
+use App\Support\Transaction;
+use App\Validators\BookingValidator;
+
 require dirname(__DIR__) . '/vendor/autoload.php';
 
 $app = Application::getInstance();
@@ -195,6 +200,25 @@ $availabilityController = new AvailabilityController(
     $availabilityService
 );
 
+$bookingRepository = new BookingRepository();
+$bookingValidator = new BookingValidator();
+
+$bookingService = new \App\Services\BookingService(
+    $bookingRepository,
+    $resourceRepository,
+    $resourceTypeRepository,
+    $timeSlotRepository,
+    $bookingValidator,
+    $policyEngine,
+    $bookingPolicy,
+    new Transaction()
+);
+
+$bookingController = new BookingController(
+    $request,
+    $bookingService
+);
+
 $policyRepository = new PolicyRepository();
 $policyValidator = new PolicyValidator();
 $adminPolicy = new AdminPolicy(
@@ -233,6 +257,7 @@ $registerApiRoutes(
     $timeSlotController,
     $policyController,
     $availabilityController,
+    $bookingController,
     $authMiddleware,
     $csrfMiddleware
 );

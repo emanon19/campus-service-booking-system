@@ -12,6 +12,7 @@ use App\Core\Router;
 use App\Middleware\AuthMiddleware;
 use App\Middleware\CsrfMiddleware;
 use App\Controllers\AvailabilityController;
+use App\Controllers\BookingController;
 
 /**
  * Register API routes.
@@ -24,6 +25,7 @@ use App\Controllers\AvailabilityController;
  * @param TimeSlotController $timeSlotController Time slot controller.
  * @param PolicyController $policyController Policy controller.
  * @param AvailabilityController $availabilityController Availability controller.
+ * @param BookingController $bookingController Booking controller.
  * @param AuthMiddleware $authMiddleware Authentication middleware.
  * @param CsrfMiddleware $csrfMiddleware CSRF middleware.
  */
@@ -36,6 +38,7 @@ return static function (
     TimeSlotController $timeSlotController,
     PolicyController $policyController,
     AvailabilityController $availabilityController,
+    BookingController $bookingController,
     AuthMiddleware $authMiddleware,
     CsrfMiddleware $csrfMiddleware
 ): void {
@@ -273,6 +276,51 @@ return static function (
         '/api/availability',
         [$availabilityController, 'check'],
         [$authMiddleware]
+    );
+
+        $router->get(
+        '/api/bookings',
+        [$bookingController, 'index'],
+        [$authMiddleware]
+    );
+
+    $router->get(
+        '/api/bookings/mine',
+        [$bookingController, 'mine'],
+        [$authMiddleware]
+    );
+
+    $router->get(
+        '/api/bookings/{id}',
+        [$bookingController, 'show'],
+        [$authMiddleware]
+    );
+
+    $router->post(
+        '/api/bookings',
+        [$bookingController, 'store'],
+        [
+            $authMiddleware,
+            $csrfMiddleware,
+        ]
+    );
+
+    $router->put(
+        '/api/bookings/{id}',
+        [$bookingController, 'update'],
+        [
+            $authMiddleware,
+            $csrfMiddleware,
+        ]
+    );
+
+    $router->patch(
+        '/api/bookings/{id}/cancel',
+        [$bookingController, 'cancel'],
+        [
+            $authMiddleware,
+            $csrfMiddleware,
+        ]
     );
 
     $router->get(
