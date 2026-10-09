@@ -113,10 +113,10 @@ assertContract(
 );
 
 assertContract(
-    'Service returns BOOKED result.',
+    'Service returns BOOKING_CONFLICT result.',
     str_contains(
         $sources['service'],
-        'BOOKED'
+        'BOOKING_CONFLICT'
     )
 );
 
