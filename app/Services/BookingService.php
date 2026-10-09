@@ -129,6 +129,13 @@ final class BookingService implements ServiceInterface
                     );
                 }
 
+                if (!$resourceType->isActive()) {
+                    return Result::failure(
+                        'Resource type is not available.',
+                        'RESOURCE_TYPE_INACTIVE'
+                    );
+                }
+
                 $timeSlot = $this->timeSlotRepository->findById(
                     $timeSlotId
                 );
