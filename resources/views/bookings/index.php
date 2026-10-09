@@ -14,6 +14,7 @@ $apiUrl = static fn (string $path): string =>
     data-base-url="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>"
     data-api-url="<?= htmlspecialchars($apiUrl('bookings'), ENT_QUOTES, 'UTF-8') ?>"
     data-availability-api-url="<?= htmlspecialchars($apiUrl('availability'), ENT_QUOTES, 'UTF-8') ?>"
+    data-my-bookings-api-url="<?= htmlspecialchars($apiUrl('bookings/mine'), ENT_QUOTES, 'UTF-8') ?>"
 >
     <div
         id="resourcesPage"
@@ -124,9 +125,7 @@ $apiUrl = static fn (string $path): string =>
             </div>
 
             <div class="mt-4">
-                <label class="form-label">
-                    Available time slots
-                </label>
+                <label class="form-label">Available time slots</label>
                 <input
                     type="hidden"
                     id="booking-time-slot-id"
@@ -227,3 +226,148 @@ $apiUrl = static fn (string $path): string =>
         </div>
     </section>
 </section>
+
+<div
+    class="modal fade"
+    id="editBookingModal"
+    tabindex="-1"
+    aria-labelledby="edit-booking-heading"
+    aria-hidden="true"
+>
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <form id="edit-booking-form" novalidate>
+                <div class="modal-header">
+                    <h2 class="modal-title h5" id="edit-booking-heading">
+                        Edit booking
+                    </h2>
+                    <button
+                        type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="Close"
+                    ></button>
+                </div>
+
+                <div class="modal-body">
+                    <div
+                        id="edit-booking-feedback"
+                        class="alert d-none"
+                        role="status"
+                        aria-live="polite"
+                    ></div>
+
+                    <input type="hidden" id="edit-booking-id">
+
+                    <div class="row g-3">
+                        <div class="col-12 col-md-6">
+                            <label
+                                for="edit-booking-resource"
+                                class="form-label"
+                            >
+                                Resource
+                            </label>
+                            <select
+                                id="edit-booking-resource"
+                                name="resource_id"
+                                class="form-select"
+                                required
+                            >
+                                <option value="">Select a resource</option>
+                            </select>
+                            <div class="invalid-feedback">
+                                Please select a resource.
+                            </div>
+                        </div>
+
+                        <div class="col-12 col-md-6">
+                            <label
+                                for="edit-booking-date"
+                                class="form-label"
+                            >
+                                Booking date
+                            </label>
+                            <input
+                                type="date"
+                                id="edit-booking-date"
+                                name="booking_date"
+                                class="form-control"
+                                min="<?= htmlspecialchars($today, ENT_QUOTES, 'UTF-8') ?>"
+                                required
+                            >
+                            <div class="invalid-feedback">
+                                Please select a valid booking date.
+                            </div>
+                        </div>
+
+                        <div class="col-12">
+                            <label
+                                for="edit-booking-purpose"
+                                class="form-label"
+                            >
+                                Purpose
+                            </label>
+                            <textarea
+                                id="edit-booking-purpose"
+                                name="purpose"
+                                class="form-control"
+                                rows="3"
+                                maxlength="1000"
+                                required
+                            ></textarea>
+                            <div class="invalid-feedback">
+                                Enter a purpose of up to 1,000 characters.
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mt-4">
+                        <label class="form-label">Available time slots</label>
+                        <input
+                            type="hidden"
+                            id="edit-booking-time-slot-id"
+                            name="time_slot_id"
+                        >
+                        <div
+                            id="edit-booking-time-slots"
+                            class="booking-time-slots"
+                            aria-label="Available time slots"
+                            aria-live="polite"
+                        ></div>
+                        <div
+                            id="edit-booking-time-slot-feedback"
+                            class="invalid-feedback"
+                        >
+                            Please select an available time slot.
+                        </div>
+                    </div>
+
+                    <div
+                        id="edit-booking-availability-feedback"
+                        class="alert d-none mt-3 mb-0"
+                        role="status"
+                        aria-live="polite"
+                    ></div>
+                </div>
+
+                <div class="modal-footer">
+                    <button
+                        type="button"
+                        class="btn btn-outline-secondary"
+                        data-bs-dismiss="modal"
+                    >
+                        Close
+                    </button>
+                    <button
+                        type="submit"
+                        id="submit-edit-booking"
+                        class="btn btn-primary"
+                        disabled
+                    >
+                        Save changes
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
