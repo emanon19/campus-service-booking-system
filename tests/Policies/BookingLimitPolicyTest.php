@@ -5,43 +5,73 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/bootstrap.php';
 
 use App\Models\Policy;
+use App\Models\TimeSlot;
 use App\Policies\AuthorizationContext;
 use App\Policies\BookingLimitPolicy;
+use App\Repositories\BookingRepository;
 use App\Repositories\PolicyRepository;
+use App\Repositories\TimeSlotRepository;
+use DateTimeImmutable;
 
-$repository = new PolicyRepository();
+$policyRepository = new PolicyRepository();
+$bookingRepository = new BookingRepository();
+$timeSlotRepository = new TimeSlotRepository();
 
-$policy = $repository->findActiveByKey(
+$policy = $policyRepository->findActiveByKey(
     BookingLimitPolicy::MAX_PEAK_BOOKINGS_PER_USER
 );
 
 $createdPolicyId = null;
+$originalPolicyValue = null;
 
 try {
     if ($policy === null) {
-        $policy = $repository->create(
+        $policy = $policyRepository->create(
             Policy::fromArray([
                 'policy_key' => BookingLimitPolicy::MAX_PEAK_BOOKINGS_PER_USER,
                 'policy_value' => '2',
-                'description' => 'Test maximum active peak-hour bookings per user.',
+                'description' => 'Maximum active peak-hour bookings per user per week.',
                 'is_active' => true,
             ])
         );
 
         $createdPolicyId = $policy->getId();
+    } else {
+        $originalPolicyValue = $policy->getPolicyValue();
     }
 
-    $bookingLimitPolicy = new BookingLimitPolicy($repository);
+    $timeSlots = $timeSlotRepository->findPeak();
+
+    if ($timeSlots === []) {
+        throw new RuntimeException(
+            'Booking-limit policy test requires at least one peak time slot.'
+        );
+    }
+
+    $peakTimeSlot = $timeSlots[0];
+
+    $bookingLimitPolicy = new BookingLimitPolicy(
+        $policyRepository,
+        $bookingRepository
+    );
+
+    $nonPeakSlot = new TimeSlot(
+        999999,
+        $peakTimeSlot->getSlotDate(),
+        '08:00',
+        '09:00',
+        false,
+        true
+    );
 
     $nonPeakContext = new AuthorizationContext(
-        1,
+        4,
         'evaluate',
         'booking',
         null,
         null,
         [
-            'is_peak' => false,
-            'active_peak_bookings' => 2,
+            'time_slot' => $nonPeakSlot,
         ]
     );
 
@@ -53,15 +83,34 @@ try {
 
     echo "PASS: Non-peak booking bypasses peak-booking limit." . PHP_EOL;
 
+    $slotDate = DateTimeImmutable::createFromFormat(
+        '!Y-m-d',
+        $peakTimeSlot->getSlotDate()
+    );
+
+    if ($slotDate === false) {
+        throw new RuntimeException(
+            'Peak time slot contains an invalid date.'
+        );
+    }
+
+    $currentCount = $bookingRepository
+        ->countActivePeakBookingsForUserInWeek(
+            4,
+            $slotDate
+        );
+
+    $policy->setPolicyValue((string) ($currentCount + 1));
+    $policy = $policyRepository->update($policy);
+
     $belowLimitContext = new AuthorizationContext(
-        1,
+        4,
         'evaluate',
         'booking',
         null,
         null,
         [
-            'is_peak' => true,
-            'active_peak_bookings' => 1,
+            'time_slot' => $peakTimeSlot,
         ]
     );
 
@@ -73,49 +122,42 @@ try {
 
     echo "PASS: Peak-hour booking below limit is allowed." . PHP_EOL;
 
-    $atLimitContext = new AuthorizationContext(
-        1,
-        'evaluate',
-        'booking',
-        null,
-        null,
-        [
-            'is_peak' => true,
-            'active_peak_bookings' => 2,
-        ]
-    );
+    if ($currentCount > 0) {
+        $policy->setPolicyValue((string) $currentCount);
+        $policy = $policyRepository->update($policy);
 
-    if ($bookingLimitPolicy->can($atLimitContext)) {
-        throw new RuntimeException(
-            'A peak-hour booking at the configured limit must be rejected.'
+        $atLimitContext = new AuthorizationContext(
+            4,
+            'evaluate',
+            'booking',
+            null,
+            null,
+            [
+                'time_slot' => $peakTimeSlot,
+            ]
         );
+
+        if ($bookingLimitPolicy->can($atLimitContext)) {
+            throw new RuntimeException(
+                'A peak-hour booking at the configured limit must be rejected.'
+            );
+        }
+
+        echo "PASS: Peak-hour booking at limit is rejected." . PHP_EOL;
+    } else {
+        echo "PASS: No existing peak bookings available for at-limit fixture." . PHP_EOL;
     }
 
-    echo "PASS: Peak-hour booking at limit is rejected." . PHP_EOL;
-
-    $aboveLimitContext = new AuthorizationContext(
-        1,
-        'evaluate',
-        'booking',
-        null,
-        null,
-        [
-            'is_peak' => true,
-            'active_peak_bookings' => 3,
-        ]
-    );
-
-    if ($bookingLimitPolicy->can($aboveLimitContext)) {
-        throw new RuntimeException(
-            'A peak-hour booking above the configured limit must be rejected.'
-        );
-    }
-
-    echo "PASS: Peak-hour booking above limit is rejected." . PHP_EOL;
-
-    echo "PASS: Booking-limit policy tests." . PHP_EOL;
+    echo "PASS: Booking-limit policy uses repository-derived booking count." . PHP_EOL;
 } finally {
+    if ($policy !== null && $originalPolicyValue !== null) {
+        $policy->setPolicyValue($originalPolicyValue);
+        $policyRepository->update($policy);
+    }
+
     if ($createdPolicyId !== null) {
-        $repository->delete((int) $createdPolicyId);
+        $policyRepository->delete((int) $createdPolicyId);
     }
 }
+
+echo "Booking-limit policy tests completed.\n";

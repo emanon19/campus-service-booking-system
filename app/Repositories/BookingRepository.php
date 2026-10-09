@@ -6,6 +6,7 @@ namespace App\Repositories;
 
 use App\Models\Booking;
 use App\Support\SearchCriteria;
+use DateTimeInterface;
 use InvalidArgumentException;
 
 final class BookingRepository extends BaseRepository
@@ -215,6 +216,56 @@ final class BookingRepository extends BaseRepository
             $sql,
             $parameters
         ) !== null;
+    }
+
+    /**
+     * Count active peak-hour bookings for a user within the ISO week
+     * containing the supplied date.
+     *
+     * Pending and approved bookings consume the configured peak-hour
+     * booking allowance. Rejected and cancelled bookings do not.
+     *
+     * @param int $userId User identifier.
+     * @param DateTimeInterface $date Date used to determine the week.
+     * @return int Number of active peak-hour bookings.
+     */
+    public function countActivePeakBookingsForUserInWeek(
+        int $userId,
+        DateTimeInterface $date
+    ): int {
+        if ($userId <= 0) {
+            throw new InvalidArgumentException(
+                'User ID must be greater than zero.'
+            );
+        }
+
+        $date = \DateTimeImmutable::createFromInterface($date);
+
+        $weekStart = $date
+            ->modify('monday this week')
+            ->format('Y-m-d');
+
+        $weekEnd = $date
+            ->modify('monday this week')
+            ->modify('+7 days')
+            ->format('Y-m-d');
+
+        return (int) $this->fetchColumn(
+            'SELECT COUNT(*)
+            FROM bookings b
+            INNER JOIN time_slots ts
+                ON ts.id = b.time_slot_id
+            WHERE b.user_id = :user_id
+            AND b.status IN (\'pending\', \'approved\')
+            AND ts.is_peak = TRUE
+            AND ts.slot_date >= :week_start
+            AND ts.slot_date < :week_end',
+            [
+                'user_id' => $userId,
+                'week_start' => $weekStart,
+                'week_end' => $weekEnd,
+            ]
+        );
     }
 
     /**

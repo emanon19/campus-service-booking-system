@@ -4,58 +4,60 @@ declare(strict_types=1);
 
 namespace App\Policies;
 
+use App\Models\TimeSlot;
+use App\Repositories\BookingRepository;
 use App\Repositories\PolicyRepository;
+use DateTimeImmutable;
 use InvalidArgumentException;
 
 final class BookingLimitPolicy extends AbstractPolicy
 {
-    public const MAX_PEAK_BOOKINGS_PER_USER = 'max_peak_bookings_per_user';
+    public const MAX_PEAK_BOOKINGS_PER_USER = 'max_peak_bookings_per_user_per_week';
 
     public function __construct(
-        private readonly PolicyRepository $policyRepository
+        private readonly PolicyRepository $policyRepository,
+        private readonly BookingRepository $bookingRepository
     ) {
     }
 
     /**
      * Evaluate whether the user may create another peak-hour booking.
      *
+     * Peak status and the current booking count are derived from
+     * server-side booking/time-slot data.
+     *
      * @param AuthorizationContext $context Authorization context.
      */
     public function can(AuthorizationContext $context): bool
     {
-        $isPeak = $context->attribute('is_peak');
+        $timeSlot = $context->attribute('time_slot');
 
-        if (!is_bool($isPeak)) {
+        if (!$timeSlot instanceof TimeSlot) {
             throw new InvalidArgumentException(
-                'Booking-limit policy requires a boolean is_peak attribute.'
+                'Booking-limit policy requires a valid time slot.'
             );
         }
 
-        if (!$isPeak) {
+        if (!$timeSlot->isPeak()) {
             return true;
         }
 
-        $currentCount = $context->attribute('active_peak_bookings');
+        $slotDate = DateTimeImmutable::createFromFormat(
+            '!Y-m-d',
+            $timeSlot->getSlotDate()
+        );
 
-        if (
-            !is_int($currentCount)
-            && !(
-                is_string($currentCount)
-                && ctype_digit($currentCount)
-            )
-        ) {
+        if ($slotDate === false) {
             throw new InvalidArgumentException(
-                'Booking-limit policy requires a valid active_peak_bookings value.'
+                'Booking-limit policy requires a valid time slot date.'
             );
         }
 
-        $currentCount = (int) $currentCount;
-
-        if ($currentCount < 0) {
-            throw new InvalidArgumentException(
-                'Booking-limit policy requires active_peak_bookings to be non-negative.'
+        $currentCount = $this->bookingRepository
+            ->countActivePeakBookingsForUserInWeek(
+                $context->userId(),
+                $slotDate
             );
-        }
 
         $limit = $this->getConfiguredLimit();
 
@@ -67,7 +69,7 @@ final class BookingLimitPolicy extends AbstractPolicy
     }
 
     /**
-     * Retrieve and validate the configured peak-booking limit.
+     * Retrieve and validate the configured weekly peak-booking limit.
      *
      * @return int|null Configured limit or null when unavailable.
      */
