@@ -125,6 +125,22 @@ assertConcurrencyContract(
     )
 );
 
+assertConcurrencyContract(
+    'Booking repository locks the user row for weekly limit serialization.',
+    (bool) preg_match(
+        '/function\s+lockUserForBooking\s*\([\s\S]*?FROM\s+users[\s\S]*?FOR\s+UPDATE/i',
+        $repository
+    )
+);
+
+assertConcurrencyContract(
+    'Booking creation locks the user before resource and time-slot rows.',
+    (bool) preg_match(
+        '/createBooking\s*\([\s\S]*?lockUserForBooking\s*\([\s\S]*?\$this->bookingRepository->lockResourceAndTimeSlot\s*\(/',
+        $service
+    )
+);
+
 /*
  * 14.21.4 Transaction and lock verification.
  */

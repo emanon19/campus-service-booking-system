@@ -562,4 +562,37 @@ final class BookingRepository extends BaseRepository
             ]
         );
     }
+
+    /**
+     * Lock a user's row to serialize weekly booking-limit checks.
+     *
+     * Must be called inside the booking transaction before counting
+     * active peak-hour bookings.
+     *
+     * @param int $userId User identifier.
+     */
+    public function lockUserForBooking(int $userId): void
+    {
+        if ($userId <= 0) {
+            throw new InvalidArgumentException(
+                'User ID must be greater than zero.'
+            );
+        }
+
+        $row = $this->fetchOne(
+            'SELECT id
+            FROM users
+            WHERE id = :user_id
+            FOR UPDATE',
+            [
+                'user_id' => $userId,
+            ]
+        );
+
+        if ($row === null) {
+            throw new \RuntimeException(
+                'Cannot lock a user that does not exist.'
+            );
+        }
+    }
 }

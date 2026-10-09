@@ -108,6 +108,8 @@ final class BookingService implements ServiceInterface
                 $bookingDate,
                 $purpose
             ): Result {
+                $this->bookingRepository->lockUserForBooking($userId);
+
                 $this->bookingRepository->lockResourceAndTimeSlot(
                     $resourceId,
                     $timeSlotId
