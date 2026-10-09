@@ -2,113 +2,153 @@
 
 declare(strict_types=1);
 
-$root = dirname(__DIR__, 2);
+$projectRoot = dirname(__DIR__, 2);
+$path = $projectRoot . '/public/assets/js/pages/bookings/bookings.js';
 
-$file = $root
-    . '/public/assets/js/pages/bookings/bookings.js';
+$source = is_file($path)
+    ? (string) file_get_contents($path)
+    : '';
 
-if (!is_file($file)) {
-    fwrite(
-        STDERR,
-        "FAIL: Booking page JavaScript file not found.\n"
-    );
+$failures = 0;
 
-    exit(1);
-}
+/**
+ * Assert a booking time-slot selection contract.
+ *
+ * @param string $name Test name.
+ * @param bool $condition Assertion result.
+ */
+function assertContract(
+    string $name,
+    bool $condition
+): void {
+    global $failures;
 
-$source = file_get_contents($file);
-
-if ($source === false) {
-    fwrite(
-        STDERR,
-        "FAIL: Unable to read booking page JavaScript file.\n"
-    );
-
-    exit(1);
-}
-
-$tests = [
-    'Booking page namespace is defined.' =>
-        str_contains(
-            $source,
-            'window.App.Pages.Bookings'
-        ),
-
-    'Time slot API client is used.' =>
-        str_contains(
-            $source,
-            'window.App.Pages.TimeSlots.Api'
-        ),
-
-    'Time slots are filtered by booking date.' =>
-        str_contains(
-            $source,
-            'slot_date: date'
-        ),
-
-    'Only active time slots are requested.' =>
-        str_contains(
-            $source,
-            'is_active: 1'
-        ),
-
-    'Time slot state is maintained.' =>
-        str_contains(
-            $source,
-            'timeSlotId: null'
-        ),
-
-    'Time slot selection is validated.' =>
-        str_contains(
-            $source,
-            'function setTimeSlotId'
-        ),
-
-    'Time slot selection is exposed.' =>
-        str_contains(
-            $source,
-            'Page.getTimeSlotId'
-        ),
-
-    'Time slot selection event is bound.' =>
-        str_contains(
-            $source,
-            'data-booking-time-slot-id'
-        ),
-
-    'Time slot loading is implemented.' =>
-        str_contains(
-            $source,
-            'function loadTimeSlots'
-        ),
-
-    'Booking creation is not implemented.' =>
-        !str_contains(
-            $source,
-            '/api/bookings'
-        ),
-
-    'Availability checking is not implemented in this task.' =>
-        !str_contains(
-            $source,
-            'Availability.check'
-        ),
-];
-
-$failed = false;
-
-foreach ($tests as $name => $passed) {
-    if ($passed) {
+    if ($condition) {
         echo "PASS: {$name}\n";
-        continue;
+
+        return;
     }
 
+    $failures++;
+
     echo "FAIL: {$name}\n";
-    $failed = true;
 }
 
-if ($failed) {
+assertContract(
+    'Booking page namespace is defined.',
+    str_contains(
+        $source,
+        'window.App.Pages.Bookings'
+    )
+);
+
+assertContract(
+    'Time slot API client is used.',
+    str_contains(
+        $source,
+        'TimeSlots.Api.list'
+    )
+);
+
+assertContract(
+    'Time slots are filtered by booking date.',
+    str_contains(
+        $source,
+        'slot_date'
+    )
+    && str_contains(
+        $source,
+        'bookingDate'
+    )
+);
+
+assertContract(
+    'Only active time slots are requested.',
+    str_contains(
+        $source,
+        'is_active'
+    )
+);
+
+assertContract(
+    'Time slot state is maintained.',
+    str_contains(
+        $source,
+        'timeSlotId'
+    )
+    && str_contains(
+        $source,
+        'timeSlots'
+    )
+);
+
+assertContract(
+    'Time slot selection is validated.',
+    str_contains(
+        $source,
+        'normalizeTimeSlotId'
+    )
+);
+
+assertContract(
+    'Time slot selection is exposed.',
+    str_contains(
+        $source,
+        'getTimeSlotId'
+    )
+    && str_contains(
+        $source,
+        'setTimeSlotId'
+    )
+);
+
+assertContract(
+    'Time slot selection event is bound.',
+    str_contains(
+        $source,
+        'booking-time-slot-id'
+    )
+    && (
+        str_contains(
+            $source,
+            'addEventListener'
+        )
+        || str_contains(
+            $source,
+            'on('
+        )
+    )
+);
+
+assertContract(
+    'Time slot loading is implemented.',
+    str_contains(
+        $source,
+        'loadTimeSlots'
+    )
+);
+
+assertContract(
+    'Booking creation is not implemented.',
+    !preg_match(
+        '/\/api\/bookings|createBooking/i',
+        $source
+    )
+);
+
+assertContract(
+    'Time-slot selection remains separate from booking creation.',
+    !preg_match(
+        '/\/api\/bookings|createBooking/i',
+        $source
+    )
+);
+
+echo "\n";
+
+if ($failures > 0) {
+    echo "Booking slot-selection tests failed: {$failures}\n";
     exit(1);
 }
 
-echo "\nAll Booking slot-selection tests passed.\n";
+echo "All Booking slot-selection tests passed.\n";

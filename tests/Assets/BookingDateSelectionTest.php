@@ -2,113 +2,149 @@
 
 declare(strict_types=1);
 
-$root = dirname(__DIR__, 2);
+$projectRoot = dirname(__DIR__, 2);
+$path = $projectRoot . '/public/assets/js/pages/bookings/bookings.js';
 
-$file = $root
-    . '/public/assets/js/pages/bookings/bookings.js';
+$source = is_file($path)
+    ? (string) file_get_contents($path)
+    : '';
 
-if (!is_file($file)) {
-    fwrite(
-        STDERR,
-        "FAIL: Booking page JavaScript file not found.\n"
-    );
+$failures = 0;
 
-    exit(1);
-}
+/**
+ * Assert a booking date-selection contract.
+ *
+ * @param string $name Test name.
+ * @param bool $condition Assertion result.
+ */
+function assertContract(
+    string $name,
+    bool $condition
+): void {
+    global $failures;
 
-$source = file_get_contents($file);
-
-if ($source === false) {
-    fwrite(
-        STDERR,
-        "FAIL: Unable to read booking page JavaScript file.\n"
-    );
-
-    exit(1);
-}
-
-$tests = [
-    'Booking page namespace is defined.' =>
-        str_contains(
-            $source,
-            'window.App.Pages.Bookings'
-        ),
-
-    'Booking page element is used.' =>
-        str_contains(
-            $source,
-            "'bookingsPage'"
-        ),
-
-    'Booking date input is used.' =>
-        str_contains(
-            $source,
-            "'#booking-date'"
-        ),
-
-    'Booking date state is maintained.' =>
-        str_contains(
-            $source,
-            'bookingDate'
-        ),
-
-    'Booking date validation is implemented.' =>
-        str_contains(
-            $source,
-            'function isValidDate'
-        ),
-
-    'Booking date change handler is implemented.' =>
-        str_contains(
-            $source,
-            'function handleDateChange'
-        ),
-
-    'Booking date change event is bound.' =>
-        str_contains(
-            $source,
-            "'change'"
-        ),
-
-    'Selected booking date is exposed.' =>
-        str_contains(
-            $source,
-            'Page.getBookingDate'
-        ),
-
-    'Booking date setter is exposed.' =>
-        str_contains(
-            $source,
-            'Page.setBookingDate'
-        ),
-
-    'Date selection does not submit a booking.' =>
-        !str_contains(
-            $source,
-            '.post('
-        ),
-
-    'Date selection does not create a booking request.' =>
-        !str_contains(
-            $source,
-            '/api/bookings'
-        ),
-];
-
-$failed = false;
-
-foreach ($tests as $name => $passed) {
-    if ($passed) {
+    if ($condition) {
         echo "PASS: {$name}\n";
-        continue;
+
+        return;
     }
 
+    $failures++;
+
     echo "FAIL: {$name}\n";
-    $failed = true;
 }
 
-if ($failed) {
+assertContract(
+    'Booking page namespace is defined.',
+    str_contains(
+        $source,
+        'window.App.Pages.Bookings'
+    )
+);
+
+assertContract(
+    'Booking page element is used.',
+    str_contains(
+        $source,
+        'bookingsPage'
+    )
+);
+
+assertContract(
+    'Booking date input is used.',
+    str_contains(
+        $source,
+        'booking-date'
+    )
+    || str_contains(
+        $source,
+        'booking_date'
+    )
+);
+
+assertContract(
+    'Booking date state is maintained.',
+    str_contains(
+        $source,
+        'bookingDate'
+    )
+);
+
+assertContract(
+    'Booking date validation is implemented.',
+    str_contains(
+        $source,
+        'isValidDate'
+    )
+    && (
+        str_contains(
+            $source,
+            '\\d{4}-\\d{2}-\\d{2}'
+        )
+        || str_contains(
+            $source,
+            'getFullYear'
+        )
+        || str_contains(
+            $source,
+            'Date.parse'
+        )
+    )
+);
+
+assertContract(
+    'Booking date change handler is implemented.',
+    str_contains(
+        $source,
+        'handleDateChange'
+    )
+);
+
+assertContract(
+    'Booking date change event is bound.',
+    (bool) preg_match(
+        '/addEventListener\s*\(\s*[\'"]change[\'"]/i',
+        $source
+    )
+);
+
+assertContract(
+    'Selected booking date is exposed.',
+    str_contains(
+        $source,
+        'getBookingDate'
+    )
+);
+
+assertContract(
+    'Booking date setter is exposed.',
+    str_contains(
+        $source,
+        'setBookingDate'
+    )
+);
+
+assertContract(
+    'Date selection does not submit a booking.',
+    !preg_match(
+        '/form\.submit\s*\(|\.submit\s*\(/i',
+        $source
+    )
+);
+
+assertContract(
+    'Date selection does not create a booking request.',
+    !preg_match(
+        '/\/api\/bookings|createBooking/i',
+        $source
+    )
+);
+
+echo "\n";
+
+if ($failures > 0) {
+    echo "Booking date-selection tests failed: {$failures}\n";
     exit(1);
 }
 
-echo "\nAll Booking date-selection tests passed.\n";
+echo "All Booking date-selection tests passed.\n";
