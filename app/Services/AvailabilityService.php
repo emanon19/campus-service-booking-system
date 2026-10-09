@@ -49,21 +49,6 @@ final class AvailabilityService implements ServiceInterface
         $timeSlotId = (int) $data['time_slot_id'];
         $bookingDate = trim((string) $data['booking_date']);
 
-        $this->policyEngine->enforce(
-            $this->bookingPolicy,
-            [
-                'user_id' => $userId,
-                'action' => 'create',
-                'resource_type' => 'booking',
-                'resource_id' => $resourceId,
-                'attributes' => [
-                    'resource_id' => $resourceId,
-                    'time_slot_id' => $timeSlotId,
-                    'booking_date' => $bookingDate,
-                ],
-            ]
-        );
-
         $resource = $this->resourceRepository->findById($resourceId);
 
         if ($resource === null) {
@@ -106,6 +91,24 @@ final class AvailabilityService implements ServiceInterface
             );
         }
 
+        $this->policyEngine->enforce(
+            $this->bookingPolicy,
+            [
+                'user_id' => $userId,
+                'action' => 'create',
+                'resource_type' => 'booking',
+                'resource_id' => $resourceId,
+                'attributes' => [
+                    'resource' => $resource,
+                    'resource_type' => null,
+                    'time_slot' => $timeSlot,
+                    'resource_id' => $resourceId,
+                    'time_slot_id' => $timeSlotId,
+                    'booking_date' => $bookingDate,
+                ],
+            ]
+        );
+
         if (
             $this->availabilityRepository->hasActiveBooking(
                 $resourceId,
@@ -114,7 +117,7 @@ final class AvailabilityService implements ServiceInterface
         ) {
             return Result::failure(
                 'Resource is already booked for this time slot.',
-                'BOOKED'
+                'BOOKING_CONFLICT'
             );
         }
 
