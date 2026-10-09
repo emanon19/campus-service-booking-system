@@ -183,7 +183,8 @@ $availabilityRepository = new AvailabilityRepository();
 $availabilityValidator = new AvailabilityValidator();
 
 $bookingPolicy = new BookingPolicy(
-    $authorizationService
+    $authorizationService,
+    $bookingLimitPolicy
 );
 
 $availabilityService = new AvailabilityService(
