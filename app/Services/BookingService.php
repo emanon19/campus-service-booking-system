@@ -18,6 +18,8 @@ use App\Validators\BookingValidator;
 use DateTimeImmutable;
 use InvalidArgumentException;
 
+use App\Support\BookingStatus;
+
 final class BookingService implements ServiceInterface
 {
     public function __construct(
@@ -441,7 +443,9 @@ final class BookingService implements ServiceInterface
                     ]
                 );
 
-                if ($booking->getStatus() === 'cancelled') {
+                $status = $booking->getStatus();
+
+                if ($status === BookingStatus::CANCELLED) {
                     return Result::failure(
                         'Booking is already cancelled.',
                         'BOOKING_ALREADY_CANCELLED'
@@ -449,10 +453,9 @@ final class BookingService implements ServiceInterface
                 }
 
                 if (
-                    !in_array(
-                        $booking->getStatus(),
-                        ['pending', 'approved'],
-                        true
+                    !BookingStatus::canTransition(
+                        $status,
+                        BookingStatus::CANCELLED
                     )
                 ) {
                     return Result::failure(
