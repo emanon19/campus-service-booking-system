@@ -335,4 +335,43 @@ final class ViewController
             ]
         );
     }
+
+    /**
+     * Render the booking page.
+     *
+     * @param Request $request Current HTTP request.
+     * @return Response Booking page response.
+     */
+    public function bookings(
+        Request $request
+    ): Response {
+        $baseUrl = $this->resolveBaseUrl($request);
+
+        return Response::make(
+            $this->view->renderLayout(
+                'bookings/index',
+                [
+                    'title' => 'Book a Resource',
+                    'baseUrl' => $baseUrl,
+                    'apiUrl' => $baseUrl . '/api/bookings',
+                    'availabilityApiUrl' =>
+                        $baseUrl . '/api/availability',
+                    'csrfToken' => Csrf::token(),
+                    'styles' => [
+                        'assets/css/bookings.css',
+                    ],
+                    'scripts' => [
+                        'assets/js/pages/time-slots/time-slots.js',
+                        'assets/js/pages/bookings/availability.js',
+                        'assets/js/pages/bookings/bookings.js',
+                    ],
+                ]
+            ),
+            200,
+            [
+                'Content-Type' =>
+                    'text/html; charset=UTF-8',
+            ]
+        );
+    }
 }
