@@ -86,6 +86,14 @@ return static function (
     );
 
     $router->get(
+        '/bookings',
+        function (Request $request) use ($viewController): Response {
+            return $viewController->bookings($request);
+        },
+        [$authMiddleware]
+    );
+
+    $router->get(
         '/resources/{id}',
         function (
             Request $request,
