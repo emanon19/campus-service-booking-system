@@ -25,25 +25,19 @@ final class ViewController
      * @param Request $request Current HTTP request.
      * @return Response Home page response.
      */
-    public function home(
-        Request $request
-    ): Response {
+    public function home(Request $request): Response
+    {
         return Response::make(
             $this->view->renderLayout(
                 'home/index',
                 [
                     'title' => 'Campus Service Booking System',
-                    'baseUrl' => $this->resolveBaseUrl(
-                        $request
-                    ),
+                    'baseUrl' => $this->resolveBaseUrl($request),
                     'csrfToken' => null,
                 ]
             ),
             200,
-            [
-                'Content-Type' =>
-                    'text/html; charset=UTF-8',
-            ]
+            ['Content-Type' => 'text/html; charset=UTF-8']
         );
     }
 
@@ -53,24 +47,18 @@ final class ViewController
      * @param Request $request Current HTTP request.
      * @return Response Login page response.
      */
-    public function login(
-        Request $request
-    ): Response {
+    public function login(Request $request): Response
+    {
         return Response::make(
             $this->view->render(
                 'auth/login',
                 [
                     'title' => 'Login',
-                    'baseUrl' => $this->resolveBaseUrl(
-                        $request
-                    ),
+                    'baseUrl' => $this->resolveBaseUrl($request),
                 ]
             ),
             200,
-            [
-                'Content-Type' =>
-                    'text/html; charset=UTF-8',
-            ]
+            ['Content-Type' => 'text/html; charset=UTF-8']
         );
     }
 
@@ -80,17 +68,14 @@ final class ViewController
      * @param Request $request Current HTTP request.
      * @return Response Resource type page response.
      */
-    public function resourceTypes(
-        Request $request
-    ): Response {
+    public function resourceTypes(Request $request): Response
+    {
         return Response::make(
             $this->view->renderLayout(
                 'resource-types/index',
                 [
                     'title' => 'Resource Types',
-                    'baseUrl' => $this->resolveBaseUrl(
-                        $request
-                    ),
+                    'baseUrl' => $this->resolveBaseUrl($request),
                     'csrfToken' => Csrf::token(),
                     'styles' => [
                         'assets/css/resource-types.css',
@@ -102,10 +87,7 @@ final class ViewController
                 ]
             ),
             200,
-            [
-                'Content-Type' =>
-                    'text/html; charset=UTF-8',
-            ]
+            ['Content-Type' => 'text/html; charset=UTF-8']
         );
     }
 
@@ -115,9 +97,8 @@ final class ViewController
      * @param Request $request Current HTTP request.
      * @return Response Resource page response.
      */
-    public function resources(
-        Request $request
-    ): Response {
+    public function resources(Request $request): Response
+    {
         $baseUrl = $this->resolveBaseUrl($request);
 
         return Response::make(
@@ -135,10 +116,7 @@ final class ViewController
                 ]
             ),
             200,
-            [
-                'Content-Type' =>
-                    'text/html; charset=UTF-8',
-            ]
+            ['Content-Type' => 'text/html; charset=UTF-8']
         );
     }
 
@@ -148,9 +126,8 @@ final class ViewController
      * @param Request $request Current HTTP request.
      * @return Response Resource creation page response.
      */
-    public function createResource(
-        Request $request
-    ): Response {
+    public function createResource(Request $request): Response
+    {
         $baseUrl = $this->resolveBaseUrl($request);
 
         return Response::make(
@@ -169,10 +146,7 @@ final class ViewController
                 ]
             ),
             200,
-            [
-                'Content-Type' =>
-                    'text/html; charset=UTF-8',
-            ]
+            ['Content-Type' => 'text/html; charset=UTF-8']
         );
     }
 
@@ -203,10 +177,7 @@ final class ViewController
                 ]
             ),
             200,
-            [
-                'Content-Type' =>
-                    'text/html; charset=UTF-8',
-            ]
+            ['Content-Type' => 'text/html; charset=UTF-8']
         );
     }
 
@@ -216,17 +187,14 @@ final class ViewController
      * @param Request $request Current HTTP request.
      * @return Response Location page response.
      */
-    public function locations(
-        Request $request
-    ): Response {
+    public function locations(Request $request): Response
+    {
         return Response::make(
             $this->view->renderLayout(
                 'locations/index',
                 [
                     'title' => 'Locations',
-                    'baseUrl' => $this->resolveBaseUrl(
-                        $request
-                    ),
+                    'baseUrl' => $this->resolveBaseUrl($request),
                     'csrfToken' => Csrf::token(),
                     'styles' => [
                         'assets/css/locations.css',
@@ -238,10 +206,7 @@ final class ViewController
                 ]
             ),
             200,
-            [
-                'Content-Type' =>
-                    'text/html; charset=UTF-8',
-            ]
+            ['Content-Type' => 'text/html; charset=UTF-8']
         );
     }
 
@@ -251,9 +216,8 @@ final class ViewController
      * @param Request $request Current HTTP request.
      * @return Response Time slot page response.
      */
-    public function timeSlots(
-        Request $request
-    ): Response {
+    public function timeSlots(Request $request): Response
+    {
         $baseUrl = $this->resolveBaseUrl($request);
 
         return Response::make(
@@ -272,34 +236,7 @@ final class ViewController
                 ]
             ),
             200,
-            [
-                'Content-Type' =>
-                    'text/html; charset=UTF-8',
-            ]
-        );
-    }
-
-    /**
-     * Resolve the application base URL.
-     *
-     * @param Request $request Current HTTP request.
-     * @return string Application base URL.
-     */
-    private function resolveBaseUrl(
-        Request $request
-    ): string {
-        $scriptName =
-            $_SERVER['SCRIPT_NAME'] ?? '';
-
-        $baseUrl = str_replace(
-            '/index.php',
-            '',
-            $scriptName
-        );
-
-        return rtrim(
-            $baseUrl,
-            '/'
+            ['Content-Type' => 'text/html; charset=UTF-8']
         );
     }
 
@@ -309,9 +246,8 @@ final class ViewController
      * @param Request $request Current HTTP request.
      * @return Response Policy management page response.
      */
-    public function policies(
-        Request $request
-    ): Response {
+    public function policies(Request $request): Response
+    {
         $baseUrl = $this->resolveBaseUrl($request);
 
         return Response::make(
@@ -329,10 +265,7 @@ final class ViewController
                 ]
             ),
             200,
-            [
-                'Content-Type' =>
-                    'text/html; charset=UTF-8',
-            ]
+            ['Content-Type' => 'text/html; charset=UTF-8']
         );
     }
 
@@ -342,25 +275,24 @@ final class ViewController
      * @param Request $request Current HTTP request.
      * @return Response Booking page response.
      */
-    public function bookings(
-        Request $request
-    ): Response {
+    public function bookings(Request $request): Response
+    {
         $baseUrl = $this->resolveBaseUrl($request);
 
         return Response::make(
             $this->view->renderLayout(
                 'bookings/index',
                 [
-                    'title' => 'Book a Resource',
+                    'title' => 'My Bookings',
                     'baseUrl' => $baseUrl,
                     'apiUrl' => $baseUrl . '/api/bookings',
-                    'availabilityApiUrl' =>
-                        $baseUrl . '/api/availability',
+                    'availabilityApiUrl' => $baseUrl . '/api/availability',
                     'csrfToken' => Csrf::token(),
                     'styles' => [
                         'assets/css/bookings.css',
                     ],
                     'scripts' => [
+                        'assets/js/pages/resources/resources.js',
                         'assets/js/pages/time-slots/time-slots.js',
                         'assets/js/pages/bookings/availability.js',
                         'assets/js/pages/bookings/bookings.js',
@@ -368,10 +300,21 @@ final class ViewController
                 ]
             ),
             200,
-            [
-                'Content-Type' =>
-                    'text/html; charset=UTF-8',
-            ]
+            ['Content-Type' => 'text/html; charset=UTF-8']
         );
+    }
+
+    /**
+     * Resolve the application base URL.
+     *
+     * @param Request $request Current HTTP request.
+     * @return string Application base URL.
+     */
+    private function resolveBaseUrl(Request $request): string
+    {
+        $scriptName = $_SERVER['SCRIPT_NAME'] ?? '';
+        $baseUrl = str_replace('/index.php', '', $scriptName);
+
+        return rtrim($baseUrl, '/');
     }
 }

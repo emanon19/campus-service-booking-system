@@ -1,139 +1,68 @@
 'use strict';
 
 /**
- * Campus Service Booking System
+ * Booking form and availability selection.
  *
- * Booking availability and selection flow.
- *
- * Responsibilities:
- * - Manage booking date selection.
- * - Load active time slots for the selected date.
- * - Manage time-slot selection.
- * - Check resource availability for the selected resource, date, and slot.
- * - Render availability feedback.
- * - Keep booking submission outside this phase.
+ * Booking submission is implemented in Task 14.12.
  */
-
-(function (window) {
+(function (window, document) {
     window.App = window.App || {};
     window.App.Pages = window.App.Pages || {};
-    window.App.Pages.Bookings =
-        window.App.Pages.Bookings || {};
+    window.App.Pages.Bookings = window.App.Pages.Bookings || {};
 
     const state = {
         bookingDate: '',
+        resourceId: null,
+        resources: [],
         timeSlotId: null,
         timeSlots: [],
-        loading: false,
+        resourceLoading: false,
+        timeSlotLoading: false,
         availabilityLoading: false,
         availabilityStatus: null,
-        availabilityRequestId: 0
+        availabilityRequestId: 0,
+        resourceRequestId: 0,
+        timeSlotRequestId: 0
     };
 
+    const elements = {};
+
     /**
-     * Get the booking page element.
-     *
-     * @returns {HTMLElement|null} Booking page element.
+     * Cache booking form elements.
      */
-    function getPageElement() {
-        return document.getElementById(
-            'bookingsPage'
-        );
+    function cacheElements() {
+        elements.page = document.getElementById('bookingsPage');
+        elements.form = document.getElementById('booking-form');
+        elements.resource = document.getElementById('booking-resource');
+        elements.date = document.getElementById('booking-date');
+        elements.purpose = document.getElementById('booking-purpose');
+        elements.timeSlotId = document.getElementById('booking-time-slot-id');
+        elements.timeSlots = document.getElementById('booking-time-slots');
+        elements.timeSlotFeedback = document.getElementById('booking-time-slot-feedback');
+        elements.availabilityFeedback = document.getElementById('booking-availability-feedback');
+        elements.pageFeedback = document.getElementById('bookings-feedback');
+        elements.submit = document.getElementById('submit-booking');
     }
 
     /**
-     * Get the booking date input.
+     * Escape untrusted text before inserting it into HTML.
      *
-     * @returns {HTMLElement|null} Booking date input.
+     * @param {string|number|null} value Text to escape.
+     * @returns {string} Escaped text.
      */
-    function getDateInput() {
-        return document.getElementById(
-            'booking-date'
-        );
+    function escapeHtml(value) {
+        return String(value ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
     }
 
     /**
-     * Get the resource input.
+     * Validate a date in YYYY-MM-DD format.
      *
-     * @returns {HTMLElement|null} Resource input.
-     */
-    function getResourceInput() {
-        return (
-            document.getElementById(
-                'booking-resource'
-            ) ||
-            document.getElementById(
-                'resource_id'
-            ) ||
-            document.querySelector(
-                '[name="resource_id"]'
-            )
-        );
-    }
-
-    /**
-     * Get the time-slot container.
-     *
-     * @returns {HTMLElement|null} Time-slot container.
-     */
-    function getTimeSlotContainer() {
-        return document.getElementById(
-            'booking-time-slots'
-        );
-    }
-
-    /**
-     * Get or create the availability feedback container.
-     *
-     * @returns {HTMLElement|null} Availability feedback container.
-     */
-    function getAvailabilityFeedback() {
-        const existing =
-            document.getElementById(
-                'booking-availability-feedback'
-            );
-
-        if (existing) {
-            return existing;
-        }
-
-        const page = getPageElement();
-        const slots = getTimeSlotContainer();
-
-        if (!page) {
-            return null;
-        }
-
-        const feedback =
-            document.createElement('div');
-
-        feedback.id =
-            'booking-availability-feedback';
-
-        feedback.className =
-            'alert d-none';
-
-        feedback.setAttribute(
-            'role',
-            'status'
-        );
-
-        if (slots && slots.parentNode) {
-            slots.parentNode.insertBefore(
-                feedback,
-                slots
-            );
-        } else {
-            page.appendChild(feedback);
-        }
-
-        return feedback;
-    }
-
-    /**
-     * Check whether a date is valid.
-     *
-     * @param {string} value Booking date.
+     * @param {string} value Date value.
      * @returns {boolean} Whether the date is valid.
      */
     function isValidDate(value) {
@@ -144,93 +73,430 @@
             return false;
         }
 
-        const parts = value
-            .split('-')
-            .map(Number);
+        const [year, month, day] = value.split('-').map(Number);
+        const date = new Date(Date.UTC(year, month - 1, day));
 
-        const date = new Date(
-            Date.UTC(
-                parts[0],
-                parts[1] - 1,
-                parts[2]
-            )
-        );
-
-        return (
-            date.getUTCFullYear() === parts[0] &&
-            date.getUTCMonth() === parts[1] - 1 &&
-            date.getUTCDate() === parts[2]
-        );
+        return date.getUTCFullYear() === year &&
+            date.getUTCMonth() === month - 1 &&
+            date.getUTCDate() === day;
     }
 
     /**
-     * Normalize a time-slot ID.
+     * Normalize a positive integer ID.
      *
-     * @param {number|string} id Time-slot ID.
-     * @returns {number} Positive integer ID.
+     * @param {number|string} value ID value.
+     * @returns {number|null} Normalized ID or null.
      */
-    function normalizeTimeSlotId(id) {
-        const normalized = Number(id);
+    function normalizeId(value) {
+        if (
+            value === null ||
+            value === undefined ||
+            value === ''
+        ) {
+            return null;
+        }
+
+        const id = Number(value);
+
+        return Number.isInteger(id) && id > 0
+            ? id
+            : null;
+    }
+
+    /**
+     * Normalize the API response envelope.
+     *
+     * @param {Object} response API response.
+     * @returns {Object} Normalized response.
+     */
+    function normalizeResponse(response) {
+        const responseHelper =
+            window.App.Core && window.App.Core.Response;
 
         if (
-            !Number.isInteger(normalized) ||
-            normalized <= 0
+            responseHelper &&
+            typeof responseHelper.normalize === 'function'
         ) {
-            throw new Error(
-                'Time slot ID must be a positive integer.'
+            return responseHelper.normalize(response);
+        }
+
+        return response || {};
+    }
+
+    /**
+     * Extract data from an API response.
+     *
+     * @param {Object} response API response.
+     * @returns {*} Response data.
+     */
+    function getResponseData(response) {
+        const normalized = normalizeResponse(response);
+        const responseHelper =
+            window.App.Core && window.App.Core.Response;
+
+        if (
+            responseHelper &&
+            typeof responseHelper.getData === 'function'
+        ) {
+            return responseHelper.getData(normalized);
+        }
+
+        return normalized.data ?? normalized;
+    }
+
+    /**
+     * Extract a useful API error message.
+     *
+     * @param {*} response API error response.
+     * @param {string} fallback Fallback message.
+     * @returns {string} Error message.
+     */
+    function getErrorMessage(response, fallback) {
+        const responseHelper =
+            window.App.Core && window.App.Core.Response;
+
+        if (
+            responseHelper &&
+            typeof responseHelper.getErrorMessage === 'function'
+        ) {
+            const message =
+                responseHelper.getErrorMessage(response);
+
+            if (message) {
+                return message;
+            }
+        }
+
+        const data = response && response.responseJSON
+            ? response.responseJSON
+            : response;
+
+        return data && typeof data.message === 'string'
+            ? data.message
+            : fallback;
+    }
+
+    /**
+     * Show feedback on the booking page.
+     *
+     * @param {string} message Feedback message.
+     * @param {string} type Bootstrap alert type.
+     */
+    function showPageFeedback(message, type) {
+        if (!elements.pageFeedback) {
+            return;
+        }
+
+        elements.pageFeedback.className =
+            'alert alert-' + type;
+
+        elements.pageFeedback.textContent = message;
+    }
+
+    /**
+     * Hide page feedback.
+     */
+    function hidePageFeedback() {
+        if (!elements.pageFeedback) {
+            return;
+        }
+
+        elements.pageFeedback.textContent = '';
+        elements.pageFeedback.className = 'alert d-none';
+    }
+
+    /**
+     * Show availability feedback.
+     *
+     * @param {string} message Feedback message.
+     * @param {string} type Bootstrap alert type.
+     */
+    function showAvailabilityFeedback(message, type) {
+        if (!elements.availabilityFeedback) {
+            return;
+        }
+
+        elements.availabilityFeedback.className =
+            'alert alert-' + type + ' mt-3 mb-0';
+
+        elements.availabilityFeedback.textContent = message;
+    }
+
+    /**
+     * Hide availability feedback.
+     */
+    function hideAvailabilityFeedback() {
+        if (!elements.availabilityFeedback) {
+            return;
+        }
+
+        elements.availabilityFeedback.textContent = '';
+        elements.availabilityFeedback.className =
+            'alert d-none mt-3 mb-0';
+    }
+
+    /**
+     * Determine whether an API record is active.
+     *
+     * @param {Object} record API record.
+     * @returns {boolean} Whether the record is active.
+     */
+    function isActive(record) {
+        if (!record || typeof record !== 'object') {
+            return false;
+        }
+
+        if (record.is_active !== undefined) {
+            return record.is_active === true ||
+                record.is_active === 1 ||
+                record.is_active === '1';
+        }
+
+        if (record.status !== undefined) {
+            return ['active', 'available'].includes(
+                String(record.status).toLowerCase()
             );
         }
 
-        return normalized;
+        return true;
     }
 
     /**
-     * Normalize a resource ID.
+     * Extract an array from supported API response shapes.
      *
-     * @param {number|string} id Resource ID.
-     * @returns {number} Positive integer ID.
+     * @param {*} responseData API data payload.
+     * @returns {Array<Object>} Extracted records.
      */
-    function normalizeResourceId(id) {
-        const normalized = Number(id);
-
-        if (
-            !Number.isInteger(normalized) ||
-            normalized <= 0
-        ) {
-            throw new Error(
-                'Resource ID must be a positive integer.'
-            );
+    function getRecordList(responseData) {
+        if (Array.isArray(responseData)) {
+            return responseData;
         }
 
-        return normalized;
+        if (
+            responseData &&
+            Array.isArray(responseData.items)
+        ) {
+            return responseData.items;
+        }
+
+        if (
+            responseData &&
+            Array.isArray(responseData.data)
+        ) {
+            return responseData.data;
+        }
+
+        return [];
     }
 
     /**
-     * Escape text before inserting it into HTML.
+     * Render the resource dropdown.
      *
-     * @param {string} value Text value.
-     * @returns {string} Escaped HTML.
+     * @param {Array<Object>} resources Active resources.
      */
-    function escapeHtml(value) {
-        return String(value)
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;')
-            .replace(/'/g, '&#039;');
+    function renderResources(resources) {
+        if (!elements.resource) {
+            return;
+        }
+
+        const options = resources.map(function (resource) {
+            const id = normalizeId(resource.id);
+            const name = resource.name || resource.resource_name;
+
+            if (!id || !name) {
+                return '';
+            }
+
+            const location = resource.location_name
+                ? ' — ' + resource.location_name
+                : '';
+
+            return '<option value="' + id + '">' +
+                escapeHtml(name + location) +
+                '</option>';
+        }).filter(Boolean);
+
+        elements.resource.innerHTML =
+            '<option value="">Select a resource</option>' +
+            options.join('');
+
+        if (resources.length === 0) {
+            elements.resource.options[0].textContent =
+                'No active resources available';
+        }
+
+        elements.resource.disabled =
+            state.resourceLoading || resources.length === 0;
     }
 
     /**
-     * Get the selected booking date.
+     * Load active resources for the booking form.
      *
-     * @returns {string} Booking date.
+     * @returns {jqXHR|null} Resource request.
      */
-    function getBookingDate() {
-        return state.bookingDate;
+    function loadResources() {
+        const api = window.App.Pages.Resources &&
+            window.App.Pages.Resources.Resources;
+
+        if (!api || typeof api.list !== 'function') {
+            renderResources([]);
+            showPageFeedback(
+                'Resource service is unavailable.',
+                'danger'
+            );
+
+            return null;
+        }
+
+        const requestId = ++state.resourceRequestId;
+
+        state.resourceLoading = true;
+        state.resources = [];
+
+        if (elements.resource) {
+            elements.resource.disabled = true;
+            elements.resource.innerHTML =
+                '<option value="">Loading resources...</option>';
+        }
+
+        updateSubmitState();
+
+        let request;
+
+        try {
+            request = api.list({});
+        } catch (error) {
+            state.resourceLoading = false;
+            renderResources([]);
+            showPageFeedback(
+                'Unable to load resources. Please refresh the page.',
+                'danger'
+            );
+            updateSubmitState();
+
+            return null;
+        }
+
+        request.done(function (response) {
+            if (requestId !== state.resourceRequestId) {
+                return;
+            }
+
+            const records = getRecordList(
+                getResponseData(response)
+            );
+
+            state.resources = records.filter(function (resource) {
+                return normalizeId(resource.id) !== null &&
+                    isActive(resource);
+            });
+
+            state.resourceLoading = false;
+            renderResources(state.resources);
+            hidePageFeedback();
+            updateSubmitState();
+        });
+
+        request.fail(function (xhr) {
+            if (requestId !== state.resourceRequestId) {
+                return;
+            }
+
+            state.resourceLoading = false;
+            state.resources = [];
+            renderResources([]);
+
+            showPageFeedback(
+                getErrorMessage(
+                    xhr,
+                    'Unable to load resources. Please try again.'
+                ),
+                'danger'
+            );
+
+            updateSubmitState();
+        });
+
+        return request;
     }
 
     /**
-     * Reset availability state.
+     * Render time-slot loading or feedback text.
+     *
+     * @param {string} message Message to display.
+     */
+    function renderTimeSlotMessage(message) {
+        if (!elements.timeSlots) {
+            return;
+        }
+
+        const paragraph = document.createElement('p');
+        paragraph.className = 'text-muted mb-0';
+        paragraph.textContent = message;
+
+        elements.timeSlots.replaceChildren(paragraph);
+    }
+
+    /**
+     * Render available time-slot buttons.
+     *
+     * @param {Array<Object>} timeSlots Active time slots.
+     */
+    function renderTimeSlots(timeSlots) {
+        if (!elements.timeSlots) {
+            return;
+        }
+
+        if (timeSlots.length === 0) {
+            renderTimeSlotMessage(
+                'No active time slots are available for this date.'
+            );
+            return;
+        }
+
+        elements.timeSlots.innerHTML = timeSlots.map(
+            function (timeSlot) {
+                const id = normalizeId(timeSlot.id);
+
+                if (!id) {
+                    return '';
+                }
+
+                const start = escapeHtml(timeSlot.start_time || '');
+                const end = escapeHtml(timeSlot.end_time || '');
+                const selected = id === state.timeSlotId;
+
+                return '<button type="button" ' +
+                    'class="btn btn-outline-primary booking-time-slot' +
+                    (selected ? ' active' : '') + '" ' +
+                    'data-booking-time-slot-id="' + id + '" ' +
+                    'aria-pressed="' + (selected ? 'true' : 'false') + '">' +
+                    start + ' - ' + end +
+                    '</button>';
+            }
+        ).filter(Boolean).join('');
+    }
+
+    /**
+     * Reset selected time-slot state.
+     */
+    function resetTimeSlot() {
+        state.timeSlotId = null;
+
+        if (elements.timeSlotId) {
+            elements.timeSlotId.value = '';
+        }
+
+        if (elements.timeSlotFeedback) {
+            elements.timeSlotFeedback.classList.remove('d-block');
+        }
+
+        resetAvailability();
+        updateSubmitState();
+    }
+
+    /**
+     * Reset availability state and invalidate pending responses.
      */
     function resetAvailability() {
         state.availabilityRequestId += 1;
@@ -238,574 +504,7 @@
         state.availabilityStatus = null;
 
         hideAvailabilityFeedback();
-    }
-
-    /**
-     * Set the booking date.
-     *
-     * @param {string} value Booking date.
-     */
-    function setBookingDate(value) {
-        state.bookingDate =
-            typeof value === 'string'
-                ? value.trim()
-                : '';
-
-        state.timeSlotId = null;
-        state.timeSlots = [];
-
-        resetAvailability();
-    }
-
-    /**
-     * Get the selected time-slot ID.
-     *
-     * @returns {number|null} Time-slot ID.
-     */
-    function getTimeSlotId() {
-        return state.timeSlotId;
-    }
-
-    /**
-     * Set the selected time-slot ID.
-     *
-     * @param {number|string|null} id Time-slot ID.
-     */
-    function setTimeSlotId(id) {
-        if (
-            id === null ||
-            id === ''
-        ) {
-            state.timeSlotId = null;
-            resetAvailability();
-
-            return;
-        }
-
-        const normalized =
-            normalizeTimeSlotId(id);
-
-        const exists =
-            state.timeSlots.some(
-                function (timeSlot) {
-                    return Number(
-                        timeSlot.id
-                    ) === normalized;
-                }
-            );
-
-        if (!exists) {
-            throw new Error(
-                'Selected time slot is not available.'
-            );
-        }
-
-        state.timeSlotId = normalized;
-        resetAvailability();
-    }
-
-    /**
-     * Render one time slot.
-     *
-     * @param {Object} timeSlot Time-slot data.
-     * @returns {string} Rendered HTML.
-     */
-    function renderTimeSlot(timeSlot) {
-        const id =
-            normalizeTimeSlotId(
-                timeSlot.id
-            );
-
-        const start =
-            escapeHtml(
-                timeSlot.start_time || ''
-            );
-
-        const end =
-            escapeHtml(
-                timeSlot.end_time || ''
-            );
-
-        const active =
-            id === state.timeSlotId;
-
-        return `
-            <button
-                type="button"
-                class="btn btn-outline-primary booking-time-slot${active ? ' active' : ''}"
-                data-booking-time-slot-id="${id}"
-                aria-pressed="${active ? 'true' : 'false'}"
-            >
-                ${start} - ${end}
-            </button>
-        `;
-    }
-
-    /**
-     * Render time slots.
-     *
-     * @param {Array<Object>} timeSlots Time-slot data.
-     */
-    function renderTimeSlots(timeSlots) {
-        const container =
-            getTimeSlotContainer();
-
-        if (!container) {
-            return;
-        }
-
-        if (!timeSlots.length) {
-            renderTimeSlotMessage(
-                'No active time slots are available for this date.'
-            );
-
-            return;
-        }
-
-        container.innerHTML =
-            timeSlots
-                .map(renderTimeSlot)
-                .join('');
-    }
-
-    /**
-     * Render time-slot loading state.
-     */
-    function renderTimeSlotLoading() {
-        const container =
-            getTimeSlotContainer();
-
-        if (!container) {
-            return;
-        }
-
-        container.innerHTML = `
-            <div class="text-muted">
-                Loading available time slots...
-            </div>
-        `;
-    }
-
-    /**
-     * Render a time-slot message.
-     *
-     * @param {string} message Feedback message.
-     */
-    function renderTimeSlotMessage(message) {
-        const container =
-            getTimeSlotContainer();
-
-        if (!container) {
-            return;
-        }
-
-        container.innerHTML = `
-            <div class="text-muted">
-                ${escapeHtml(message)}
-            </div>
-        `;
-    }
-
-    /**
-     * Extract normalized API data.
-     *
-     * @param {Object} response API response.
-     * @returns {Object} Normalized response data.
-     */
-    function normalizeResponse(response) {
-        if (
-            window.App.Core &&
-            window.App.Core.Response &&
-            typeof window.App.Core.Response
-                .normalize === 'function'
-        ) {
-            return window.App.Core.Response
-                .normalize(response);
-        }
-
-        return response || {};
-    }
-
-    /**
-     * Extract API data payload.
-     *
-     * @param {Object} response Normalized API response.
-     * @returns {Object|Array} API data.
-     */
-    function getResponseData(response) {
-        const normalized =
-            normalizeResponse(response);
-
-        if (
-            window.App.Core &&
-            window.App.Core.Response &&
-            typeof window.App.Core.Response
-                .getData === 'function'
-        ) {
-            return (
-                window.App.Core.Response
-                    .getData(normalized) ||
-                {}
-            );
-        }
-
-        return normalized.data || {};
-    }
-
-    /**
-     * Extract an API error message.
-     *
-     * @param {Object} response API error response.
-     * @returns {string} Error message.
-     */
-    function getResponseErrorMessage(response) {
-        if (
-            window.App.Core &&
-            window.App.Core.Response &&
-            typeof window.App.Core.Response
-                .getErrorMessage === 'function'
-        ) {
-            return window.App.Core.Response
-                .getErrorMessage(response);
-        }
-
-        return 'Unable to check resource availability.';
-    }
-
-    /**
-     * Show availability feedback.
-     *
-     * @param {string} status Availability status.
-     * @param {string} message Feedback message.
-     */
-    function showAvailabilityFeedback(
-        status,
-        message
-    ) {
-        const feedback =
-            getAvailabilityFeedback();
-
-        if (!feedback) {
-            return;
-        }
-
-        feedback.className =
-            'alert';
-
-        if (status === 'AVAILABLE') {
-            feedback.classList.add(
-                'alert-success'
-            );
-        } else if (
-            status === 'BOOKED' ||
-            status === 'RESOURCE_INACTIVE' ||
-            status === 'TIME_SLOT_INACTIVE' ||
-            status === 'POLICY_BLOCKED'
-        ) {
-            feedback.classList.add(
-                'alert-warning'
-            );
-        } else {
-            feedback.classList.add(
-                'alert-danger'
-            );
-        }
-
-        feedback.textContent =
-            message;
-
-        feedback.classList.remove(
-            'd-none'
-        );
-    }
-
-    /**
-     * Show informational availability feedback.
-     *
-     * @param {string} message Feedback message.
-     */
-    function showAvailabilityInfo(message) {
-        const feedback =
-            getAvailabilityFeedback();
-
-        if (!feedback) {
-            return;
-        }
-
-        feedback.className =
-            'alert alert-info';
-
-        feedback.textContent =
-            message;
-
-        feedback.classList.remove(
-            'd-none'
-        );
-    }
-
-    /**
-     * Hide availability feedback.
-     */
-    function hideAvailabilityFeedback() {
-        const feedback =
-            document.getElementById(
-                'booking-availability-feedback'
-            );
-
-        if (!feedback) {
-            return;
-        }
-
-        feedback.textContent = '';
-
-        feedback.className =
-            'alert d-none';
-    }
-
-    /**
-     * Get the currently selected resource ID.
-     *
-     * @returns {number|null} Resource ID.
-     */
-    function getResourceId() {
-        const input =
-            getResourceInput();
-
-        if (!input) {
-            return null;
-        }
-
-        const value =
-            input.value;
-
-        if (
-            value === null ||
-            value === ''
-        ) {
-            return null;
-        }
-
-        try {
-            return normalizeResourceId(
-                value
-            );
-        } catch (error) {
-            return null;
-        }
-    }
-
-    /**
-     * Mark the selected time slot as unavailable.
-     *
-     * @param {string} status Availability status.
-     */
-    function markSelectedSlotUnavailable(
-        status
-    ) {
-        if (
-            status !== 'BOOKED' &&
-            status !== 'RESOURCE_INACTIVE' &&
-            status !== 'TIME_SLOT_INACTIVE'
-        ) {
-            return;
-        }
-
-        const container =
-            getTimeSlotContainer();
-
-        if (!container) {
-            return;
-        }
-
-        const selected =
-            container.querySelector(
-                '[data-booking-time-slot-id="' +
-                state.timeSlotId +
-                '"]'
-            );
-
-        if (!selected) {
-            return;
-        }
-
-        selected.classList.remove(
-            'active'
-        );
-
-        selected.classList.add(
-            'disabled'
-        );
-
-        selected.setAttribute(
-            'aria-pressed',
-            'false'
-        );
-
-        selected.setAttribute(
-            'aria-disabled',
-            'true'
-        );
-
-        selected.disabled = true;
-
-        state.timeSlotId = null;
-    }
-
-    /**
-     * Check availability for the current selection.
-     *
-     * @returns {jqXHR|null} Availability request.
-     */
-    function checkAvailability() {
-        const resourceId =
-            getResourceId();
-
-        const bookingDate =
-            getBookingDate();
-
-        const timeSlotId =
-            getTimeSlotId();
-
-        if (!resourceId) {
-            state.availabilityStatus = null;
-
-            if (timeSlotId) {
-                showAvailabilityInfo(
-                    'Select a resource to check availability.'
-                );
-            } else {
-                hideAvailabilityFeedback();
-            }
-
-            return null;
-        }
-
-        if (
-            !isValidDate(bookingDate) ||
-            !timeSlotId
-        ) {
-            hideAvailabilityFeedback();
-
-            return null;
-        }
-
-        if (
-            !window.App.Pages.Bookings.Availability ||
-            typeof window.App.Pages.Bookings.Availability
-                .check !== 'function'
-        ) {
-            showAvailabilityFeedback(
-                'ERROR',
-                'Availability service is unavailable.'
-            );
-
-            return null;
-        }
-
-        const requestId =
-            ++state.availabilityRequestId;
-
-        state.availabilityLoading = true;
-        state.availabilityStatus = null;
-
-        showAvailabilityInfo(
-            'Checking resource availability...'
-        );
-
-        const request =
-            window.App.Pages.Bookings.Availability.check(
-                resourceId,
-                timeSlotId,
-                bookingDate
-            );
-
-        request.done(
-            function (response) {
-                if (
-                    requestId !==
-                    state.availabilityRequestId
-                ) {
-                    return;
-                }
-
-                state.availabilityLoading =
-                    false;
-
-                const data =
-                    getResponseData(
-                        response
-                    );
-
-                const status =
-                    data.status || 'ERROR';
-
-                const available =
-                    data.available === true;
-
-                state.availabilityStatus =
-                    status;
-
-                const message =
-                    available
-                        ? (
-                            response &&
-                            response.message
-                        ) ||
-                        'Resource is available.'
-                        : (
-                            response &&
-                            response.message
-                        ) ||
-                        'Resource is not available.';
-
-                showAvailabilityFeedback(
-                    status,
-                    message
-                );
-
-                if (!available) {
-                    markSelectedSlotUnavailable(
-                        status
-                    );
-                }
-            }
-        );
-
-        request.fail(
-            function (xhr) {
-                if (
-                    requestId !==
-                    state.availabilityRequestId
-                ) {
-                    return;
-                }
-
-                state.availabilityLoading =
-                    false;
-
-                state.availabilityStatus =
-                    'ERROR';
-
-                let response =
-                    xhr &&
-                    xhr.responseJSON
-                        ? xhr.responseJSON
-                        : xhr;
-
-                const message =
-                    getResponseErrorMessage(
-                        response
-                    ) ||
-                    'Unable to check resource availability.';
-
-                showAvailabilityFeedback(
-                    'ERROR',
-                    message
-                );
-            }
-        );
-
-        return request;
+        updateSubmitState();
     }
 
     /**
@@ -814,150 +513,315 @@
      * @returns {jqXHR|null} Time-slot request.
      */
     function loadTimeSlots() {
-        const date =
-            getBookingDate();
+        const api = window.App.Pages.TimeSlots &&
+            window.App.Pages.TimeSlots.Api;
 
-        if (!isValidDate(date)) {
-            state.timeSlots = [];
-            state.timeSlotId = null;
-            renderTimeSlotMessage(
-                'Select a valid booking date.'
-            );
+        const date = elements.date ? elements.date.value : '';
 
-            return null;
-        }
+        state.bookingDate = date;
+        state.timeSlotRequestId += 1;
 
-        if (
-            !window.App.Pages.TimeSlots ||
-            !window.App.Pages.TimeSlots.Api ||
-            typeof window.App.Pages.TimeSlots.Api
-                .list !== 'function'
-        ) {
-            renderTimeSlotMessage(
-                'Time-slot service is unavailable.'
-            );
+        const requestId = state.timeSlotRequestId;
 
-            return null;
-        }
-
-        state.loading = true;
-        state.timeSlotId = null;
+        resetTimeSlot();
         state.timeSlots = [];
 
-        resetAvailability();
-        renderTimeSlotLoading();
+        if (!isValidDate(date)) {
+            renderTimeSlotMessage('Select a valid booking date.');
+            updateSubmitState();
+            return null;
+        }
 
-        const request =
-            window.App.Pages.TimeSlots.Api.list(
-                {
-                    slot_date: date,
-                    is_active: 1
-                }
+        if (!api || typeof api.list !== 'function') {
+            renderTimeSlotMessage('Time-slot service is unavailable.');
+            updateSubmitState();
+            return null;
+        }
+
+        state.timeSlotLoading = true;
+        renderTimeSlotMessage('Loading available time slots...');
+        updateSubmitState();
+
+        let request;
+
+        try {
+            request = api.list({
+                slot_date: date,
+                is_active: 1
+            });
+        } catch (error) {
+            state.timeSlotLoading = false;
+            renderTimeSlotMessage(
+                'Unable to load time slots. Please try again.'
+            );
+            updateSubmitState();
+            return null;
+        }
+
+        request.done(function (response) {
+            if (requestId !== state.timeSlotRequestId) {
+                return;
+            }
+
+            const records = getRecordList(
+                getResponseData(response)
             );
 
-        request.done(
-            function (response) {
-                const normalized =
-                    normalizeResponse(
-                        response
-                    );
-
-                const data =
-                    getResponseData(
-                        normalized
-                    );
-
-                let timeSlots = [];
-
+            state.timeSlots = records.filter(function (slot) {
                 if (
-                    data &&
-                    Array.isArray(
-                        data.items
-                    )
+                    !slot ||
+                    normalizeId(slot.id) === null ||
+                    !isActive(slot)
                 ) {
-                    timeSlots =
-                        data.items;
-                } else if (
-                    data &&
-                    Array.isArray(
-                        data.data
-                    )
-                ) {
-                    timeSlots =
-                        data.data;
-                } else if (
-                    Array.isArray(data)
-                ) {
-                    timeSlots =
-                        data;
+                    return false;
                 }
 
-                state.timeSlots =
-                    timeSlots.filter(
-                        function (timeSlot) {
-                            return (
-                                timeSlot &&
-                                timeSlot.is_active !==
-                                    false &&
-                                (
-                                    !timeSlot.slot_date ||
-                                    timeSlot.slot_date ===
-                                        date
-                                )
-                            );
-                        }
-                    );
+                return !slot.slot_date ||
+                    String(slot.slot_date).slice(0, 10) === date;
+            });
 
-                state.loading = false;
+            state.timeSlotLoading = false;
+            renderTimeSlots(state.timeSlots);
+            updateSubmitState();
+        });
 
-                renderTimeSlots(
-                    state.timeSlots
-                );
+        request.fail(function () {
+            if (requestId !== state.timeSlotRequestId) {
+                return;
             }
-        );
 
-        request.fail(
-            function () {
-                state.loading = false;
-                state.timeSlots = [];
-                state.timeSlotId = null;
+            state.timeSlotLoading = false;
+            state.timeSlots = [];
 
-                renderTimeSlotMessage(
-                    'Unable to load time slots.'
-                );
-            }
-        );
+            renderTimeSlotMessage(
+                'Unable to load time slots. Please try again.'
+            );
+
+            updateSubmitState();
+        });
 
         return request;
     }
 
     /**
-     * Handle booking-date changes.
+     * Get the selected resource ID.
+     *
+     * @returns {number|null} Resource ID.
      */
-    function handleDateChange() {
-        const input =
-            getDateInput();
+    function getResourceId() {
+        return elements.resource
+            ? normalizeId(elements.resource.value)
+            : null;
+    }
 
-        if (!input) {
-            return;
-        }
+    /**
+     * Check whether the current selection is available.
+     *
+     * @returns {jqXHR|null} Availability request.
+     */
+    function checkAvailability() {
+        const api = window.App.Pages.Bookings.Availability;
+        const resourceId = getResourceId();
+        const timeSlotId = state.timeSlotId;
+        const date = state.bookingDate;
 
-        setBookingDate(
-            input.value
-        );
+        resetAvailability();
 
         if (
-            !isValidDate(
-                state.bookingDate
-            )
+            !resourceId ||
+            !timeSlotId ||
+            !isValidDate(date)
         ) {
-            renderTimeSlotMessage(
-                'Select a valid booking date.'
+            updateSubmitState();
+            return null;
+        }
+
+        if (!api || typeof api.check !== 'function') {
+            state.availabilityStatus = 'ERROR';
+            showAvailabilityFeedback(
+                'Availability service is unavailable.',
+                'danger'
+            );
+            updateSubmitState();
+            return null;
+        }
+
+        const requestId = ++state.availabilityRequestId;
+
+        state.availabilityLoading = true;
+        showAvailabilityFeedback(
+            'Checking resource availability...',
+            'info'
+        );
+        updateSubmitState();
+
+        let request;
+
+        try {
+            request = api.check(resourceId, timeSlotId, date);
+        } catch (error) {
+            state.availabilityLoading = false;
+            state.availabilityStatus = 'ERROR';
+
+            showAvailabilityFeedback(
+                'Unable to check availability. Please try again.',
+                'danger'
             );
 
+            updateSubmitState();
+            return null;
+        }
+
+        request.done(function (response) {
+            if (requestId !== state.availabilityRequestId) {
+                return;
+            }
+
+            const data = getResponseData(response) || {};
+            state.availabilityLoading = false;
+            state.availabilityStatus = data.available === true
+                ? 'AVAILABLE'
+                : (data.status || 'UNAVAILABLE');
+
+            if (state.availabilityStatus === 'AVAILABLE') {
+                showAvailabilityFeedback(
+                    'Resource is available for the selected date and time.',
+                    'success'
+                );
+            } else {
+                const message = response && response.message
+                    ? response.message
+                    : 'This resource is not available for the selected date and time.';
+
+                state.timeSlotId = null;
+
+                if (elements.timeSlotId) {
+                    elements.timeSlotId.value = '';
+                }
+
+                renderTimeSlots(state.timeSlots);
+
+                showAvailabilityFeedback(message, 'warning');
+            }
+
+            updateSubmitState();
+        });
+
+        request.fail(function (xhr) {
+            if (requestId !== state.availabilityRequestId) {
+                return;
+            }
+
+            state.availabilityLoading = false;
+            state.availabilityStatus = 'ERROR';
+
+            showAvailabilityFeedback(
+                getErrorMessage(
+                    xhr,
+                    'Unable to check availability. Please try again.'
+                ),
+                'danger'
+            );
+
+            updateSubmitState();
+        });
+
+        return request;
+    }
+
+    /**
+     * Validate the booking form.
+     *
+     * @param {boolean} showFeedback Whether to show validation feedback.
+     * @returns {boolean} Whether the form is valid.
+     */
+    function validateForm(showFeedback) {
+        const resourceId = getResourceId();
+        const date = elements.date ? elements.date.value : '';
+        const purpose = elements.purpose
+            ? elements.purpose.value.trim()
+            : '';
+
+        const resourceValid = resourceId !== null &&
+            state.resources.some(function (resource) {
+                return normalizeId(resource.id) === resourceId;
+            });
+
+        const dateValid = isValidDate(date) &&
+            (!elements.date.min || date >= elements.date.min);
+
+        const purposeValid = purpose.length > 0 &&
+            purpose.length <= 1000;
+
+        const timeSlotValid = state.timeSlotId !== null &&
+            state.timeSlots.some(function (slot) {
+                return normalizeId(slot.id) === state.timeSlotId;
+            });
+
+        if (elements.resource) {
+            elements.resource.classList.toggle(
+                'is-invalid',
+                showFeedback && !resourceValid
+            );
+        }
+
+        if (elements.date) {
+            elements.date.classList.toggle(
+                'is-invalid',
+                showFeedback && !dateValid
+            );
+        }
+
+        if (elements.purpose) {
+            elements.purpose.classList.toggle(
+                'is-invalid',
+                showFeedback && !purposeValid
+            );
+        }
+
+        if (elements.timeSlotFeedback) {
+            elements.timeSlotFeedback.classList.toggle(
+                'd-block',
+                showFeedback && !timeSlotValid
+            );
+        }
+
+        return resourceValid &&
+            dateValid &&
+            purposeValid &&
+            timeSlotValid;
+    }
+
+    /**
+     * Update hidden fields and submit-button state.
+     */
+    function updateSubmitState() {
+        if (elements.timeSlotId) {
+            elements.timeSlotId.value =
+                state.timeSlotId === null
+                    ? ''
+                    : String(state.timeSlotId);
+        }
+
+        if (!elements.submit) {
             return;
         }
 
+        const valid = validateForm(false);
+
+        elements.submit.disabled =
+            !valid ||
+            state.resourceLoading ||
+            state.timeSlotLoading ||
+            state.availabilityLoading ||
+            state.availabilityStatus !== 'AVAILABLE';
+    }
+
+    /**
+     * Handle date changes.
+     */
+    function handleDateChange() {
+        state.bookingDate = elements.date.value;
         loadTimeSlots();
     }
 
@@ -965,14 +829,14 @@
      * Handle resource changes.
      */
     function handleResourceChange() {
+        state.resourceId = getResourceId();
         resetAvailability();
 
-        if (
-            getTimeSlotId() &&
-            getBookingDate()
-        ) {
+        if (state.timeSlotId !== null) {
             checkAvailability();
         }
+
+        updateSubmitState();
     }
 
     /**
@@ -981,149 +845,147 @@
      * @param {number|string} id Time-slot ID.
      */
     function handleTimeSlotSelection(id) {
-        const container =
-            getTimeSlotContainer();
+        const selectedId = normalizeId(id);
 
-        if (!container) {
+        if (
+            selectedId === null ||
+            !state.timeSlots.some(function (slot) {
+                return normalizeId(slot.id) === selectedId;
+            })
+        ) {
             return;
         }
 
-        try {
-            setTimeSlotId(id);
-        } catch (error) {
-            return;
+        state.timeSlotId = selectedId;
+
+        if (elements.timeSlotFeedback) {
+            elements.timeSlotFeedback.classList.remove('d-block');
         }
 
-        const buttons =
-            container.querySelectorAll(
-                '[data-booking-time-slot-id]'
-            );
-
-        buttons.forEach(
-            function (button) {
-                const buttonId =
-                    Number(
-                        button.dataset
-                            .bookingTimeSlotId
-                    );
-
-                const selected =
-                    buttonId ===
-                    state.timeSlotId;
-
-                button.classList.toggle(
-                    'active',
-                    selected
-                );
-
-                button.setAttribute(
-                    'aria-pressed',
-                    selected
-                        ? 'true'
-                        : 'false'
-                );
-            }
-        );
-
+        renderTimeSlots(state.timeSlots);
+        updateSubmitState();
         checkAvailability();
     }
 
     /**
-     * Bind booking-page events.
+     * Validate form fields without submitting a booking.
+     *
+     * @param {SubmitEvent} event Form submit event.
      */
-    function bindEvents() {
-        const dateInput =
-            getDateInput();
+    function handleSubmit(event) {
+        event.preventDefault();
+        hidePageFeedback();
 
-        const resourceInput =
-            getResourceInput();
-
-        const timeSlotContainer =
-            getTimeSlotContainer();
-
-        if (dateInput) {
-            dateInput.addEventListener(
-                'change',
-                handleDateChange
+        if (!validateForm(true)) {
+            showPageFeedback(
+                'Please complete all required fields correctly.',
+                'warning'
             );
+            updateSubmitState();
+            return;
         }
 
-        if (resourceInput) {
-            resourceInput.addEventListener(
+        if (state.availabilityStatus !== 'AVAILABLE') {
+            showPageFeedback(
+                'Please wait until resource availability is confirmed.',
+                'warning'
+            );
+            return;
+        }
+
+        showPageFeedback(
+            'The form is valid. Booking submission will be enabled in Task 14.12.',
+            'info'
+        );
+    }
+
+    /**
+     * Bind booking form events.
+     */
+    function bindEvents() {
+        if (elements.date) {
+            elements.date.addEventListener('change', handleDateChange);
+        }
+
+        if (elements.resource) {
+            elements.resource.addEventListener(
                 'change',
                 handleResourceChange
             );
         }
 
-        if (timeSlotContainer) {
-            timeSlotContainer.addEventListener(
-                'click',
-                function (event) {
-                    const button =
-                        event.target.closest(
-                            '[data-booking-time-slot-id]'
-                        );
-
-                    if (
-                        !button ||
-                        button.disabled
-                    ) {
-                        return;
-                    }
-
-                    handleTimeSlotSelection(
-                        button.dataset
-                            .bookingTimeSlotId
-                    );
-                }
+        if (elements.purpose) {
+            elements.purpose.addEventListener(
+                'input',
+                updateSubmitState
             );
+        }
+
+        if (elements.timeSlots) {
+            elements.timeSlots.addEventListener('click', function (event) {
+                const button = event.target.closest(
+                    '[data-booking-time-slot-id]'
+                );
+
+                if (!button || button.disabled) {
+                    return;
+                }
+
+                handleTimeSlotSelection(
+                    button.dataset.bookingTimeSlotId
+                );
+            });
+        }
+
+        if (elements.form) {
+            elements.form.addEventListener('submit', handleSubmit);
         }
     }
 
     /**
-     * Initialize the booking availability flow.
+     * Initialize the booking form.
      */
     function init() {
-        const page =
-            getPageElement();
-
-        if (!page) {
+        if (!document.getElementById('bookingsPage')) {
             return;
         }
 
-        const dateInput =
-            getDateInput();
+        cacheElements();
 
-        if (!dateInput) {
+        if (!elements.form || !elements.date || !elements.resource) {
             return;
         }
 
-        setBookingDate(
-            dateInput.value
-        );
+        state.bookingDate = elements.date.value;
+        state.resourceId = getResourceId();
 
         bindEvents();
-
-        if (
-            isValidDate(
-                state.bookingDate
-            )
-        ) {
-            loadTimeSlots();
-        }
+        updateSubmitState();
+        loadResources();
+        loadTimeSlots();
     }
 
-    const Page = {
+    window.App.Pages.Bookings.Page = {
         init: init,
-        getBookingDate: getBookingDate,
-        setBookingDate: setBookingDate,
-        isValidDate: isValidDate,
-        getTimeSlotId: getTimeSlotId,
-        setTimeSlotId: setTimeSlotId,
+        loadResources: loadResources,
         loadTimeSlots: loadTimeSlots,
-        checkAvailability: checkAvailability
+        checkAvailability: checkAvailability,
+        validateForm: validateForm,
+        getBookingDate: function () {
+            return state.bookingDate;
+        },
+        getTimeSlotId: function () {
+            return state.timeSlotId;
+        },
+        setTimeSlotId: function (id) {
+            handleTimeSlotSelection(id);
+        },
+        isValidDate: isValidDate
     };
 
-    window.App.Pages.Bookings.Page =
-        Page;
-})(window);
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+    } else {
+        init();
+    }
+})(window, document);
