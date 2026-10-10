@@ -18,6 +18,10 @@ use App\Support\SearchCriteria;
 use App\Validators\ResourceValidator;
 use InvalidArgumentException;
 
+use App\Events\Event;
+use App\Events\ResourceDeleted;
+use App\Support\Transaction;
+
 final class ResourceService implements ServiceInterface
 {
     public function __construct(
@@ -25,7 +29,8 @@ final class ResourceService implements ServiceInterface
         private readonly ResourceValidator $validator,
         private readonly ResourcePolicy $policy,
         private readonly PolicyEngine $policyEngine,
-        private readonly ?EventDispatcher $eventDispatcher = null
+        private readonly Transaction $transaction,
+        private readonly ?EventDispatcher $eventDispatcher = null        
     ) {
     }
 
@@ -61,11 +66,21 @@ final class ResourceService implements ServiceInterface
         return match ($action) {
             'list' => $this->list((int) $userId, $input),
             'view' => $this->view((int) $userId, $input),
-            'create' => $this->create((int) $userId, $input),
-            'update' => $this->update((int) $userId, $input),
-            'delete' => $this->delete((int) $userId, $input),
-            'deactivate' => $this->deactivate((int) $userId, $input),
-            'activate' => $this->activate((int) $userId, $input),
+            'create' => $this->transaction->run(
+                fn (): Result => $this->create((int) $userId, $input)
+            ),
+            'update' => $this->transaction->run(
+                fn (): Result => $this->update((int) $userId, $input)
+            ),
+            'delete' => $this->transaction->run(
+                fn (): Result => $this->delete((int) $userId, $input)
+            ),
+            'deactivate' => $this->transaction->run(
+                fn (): Result => $this->deactivate((int) $userId, $input)
+            ),
+            'activate' => $this->transaction->run(
+                fn (): Result => $this->activate((int) $userId, $input)
+            ),
             default => throw new InvalidArgumentException(
                 sprintf(
                     'Unsupported resource action: %s.',
@@ -377,7 +392,7 @@ final class ResourceService implements ServiceInterface
 
         $created = $this->repository->create($resource);
 
-        $this->eventDispatcher?->dispatch(
+        $this->dispatchWithinTransaction(
             new ResourceCreated($created, $userId)
         );
 
@@ -446,7 +461,7 @@ final class ResourceService implements ServiceInterface
 
         $updated = $this->repository->update($resource);
 
-        $this->eventDispatcher?->dispatch(
+        $this->dispatchWithinTransaction(
             new ResourceUpdated($before, $updated, $userId)
         );
 
@@ -489,6 +504,10 @@ final class ResourceService implements ServiceInterface
                 'RESOURCE_DELETE_FAILED'
             );
         }
+
+        $this->dispatchWithinTransaction(
+            new ResourceDeleted($resource, $userId)
+        );
 
         return Result::success(
             null,
@@ -535,7 +554,7 @@ final class ResourceService implements ServiceInterface
 
         $updated = $this->repository->update($resource);
 
-        $this->eventDispatcher?->dispatch(
+        $this->dispatchWithinTransaction(
             new ResourceDeactivated($before, $updated, $userId)
         );
 
@@ -584,7 +603,7 @@ final class ResourceService implements ServiceInterface
 
         $updated = $this->repository->update($resource);
 
-        $this->eventDispatcher?->dispatch(
+        $this->dispatchWithinTransaction(
             new ResourceActivated($before, $updated, $userId)
         );
 
@@ -722,5 +741,27 @@ final class ResourceService implements ServiceInterface
         }
 
         return $id;
+    }
+
+    /**
+     * Audit a mutation before commit and dispatch non-critical observers afterward.
+     *
+     * @param Event $event Event describing the completed mutation.
+     */
+    private function dispatchWithinTransaction(Event $event): void
+    {
+        if ($this->eventDispatcher === null) {
+            return;
+        }
+
+        $this->eventDispatcher->dispatchCritical($event);
+
+        $dispatcher = $this->eventDispatcher;
+
+        $this->transaction->afterCommit(
+            static function () use ($dispatcher, $event): void {
+                $dispatcher->dispatchNonCritical($event);
+            }
+        );
     }
 }

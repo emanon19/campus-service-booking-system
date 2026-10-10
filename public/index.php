@@ -179,6 +179,7 @@ $resourceService = new ResourceService(
     $resourceValidator,
     $resourcePolicy,
     $policyEngine,
+    new Transaction(),
     $eventDispatcher
 );
 
