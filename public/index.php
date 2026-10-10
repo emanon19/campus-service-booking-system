@@ -202,6 +202,9 @@ $availabilityValidator = new AvailabilityValidator();
 
 $bookingRepository = new BookingRepository();
 
+$bookingApprovalRepository = new BookingApprovalRepository();
+$bookingStatusHistoryRepository = new BookingStatusHistoryRepository();
+
 $policyRepository = new PolicyRepository();
 
 $bookingLimitPolicy = new BookingLimitPolicy(
@@ -254,8 +257,6 @@ $bookingController = new BookingController(
     $bookingService
 );
 
-$bookingApprovalRepository = new BookingApprovalRepository();
-$bookingStatusHistoryRepository = new BookingStatusHistoryRepository();
 $approvalValidator = new ApprovalValidator();
 
 $approvalPolicy = new ApprovalPolicy(
