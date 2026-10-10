@@ -16,22 +16,25 @@ final class BookingCreated implements Event
 
     /**
      * @param Booking $booking Persisted booking snapshot.
+     * @param int $actorId User who created the booking.
      * @param DateTimeInterface|null $occurredAt Event occurrence time.
      */
     public function __construct(
         Booking $booking,
+        int $actorId,
         ?DateTimeInterface $occurredAt = null
     ) {
         $bookingId = $booking->getId();
 
-        if ($bookingId === null || $bookingId <= 0) {
+        if ($bookingId === null || $bookingId <= 0 || $actorId <= 0) {
             throw new InvalidArgumentException(
-                'A persisted booking is required for this event.'
+                'A persisted booking and valid actor ID are required.'
             );
         }
 
         $this->eventPayload = [
             'booking_id' => $bookingId,
+            'actor_id' => $actorId,
             'booking' => $booking->toArray(),
             'occurred_at' => self::formatOccurrenceTime($occurredAt),
         ];

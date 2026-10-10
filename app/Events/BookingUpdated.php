@@ -17,11 +17,13 @@ final class BookingUpdated implements Event
     /**
      * @param Booking $before Booking snapshot before the update.
      * @param Booking $after Booking snapshot after the update.
+     * @param int $actorId User who updated the booking.
      * @param DateTimeInterface|null $occurredAt Event occurrence time.
      */
     public function __construct(
         Booking $before,
         Booking $after,
+        int $actorId,
         ?DateTimeInterface $occurredAt = null
     ) {
         $beforeId = $before->getId();
@@ -33,14 +35,16 @@ final class BookingUpdated implements Event
             || $afterId === null
             || $afterId <= 0
             || $beforeId !== $afterId
+            || $actorId <= 0
         ) {
             throw new InvalidArgumentException(
-                'Booking update snapshots must have the same persisted booking ID.'
+                'Valid booking snapshots and actor ID are required.'
             );
         }
 
         $this->eventPayload = [
             'booking_id' => $afterId,
+            'actor_id' => $actorId,
             'before' => $before->toArray(),
             'after' => $after->toArray(),
             'occurred_at' => self::formatOccurrenceTime($occurredAt),
