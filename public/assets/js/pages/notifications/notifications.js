@@ -1,114 +1,411 @@
-'use strict';
-
 (function () {
-    const App = window.App = window.App || {};
-    App.Pages = App.Pages || {};
-    App.Pages.Notifications = App.Pages.Notifications || {};
+    'use strict';
+
+    const PAGE_SIZE = 10;
+    const DROPDOWN_PAGE_SIZE = 5;
 
     const state = {
         page: 1,
-        perPage: 20,
         totalPages: 1,
         loadingList: false,
-        loadingBadge: false
+        loadingCount: false,
+        loadingDropdown: false,
+        markingIds: new Set(),
+        markingAll: false,
+        unreadCount: 0,
+        listRequestId: 0,
+        countRequestId: 0,
+        dropdownRequestId: 0,
+        sessionExpired: false,
     };
 
-    function baseUrl() {
+    const selectors = {
+        page: '[data-notifications-page]',
+        list: '[data-notifications-list]',
+        pageLoading: '[data-notifications-loading]',
+        pageEmpty: '[data-notifications-empty]',
+        pageError: '[data-notifications-error]',
+        pagination: '[data-notifications-pagination]',
+        paginationInfo: '[data-notifications-pagination-info]',
+        refresh: '[data-notifications-refresh]',
+        markAll: '[data-notifications-mark-all]',
+        pageUnreadCount: '[data-notifications-unread-count]',
+        dropdownToggle: '#notificationDropdownToggle',
+        dropdownContent: '#notificationDropdownContent',
+        unreadBadge: '#notificationUnreadBadge',
+    };
+
+    /**
+     * Read the application's base URL.
+     *
+     * @returns {string} Base URL without a trailing slash.
+     */
+    function getBaseUrl() {
+        const page = document.querySelector(selectors.page);
         const meta = document.querySelector('meta[name="app-base-url"]');
-        return meta ? meta.content.replace(/\/$/, '') : '';
+
+        const value = (page && page.dataset.apiUrl)
+            ? page.dataset.apiUrl
+            : (meta ? meta.content : '');
+
+        return String(value || '').replace(/\/+$/, '');
     }
 
-    function csrfToken() {
-        const meta = document.querySelector('meta[name="csrf-token"]');
-        return meta ? meta.content : '';
+    /**
+     * Read the current CSRF token.
+     *
+     * @returns {string} CSRF token, or an empty string if unavailable.
+     */
+    function getCsrfToken() {
+        const meta = document.querySelector(
+            'meta[name="csrf-token"], meta[name="csrf_token"]'
+        );
+
+        if (meta && meta.content) {
+            return meta.content;
+        }
+
+        const input = document.querySelector(
+            'input[name="_token"], input[name="csrf_token"]'
+        );
+
+        return input ? input.value : '';
     }
 
-    function escapeText(value) {
-        return String(value ?? '');
+    /**
+     * Build an API URL using the configured base URL.
+     *
+     * @param {string} path API path beginning with a slash.
+     * @returns {string} Absolute or root-relative API URL.
+     */
+    function apiUrl(path) {
+        return getBaseUrl() + path;
     }
 
-    async function request(url, options) {
-        const settings = options || {};
-        const headers = new Headers(settings.headers || {});
-        headers.set('Accept', 'application/json');
+    /**
+     * Convert an API response into a predictable result.
+     *
+     * @param {Response} response Fetch response.
+     * @returns {Promise<{response: Response, payload: object|null}>}
+     */
+    async function readResponse(response) {
+        const contentType = response.headers.get('content-type') || '';
+        let payload = null;
 
-        if (settings.method && !['GET', 'HEAD', 'OPTIONS'].includes(settings.method.toUpperCase())) {
-            const token = csrfToken();
+        if (contentType.includes('application/json')) {
+            try {
+                payload = await response.json();
+            } catch (error) {
+                throw createApiError(
+                    'The server returned an invalid JSON response.',
+                    response.status
+                );
+            }
+        } else if (response.status !== 204) {
+            const text = await response.text();
 
-            if (token) {
-                headers.set('X-CSRF-Token', token);
+            if (text.trim() !== '') {
+                throw createApiError(
+                    response.redirected
+                        ? 'Your session may have expired. Please sign in again.'
+                        : 'The server returned an unexpected response.',
+                    response.status
+                );
             }
         }
 
-        const response = await fetch(url, {
-            ...settings,
-            headers,
-            credentials: 'same-origin'
-        });
+        if (response.status === 401 || response.status === 419) {
+            throw createApiError(
+                'Your session has expired. Please sign in again.',
+                response.status,
+                true
+            );
+        }
 
-        let payload;
+        if (!response.ok) {
+            const message = payload
+                && payload.error
+                && typeof payload.error.message === 'string'
+                ? payload.error.message
+                : (
+                    payload && typeof payload.message === 'string'
+                        ? payload.message
+                        : 'The request failed. Please try again.'
+                );
+
+            throw createApiError(message, response.status);
+        }
+
+        if (payload && payload.success === false) {
+            const error = payload.error || {};
+            const code = String(error.code || '').toUpperCase();
+            const expired = [
+                'UNAUTHENTICATED',
+                'SESSION_EXPIRED',
+                'AUTHENTICATION_REQUIRED',
+                'CSRF_TOKEN_MISMATCH',
+            ].includes(code);
+
+            throw createApiError(
+                error.message || 'The request could not be completed.',
+                response.status,
+                expired
+            );
+        }
+
+        return { response: response, payload: payload };
+    }
+
+    /**
+     * Create a consistent API error.
+     *
+     * @param {string} message Human-readable error message.
+     * @param {number} status HTTP status code.
+     * @param {boolean} sessionExpired Whether the session is no longer valid.
+     * @returns {Error} API error with status metadata.
+     */
+    function createApiError(message, status, sessionExpired) {
+        const error = new Error(message);
+        error.status = Number(status || 0);
+        error.sessionExpired = Boolean(sessionExpired);
+        return error;
+    }
+
+    /**
+     * Send an authenticated same-origin API request.
+     *
+     * @param {string} path API path.
+     * @param {object} options Fetch options.
+     * @returns {Promise<object|null>} Response data.
+     */
+    async function request(path, options) {
+        const settings = Object.assign(
+            {
+                method: 'GET',
+                headers: {},
+                credentials: 'same-origin',
+                cache: 'no-store',
+            },
+            options || {}
+        );
+
+        settings.headers = Object.assign(
+            {
+                Accept: 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+            settings.headers || {}
+        );
+
+        if (!['GET', 'HEAD', 'OPTIONS'].includes(
+            String(settings.method).toUpperCase()
+        )) {
+            const token = getCsrfToken();
+
+            if (token) {
+                settings.headers['X-CSRF-Token'] = token;
+            }
+        }
+
+        let response;
 
         try {
-            payload = await response.json();
+            response = await fetch(apiUrl(path), settings);
         } catch (error) {
-            throw new Error('The server returned an invalid response.');
+            throw createApiError(
+                'Unable to connect to the server. Check your connection and try again.',
+                0
+            );
         }
 
-        if (!response.ok || payload.success === false) {
-            const message = payload?.error?.message
-                || payload?.message
-                || 'The request could not be completed.';
+        const result = await readResponse(response);
 
-            throw new Error(message);
+        if (result.payload === null) {
+            return null;
         }
 
-        return payload;
+        return result.payload.data !== undefined
+            ? result.payload.data
+            : result.payload;
     }
 
-    function responseData(payload) {
-        return payload && payload.data !== undefined
-            ? payload.data
-            : payload;
+    /**
+     * Display a message in an error container.
+     *
+     * @param {HTMLElement|null} container Error container.
+     * @param {string} message Message to display.
+     * @param {boolean} sessionExpired Whether to show a sign-in link.
+     */
+    function showError(container, message, sessionExpired) {
+        if (!container) {
+            return;
+        }
+
+        container.replaceChildren();
+        container.hidden = false;
+        container.classList.remove('d-none');
+        container.setAttribute('role', 'alert');
+
+        const text = document.createElement('span');
+        text.textContent = message;
+        container.appendChild(text);
+
+        if (sessionExpired) {
+            const login = document.createElement('a');
+            login.href = apiUrl('/login');
+            login.className = 'ms-2';
+            login.textContent = 'Sign in';
+            container.appendChild(login);
+        }
     }
 
-    function notificationId(item) {
-        return item?.id ?? item?.notification_id ?? '';
+    /**
+     * Clear an error container.
+     *
+     * @param {HTMLElement|null} container Error container.
+     */
+    function clearError(container) {
+        if (!container) {
+            return;
+        }
+
+        container.replaceChildren();
+        container.hidden = true;
+        container.classList.add('d-none');
     }
 
-    function notificationTitle(item) {
-        return item?.title
-            || item?.subject
-            || formatType(item?.type)
-            || 'Notification';
+    /**
+     * Set an element's visible state.
+     *
+     * @param {HTMLElement|null} element Target element.
+     * @param {boolean} visible Whether the element should be visible.
+     */
+    function setVisible(element, visible) {
+        if (!element) {
+            return;
+        }
+
+        element.hidden = !visible;
+        element.classList.toggle('d-none', !visible);
     }
 
-    function notificationMessage(item) {
-        return item?.message
-            || item?.content
-            || item?.body
-            || '';
+    /**
+     * Extract notification items from supported API response shapes.
+     *
+     * @param {object|null} data API response data.
+     * @returns {Array<object>} Notification items.
+     */
+    function getItems(data) {
+        if (Array.isArray(data)) {
+            return data;
+        }
+
+        if (!data || typeof data !== 'object') {
+            return [];
+        }
+
+        if (Array.isArray(data.items)) {
+            return data.items;
+        }
+
+        if (Array.isArray(data.notifications)) {
+            return data.notifications;
+        }
+
+        return [];
     }
 
-    function isRead(item) {
-        return Boolean(
-            item?.is_read
-            ?? item?.read
-            ?? item?.read_at
-            ?? false
+    /**
+     * Extract pagination metadata.
+     *
+     * @param {object|null} data API response data.
+     * @param {number} fallbackPage Current page.
+     * @returns {{page: number, totalPages: number, total: number}}
+     */
+    function getPagination(data, fallbackPage) {
+        const pagination = data && data.pagination
+            ? data.pagination
+            : {};
+
+        const page = Number(
+            pagination.current_page
+            || pagination.page
+            || (data && data.current_page)
+            || fallbackPage
+        );
+
+        const totalPages = Number(
+            pagination.last_page
+            || pagination.total_pages
+            || pagination.totalPages
+            || (data && data.total_pages)
+            || 1
+        );
+
+        const total = Number(
+            pagination.total
+            || (data && data.total)
+            || 0
+        );
+
+        return {
+            page: Math.max(1, page || 1),
+            totalPages: Math.max(1, totalPages || 1),
+            total: Math.max(0, total || 0),
+        };
+    }
+
+    /**
+     * Extract the unread count from supported API response shapes.
+     *
+     * @param {object|null} data API response data.
+     * @returns {number} Non-negative unread count.
+     */
+    function getUnreadCount(data) {
+        if (typeof data === 'number' || typeof data === 'string') {
+            return Math.max(0, Number(data) || 0);
+        }
+
+        if (!data || typeof data !== 'object') {
+            return 0;
+        }
+
+        return Math.max(
+            0,
+            Number(
+                data.unread_count
+                ?? data.unreadCount
+                ?? data.count
+                ?? 0
+            ) || 0
         );
     }
 
-    function formatType(type) {
-        if (!type) {
-            return '';
+    /**
+     * Determine whether a notification is read.
+     *
+     * @param {object} notification Notification record.
+     * @returns {boolean} True if the notification is read.
+     */
+    function isRead(notification) {
+        if (notification.read_at || notification.readAt) {
+            return true;
         }
 
-        return String(type)
-            .toLowerCase()
-            .replaceAll('_', ' ')
-            .replace(/\b\w/g, character => character.toUpperCase());
+        const value = notification.is_read ?? notification.isRead ?? notification.read;
+
+        return value === true
+            || value === 1
+            || value === '1'
+            || value === 'true';
     }
 
+    /**
+     * Safely format a notification date.
+     *
+     * @param {string} value Date string from the API.
+     * @returns {string} Formatted date or original value.
+     */
     function formatDate(value) {
         if (!value) {
             return '';
@@ -122,456 +419,643 @@
 
         return new Intl.DateTimeFormat(undefined, {
             dateStyle: 'medium',
-            timeStyle: 'short'
+            timeStyle: 'short',
         }).format(date);
     }
 
-    function setError(element, message) {
-        if (!element) {
-            return;
+    /**
+     * Create a notification list item without injecting HTML.
+     *
+     * @param {object} notification Notification record.
+     * @param {boolean} showReadAction Whether to show the mark-as-read action.
+     * @returns {HTMLElement} Notification element.
+     */
+    function createNotificationElement(notification, showReadAction) {
+        const item = document.createElement('article');
+        const read = isRead(notification);
+        const id = notification.id;
+
+        item.className = 'notification-item';
+        item.dataset.notificationId = id === undefined || id === null
+            ? ''
+            : String(id);
+
+        if (!read) {
+            item.classList.add('notification-item--unread');
         }
 
-        element.textContent = message || '';
-        element.hidden = !message;
+        const content = document.createElement('div');
+        content.className = 'notification-item__content';
+
+        const title = document.createElement('h3');
+        title.className = 'notification-item__title';
+        title.textContent = String(
+            notification.title
+            || notification.subject
+            || 'Notification'
+        );
+
+        const message = document.createElement('p');
+        message.className = 'notification-item__message';
+        message.textContent = String(
+            notification.message
+            || notification.content
+            || notification.body
+            || ''
+        );
+
+        content.appendChild(title);
+
+        if (message.textContent !== '') {
+            content.appendChild(message);
+        }
+
+        const createdAt = notification.created_at
+            || notification.createdAt
+            || notification.created_on;
+
+        if (createdAt) {
+            const date = document.createElement('time');
+            date.className = 'notification-item__date';
+            date.dateTime = String(createdAt);
+            date.textContent = formatDate(createdAt);
+            content.appendChild(date);
+        }
+
+        item.appendChild(content);
+
+        if (showReadAction && !read && id !== undefined && id !== null) {
+            const action = document.createElement('button');
+            action.type = 'button';
+            action.className = 'btn btn-sm btn-outline-secondary notification-item__action';
+            action.dataset.notificationRead = String(id);
+            action.textContent = 'Mark as read';
+
+            if (state.markingIds.has(String(id))) {
+                action.disabled = true;
+                action.textContent = 'Saving…';
+            }
+
+            item.appendChild(action);
+        }
+
+        return item;
     }
 
-    function showLoading(container, message) {
+    /**
+     * Update unread count badges and page summary.
+     *
+     * @param {number} count Unread notification count.
+     */
+    function updateUnreadCount(count) {
+        state.unreadCount = Math.max(0, Number(count) || 0);
+
+        const badge = document.querySelector(selectors.unreadBadge);
+        const pageCount = document.querySelector(selectors.pageUnreadCount);
+
+        if (badge) {
+            badge.textContent = state.unreadCount > 99
+                ? '99+'
+                : String(state.unreadCount);
+
+            setVisible(badge, state.unreadCount > 0);
+            badge.setAttribute('aria-label', state.unreadCount + ' unread notifications');
+        }
+
+        if (pageCount) {
+            pageCount.textContent = String(state.unreadCount);
+        }
+
+        document.querySelectorAll(selectors.markAll).forEach(function (button) {
+            button.disabled = state.unreadCount === 0 || state.markingAll;
+        });
+    }
+
+    /**
+     * Update pagination controls for the notification page.
+     *
+     * @param {{page: number, totalPages: number, total: number}} pagination Metadata.
+     */
+    function renderPagination(pagination) {
+        const container = document.querySelector(selectors.pagination);
+        const info = document.querySelector(selectors.paginationInfo);
+
+        state.page = pagination.page;
+        state.totalPages = pagination.totalPages;
+
+        if (info) {
+            info.textContent = pagination.total > 0
+                ? 'Page ' + pagination.page + ' of ' + pagination.totalPages
+                    + ' · ' + pagination.total + ' notifications'
+                : 'No notifications';
+        }
+
         if (!container) {
             return;
         }
 
         container.replaceChildren();
 
-        const wrapper = document.createElement('div');
-        wrapper.className = 'notification-state';
+        if (pagination.totalPages <= 1) {
+            setVisible(container, false);
+            return;
+        }
 
-        const spinner = document.createElement('span');
-        spinner.className = 'spinner-border spinner-border-sm';
-        spinner.setAttribute('role', 'status');
+        setVisible(container, true);
 
-        const label = document.createElement('span');
-        label.textContent = message || 'Loading…';
+        const previous = document.createElement('button');
+        previous.type = 'button';
+        previous.className = 'btn btn-sm btn-outline-secondary';
+        previous.dataset.notificationsPage = String(pagination.page - 1);
+        previous.textContent = 'Previous';
+        previous.disabled = pagination.page <= 1;
 
-        wrapper.append(spinner, label);
-        container.append(wrapper);
+        const next = document.createElement('button');
+        next.type = 'button';
+        next.className = 'btn btn-sm btn-outline-secondary';
+        next.dataset.notificationsPage = String(pagination.page + 1);
+        next.textContent = 'Next';
+        next.disabled = pagination.page >= pagination.totalPages;
+
+        container.append(previous, next);
     }
 
-    function showEmpty(container, message) {
+    /**
+     * Render notification items in a container.
+     *
+     * @param {HTMLElement|null} container List container.
+     * @param {Array<object>} items Notifications to render.
+     * @param {boolean} showReadAction Whether mark-as-read actions are shown.
+     */
+    function renderItems(container, items, showReadAction) {
         if (!container) {
             return;
         }
 
-        const wrapper = document.createElement('div');
-        wrapper.className = 'notification-state notification-empty';
+        container.replaceChildren();
 
-        const title = document.createElement('strong');
-        title.textContent = message || 'You’re all caught up.';
-
-        const detail = document.createElement('span');
-        detail.textContent = 'New booking updates will appear here.';
-
-        wrapper.replaceChildren(title, detail);
-        container.replaceChildren(wrapper);
-    }
-
-    function renderNotification(item, fullPage) {
-        const id = notificationId(item);
-        const read = isRead(item);
-
-        const element = document.createElement(fullPage ? 'article' : 'a');
-        element.className = 'notification-item' + (read ? '' : ' is-unread');
-
-        if (!fullPage) {
-            element.href = baseUrl() + '/notifications';
-        }
-
-        const indicator = document.createElement('span');
-        indicator.className = 'notification-indicator';
-        indicator.setAttribute('aria-hidden', 'true');
-
-        const body = document.createElement('div');
-        body.className = 'notification-item-body';
-
-        const heading = document.createElement('div');
-        heading.className = 'notification-item-heading';
-
-        const title = document.createElement('strong');
-        title.className = 'notification-item-title';
-        title.textContent = notificationTitle(item);
-
-        const date = document.createElement('time');
-        date.className = 'notification-item-date';
-        const rawDate = item?.created_at || item?.createdAt || '';
-        date.textContent = formatDate(rawDate);
-
-        if (rawDate) {
-            date.dateTime = String(rawDate);
-        }
-
-        heading.append(title, date);
-
-        const message = document.createElement('p');
-        message.className = 'notification-item-message';
-        message.textContent = notificationMessage(item);
-
-        body.append(heading, message);
-
-        if (fullPage && !read && id !== '') {
-            const markButton = document.createElement('button');
-            markButton.type = 'button';
-            markButton.className = 'btn btn-sm btn-outline-primary mt-2';
-            markButton.textContent = 'Mark as read';
-            markButton.dataset.notificationMarkRead = String(id);
-            markButton.setAttribute(
-                'aria-label',
-                'Mark notification as read: ' + notificationTitle(item)
+        items.forEach(function (notification) {
+            container.appendChild(
+                createNotificationElement(notification, showReadAction)
             );
-            body.append(markButton);
-        }
-
-        element.append(indicator, body);
-        return element;
+        });
     }
 
-    function setUnreadCount(count) {
-        const normalizedCount = Math.max(0, Number(count) || 0);
-        const badge = document.querySelector('#notificationUnreadBadge');
+    /**
+     * Load the notification list for the current page.
+     *
+     * @param {number} page Page number to load.
+     * @returns {Promise<void>}
+     */
+    async function loadPage(page) {
+        const container = document.querySelector(selectors.list);
 
-        if (badge) {
-            badge.textContent = normalizedCount > 99 ? '99+' : String(normalizedCount);
-            badge.hidden = normalizedCount === 0;
-            badge.setAttribute(
-                'aria-label',
-                normalizedCount + ' unread notifications'
-            );
-        }
-
-        document.querySelectorAll('[data-notifications-unread-total]')
-            .forEach(element => {
-                element.textContent = String(normalizedCount);
-            });
-    }
-
-    async function loadUnreadCount() {
-        if (state.loadingBadge) {
+        if (!container || state.loadingList) {
             return;
         }
 
-        state.loadingBadge = true;
-
-        try {
-            const payload = await request(
-                baseUrl() + '/api/notifications/unread-count'
-            );
-            const data = responseData(payload);
-
-            setUnreadCount(data?.unread_count ?? data?.count ?? 0);
-        } catch (error) {
-            const badge = document.querySelector('#notificationUnreadBadge');
-
-            if (badge) {
-                badge.hidden = true;
-            }
-        } finally {
-            state.loadingBadge = false;
-        }
-    }
-
-    async function loadDropdown() {
-        const container = document.querySelector('#notificationDropdownContent');
-
-        if (!container) {
-            return;
-        }
-
-        showLoading(container, 'Loading notifications…');
-
-        try {
-            const payload = await request(
-                baseUrl() + '/api/notifications?page=1&per_page=5'
-            );
-            const data = responseData(payload);
-            const items = Array.isArray(data?.items)
-                ? data.items
-                : Array.isArray(data)
-                    ? data
-                    : [];
-
-            if (items.length === 0) {
-                showEmpty(container, 'No notifications yet.');
-                return;
-            }
-
-            container.replaceChildren();
-
-            items.slice(0, 5).forEach(item => {
-                container.append(renderNotification(item, false));
-            });
-        } catch (error) {
-            container.replaceChildren();
-
-            const message = document.createElement('div');
-            message.className = 'notification-state notification-error';
-            message.textContent = error.message || 'Could not load notifications.';
-            container.append(message);
-        }
-    }
-
-    function paginationData(data) {
-        const pagination = data?.pagination || data?.meta || {};
-
-        const total = Number(
-            pagination.total
-            ?? pagination.total_items
-            ?? pagination.total_count
-            ?? 0
-        );
-
-        const perPage = Number(
-            pagination.per_page
-            ?? pagination.perPage
-            ?? state.perPage
-        ) || state.perPage;
-
-        const totalPages = Number(
-            pagination.total_pages
-            ?? pagination.last_page
-            ?? Math.ceil(total / perPage)
-        ) || 1;
-
-        return {
-            total,
-            totalPages: Math.max(1, totalPages),
-            currentPage: Number(
-                pagination.current_page
-                ?? pagination.page
-                ?? state.page
-            ) || state.page
-        };
-    }
-
-    async function loadPage() {
-        const page = document.querySelector('[data-notifications-page]');
-
-        if (!page || state.loadingList) {
-            return;
-        }
+        const requestId = ++state.listRequestId;
+        const requestedPage = Math.max(1, Number(page) || 1);
+        const loading = document.querySelector(selectors.pageLoading);
+        const empty = document.querySelector(selectors.pageEmpty);
+        const errorBox = document.querySelector(selectors.pageError);
 
         state.loadingList = true;
+        clearError(errorBox);
+        setVisible(loading, true);
+        setVisible(empty, false);
 
-        const list = page.querySelector('[data-notifications-list]');
-        const errorBox = page.querySelector('[data-notifications-error]');
-        const pagination = page.querySelector('[data-notifications-pagination]');
+        const refresh = document.querySelector(selectors.refresh);
 
-        setError(errorBox, '');
-        list.setAttribute('aria-busy', 'true');
-        showLoading(list, 'Loading notifications…');
-
-        try {
-            const url = new URL(
-                page.dataset.apiUrl || baseUrl() + '/api/notifications',
-                window.location.origin
-            );
-
-            url.searchParams.set('page', String(state.page));
-            url.searchParams.set('per_page', String(state.perPage));
-
-            const payload = await request(url.toString());
-            const data = responseData(payload);
-            const items = Array.isArray(data?.items)
-                ? data.items
-                : Array.isArray(data)
-                    ? data
-                    : [];
-
-            const pageInfo = paginationData(data);
-            state.page = pageInfo.currentPage;
-            state.totalPages = pageInfo.totalPages;
-
-            if (items.length === 0) {
-                showEmpty(list, 'No notifications yet.');
-            } else {
-                list.replaceChildren();
-
-                items.forEach(item => {
-                    list.append(renderNotification(item, true));
-                });
-            }
-
-            const pageLabel = page.querySelector('[data-notifications-page-label]');
-            const previous = page.querySelector('[data-notifications-previous]');
-            const next = page.querySelector('[data-notifications-next]');
-
-            pageLabel.textContent = 'Page ' + state.page + ' of ' + state.totalPages;
-            previous.disabled = state.page <= 1;
-            next.disabled = state.page >= state.totalPages;
-            pagination.hidden = state.totalPages <= 1;
-
-            if (data?.unread_count !== undefined) {
-                setUnreadCount(data.unread_count);
-            } else {
-                await loadUnreadCount();
-            }
-        } catch (error) {
-            list.replaceChildren();
-
-            const message = document.createElement('div');
-            message.className = 'notification-state notification-error';
-            message.textContent = error.message || 'Could not load notifications.';
-            list.append(message);
-
-            setError(errorBox, 'Notifications could not be loaded. Please try again.');
-        } finally {
-            list.setAttribute('aria-busy', 'false');
-            state.loadingList = false;
-        }
-    }
-
-    async function markRead(id, button) {
-        if (!id || (button && button.disabled)) {
-            return;
-        }
-
-        if (button) {
-            button.disabled = true;
-            button.textContent = 'Updating…';
+        if (refresh) {
+            refresh.disabled = true;
         }
 
         try {
-            await request(
-                baseUrl() + '/api/notifications/' + encodeURIComponent(id) + '/read',
-                { method: 'PATCH' }
+            const data = await request(
+                '/api/notifications?page=' + requestedPage
+                    + '&per_page=' + PAGE_SIZE,
+                { method: 'GET' }
             );
 
-            await Promise.all([
-                loadPage(),
-                loadDropdown(),
-                loadUnreadCount()
-            ]);
-        } catch (error) {
-            if (button) {
-                button.disabled = false;
-                button.textContent = 'Mark as read';
-            }
-
-            const page = document.querySelector('[data-notifications-page]');
-            const errorBox = page?.querySelector('[data-notifications-error]');
-
-            if (errorBox) {
-                setError(errorBox, error.message || 'Could not update notification.');
-            }
-        }
-    }
-
-    async function markAllRead(button) {
-        if (button && button.disabled) {
-            return;
-        }
-
-        if (button) {
-            button.disabled = true;
-        }
-
-        try {
-            await request(
-                baseUrl() + '/api/notifications/read-all',
-                { method: 'PATCH' }
-            );
-
-            await Promise.all([
-                loadPage(),
-                loadDropdown(),
-                loadUnreadCount()
-            ]);
-        } catch (error) {
-            const page = document.querySelector('[data-notifications-page]');
-            const errorBox = page?.querySelector('[data-notifications-error]');
-
-            if (errorBox) {
-                setError(errorBox, error.message || 'Could not mark notifications as read.');
-            } else {
-                const dropdown = document.querySelector('#notificationDropdownContent');
-
-                if (dropdown) {
-                    const message = document.createElement('div');
-                    message.className = 'notification-state notification-error';
-                    message.textContent = error.message || 'Could not update notifications.';
-                    dropdown.replaceChildren(message);
-                }
-            }
-        } finally {
-            if (button) {
-                button.disabled = false;
-            }
-        }
-    }
-
-    function bindEvents() {
-        document.addEventListener('click', event => {
-            const markButton = event.target.closest('[data-notification-mark-read]');
-
-            if (markButton) {
-                event.preventDefault();
-                event.stopPropagation();
-                markRead(markButton.dataset.notificationMarkRead, markButton);
+            if (requestId !== state.listRequestId) {
                 return;
             }
 
-            const markAllButton = event.target.closest('[data-notifications-mark-all]');
+            const items = getItems(data);
+            const pagination = getPagination(data, requestedPage);
+
+            renderItems(container, items, true);
+            renderPagination(pagination);
+            setVisible(empty, items.length === 0);
+
+            if (items.length === 0) {
+                container.replaceChildren();
+            }
+
+            state.sessionExpired = false;
+        } catch (error) {
+            if (requestId !== state.listRequestId) {
+                return;
+            }
+
+            showError(errorBox, error.message, error.sessionExpired);
+            state.sessionExpired = Boolean(error.sessionExpired);
+
+            if (error.sessionExpired) {
+                renderItems(container, [], true);
+                setVisible(empty, false);
+                renderPagination({ page: 1, totalPages: 1, total: 0 });
+            }
+        } finally {
+            if (requestId === state.listRequestId) {
+                state.loadingList = false;
+                setVisible(loading, false);
+
+                if (refresh) {
+                    refresh.disabled = false;
+                }
+            }
+        }
+    }
+
+    /**
+     * Load and update the unread notification count.
+     *
+     * @returns {Promise<void>}
+     */
+    async function loadUnreadCount() {
+        const requestId = ++state.countRequestId;
+
+        if (state.loadingCount) {
+            return;
+        }
+
+        state.loadingCount = true;
+
+        try {
+            const data = await request(
+                '/api/notifications/unread-count',
+                { method: 'GET' }
+            );
+
+            if (requestId !== state.countRequestId) {
+                return;
+            }
+
+            updateUnreadCount(getUnreadCount(data));
+        } catch (error) {
+            if (error.sessionExpired) {
+                state.sessionExpired = true;
+                showError(
+                    document.querySelector(selectors.pageError),
+                    error.message,
+                    true
+                );
+            }
+        } finally {
+            if (requestId === state.countRequestId) {
+                state.loadingCount = false;
+            }
+        }
+    }
+
+    /**
+     * Load notifications in the navbar dropdown.
+     *
+     * @returns {Promise<void>}
+     */
+    async function loadDropdown() {
+        const container = document.querySelector(selectors.dropdownContent);
+
+        if (!container || state.loadingDropdown) {
+            return;
+        }
+
+        const requestId = ++state.dropdownRequestId;
+        state.loadingDropdown = true;
+
+        container.replaceChildren();
+
+        const loading = document.createElement('p');
+        loading.className = 'notification-dropdown__status';
+        loading.textContent = 'Loading notifications…';
+        container.appendChild(loading);
+
+        try {
+            const data = await request(
+                '/api/notifications?page=1&per_page=' + DROPDOWN_PAGE_SIZE,
+                { method: 'GET' }
+            );
+
+            if (requestId !== state.dropdownRequestId) {
+                return;
+            }
+
+            const items = getItems(data);
+            container.replaceChildren();
+
+            if (items.length === 0) {
+                const empty = document.createElement('p');
+                empty.className = 'notification-dropdown__status';
+                empty.textContent = 'You have no notifications.';
+                container.appendChild(empty);
+                return;
+            }
+
+            items.forEach(function (notification) {
+                container.appendChild(
+                    createNotificationElement(notification, true)
+                );
+            });
+        } catch (error) {
+            if (requestId !== state.dropdownRequestId) {
+                return;
+            }
+
+            container.replaceChildren();
+
+            const message = document.createElement('p');
+            message.className = 'notification-dropdown__status';
+            message.textContent = error.message;
+            container.appendChild(message);
+
+            if (error.sessionExpired) {
+                const login = document.createElement('a');
+                login.href = apiUrl('/login');
+                login.textContent = 'Sign in';
+                login.className = 'notification-dropdown__login';
+                container.appendChild(login);
+
+                state.sessionExpired = true;
+            }
+        } finally {
+            if (requestId === state.dropdownRequestId) {
+                state.loadingDropdown = false;
+            }
+        }
+    }
+
+    /**
+     * Mark a single notification as read and update visible lists.
+     *
+     * @param {string|number} notificationId Notification identifier.
+     * @returns {Promise<void>}
+     */
+    async function markAsRead(notificationId) {
+        const id = String(notificationId || '');
+
+        if (!id || state.markingIds.has(id)) {
+            return;
+        }
+
+        state.markingIds.add(id);
+        setReadButtonState(id, true);
+
+        try {
+            await request(
+                '/api/notifications/' + encodeURIComponent(id) + '/read',
+                { method: 'PATCH' }
+            );
+
+            markNotificationInDom(id);
+            updateUnreadCount(Math.max(0, state.unreadCount - 1));
+
+            await Promise.all([
+                loadUnreadCount(),
+                reloadVisibleLists(),
+            ]);
+        } catch (error) {
+            showOperationError(error);
+            setReadButtonState(id, false);
+        } finally {
+            state.markingIds.delete(id);
+            setReadButtonState(id, false);
+        }
+    }
+
+    /**
+     * Mark all notifications as read and update the UI.
+     *
+     * @returns {Promise<void>}
+     */
+    async function markAllAsRead() {
+        if (state.markingAll || state.unreadCount === 0) {
+            return;
+        }
+
+        state.markingAll = true;
+
+        document.querySelectorAll(selectors.markAll).forEach(function (button) {
+            button.disabled = true;
+            button.dataset.originalText = button.textContent;
+            button.textContent = 'Marking…';
+        });
+
+        try {
+            await request('/api/notifications/read-all', {
+                method: 'PATCH',
+            });
+
+            updateUnreadCount(0);
+
+            await Promise.all([
+                reloadVisibleLists(),
+                loadUnreadCount(),
+            ]);
+        } catch (error) {
+            showOperationError(error);
+        } finally {
+            state.markingAll = false;
+
+            document.querySelectorAll(selectors.markAll).forEach(function (button) {
+                button.textContent = button.dataset.originalText || 'Mark all as read';
+                delete button.dataset.originalText;
+                button.disabled = state.unreadCount === 0;
+            });
+        }
+    }
+
+    /**
+     * Disable or restore a notification's read-action button.
+     *
+     * @param {string} id Notification identifier.
+     * @param {boolean} busy Whether the action is in progress.
+     */
+    function setReadButtonState(id, busy) {
+        document.querySelectorAll('[data-notification-read]').forEach(function (button) {
+            if (button.dataset.notificationRead !== id) {
+                return;
+            }
+
+            button.disabled = busy;
+            button.textContent = busy ? 'Saving…' : 'Mark as read';
+        });
+    }
+
+    /**
+     * Mark matching rendered notifications as read without a page reload.
+     *
+     * @param {string} id Notification identifier.
+     */
+    function markNotificationInDom(id) {
+        document.querySelectorAll('[data-notification-id]').forEach(function (item) {
+            if (item.dataset.notificationId !== id) {
+                return;
+            }
+
+            item.classList.remove('notification-item--unread');
+
+            const button = item.querySelector('[data-notification-read]');
+
+            if (button) {
+                button.remove();
+            }
+        });
+    }
+
+    /**
+     * Reload notification lists that are currently present in the document.
+     *
+     * @returns {Promise<void>}
+     */
+    async function reloadVisibleLists() {
+        const tasks = [];
+
+        if (document.querySelector(selectors.page)) {
+            state.loadingList = false;
+            tasks.push(loadPage(state.page));
+        }
+
+        const dropdown = document.querySelector(selectors.dropdownContent);
+
+        if (dropdown && dropdown.closest('.show')) {
+            state.loadingDropdown = false;
+            tasks.push(loadDropdown());
+        }
+
+        await Promise.all(tasks);
+    }
+
+    /**
+     * Display an operation error in the most relevant available container.
+     *
+     * @param {Error} error Operation error.
+     */
+    function showOperationError(error) {
+        const pageError = document.querySelector(selectors.pageError);
+
+        if (pageError) {
+            showError(pageError, error.message, error.sessionExpired);
+        }
+
+        const dropdown = document.querySelector(selectors.dropdownContent);
+
+        if (!pageError && dropdown) {
+            dropdown.replaceChildren();
+
+            const message = document.createElement('p');
+            message.className = 'notification-dropdown__status';
+            message.textContent = error.message;
+            dropdown.appendChild(message);
+
+            if (error.sessionExpired) {
+                const login = document.createElement('a');
+                login.href = apiUrl('/login');
+                login.textContent = 'Sign in';
+                dropdown.appendChild(login);
+            }
+        }
+
+        if (error.sessionExpired) {
+            state.sessionExpired = true;
+        }
+    }
+
+    /**
+     * Register notification UI interactions.
+     *
+     * @returns {void}
+     */
+    function bindEvents() {
+        document.addEventListener('click', function (event) {
+            const readButton = event.target.closest('[data-notification-read]');
+
+            if (readButton) {
+                event.preventDefault();
+                markAsRead(readButton.dataset.notificationRead);
+                return;
+            }
+
+            const markAllButton = event.target.closest(selectors.markAll);
 
             if (markAllButton) {
                 event.preventDefault();
-                markAllRead(markAllButton);
+                markAllAsRead();
                 return;
             }
 
-            if (event.target.closest('[data-notifications-refresh]')) {
-                state.page = 1;
-                loadPage();
+            const pageButton = event.target.closest('[data-notifications-page]');
+
+            if (pageButton) {
+                event.preventDefault();
+
+                const page = Number(pageButton.dataset.notificationsPage);
+
+                if (page >= 1 && page <= state.totalPages) {
+                    loadPage(page);
+                }
+
+                return;
+            }
+
+            const refreshButton = event.target.closest(selectors.refresh);
+
+            if (refreshButton) {
+                event.preventDefault();
+                loadPage(state.page);
                 loadUnreadCount();
                 return;
             }
 
-            if (event.target.closest('[data-notifications-previous]')) {
-                if (state.page > 1) {
-                    state.page--;
-                    loadPage();
-                }
-                return;
-            }
+            const dropdownToggle = event.target.closest(selectors.dropdownToggle);
 
-            if (event.target.closest('[data-notifications-next]')) {
-                if (state.page < state.totalPages) {
-                    state.page++;
-                    loadPage();
-                }
+            if (dropdownToggle) {
+                loadDropdown();
             }
         });
-
-        const dropdownToggle = document.querySelector('#notificationDropdownToggle');
-
-        if (dropdownToggle) {
-            dropdownToggle.addEventListener('show.bs.dropdown', () => {
-                loadDropdown();
-                loadUnreadCount();
-            });
-        }
     }
 
+    /**
+     * Initialize the notification page and navbar dropdown.
+     *
+     * @returns {void}
+     */
     function init() {
         bindEvents();
         loadUnreadCount();
 
-        if (document.querySelector('#notificationDropdownContent')) {
-            loadDropdown();
+        if (document.querySelector(selectors.page)) {
+            loadPage(1);
         }
 
-        if (document.querySelector('[data-notifications-page]')) {
-            loadPage();
+        const dropdown = document.querySelector(selectors.dropdownContent);
+
+        if (dropdown) {
+            dropdown.addEventListener('shown.bs.dropdown', loadDropdown);
         }
     }
 
-    App.Pages.Notifications.init = init;
+    window.App = window.App || {};
+    window.App.Pages = window.App.Pages || {};
+    window.App.Pages.Notifications = {
+        init: init,
+        loadPage: loadPage,
+        loadUnreadCount: loadUnreadCount,
+        loadDropdown: loadDropdown,
+        markAsRead: markAsRead,
+        markAllAsRead: markAllAsRead,
+    };
 
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', init, { once: true });
