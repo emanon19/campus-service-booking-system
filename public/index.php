@@ -72,6 +72,10 @@ use App\Validators\ResourceTypeValidator;
 use App\Validators\ResourceValidator;
 use App\Validators\TimeSlotValidator;
 
+use App\Controllers\NotificationController;
+use App\Policies\NotificationPolicy;
+use App\Validators\NotificationValidator;
+
 require dirname(__DIR__) . '/vendor/autoload.php';
 
 $app = Application::getInstance();
@@ -230,13 +234,22 @@ $eventDispatcher = new EventDispatcher();
 $bookingObserver = new BookingObserver();
 
 $notificationRepository = new NotificationRepository();
+$notificationValidator = new NotificationValidator();
 
-// Keep this construction consistent with NotificationService's constructor.
+$notificationPolicy = new NotificationPolicy(
+    $authorizationService
+);
+
 $notificationService = new NotificationService(
     $notificationRepository,
     $notificationValidator,
     $policyEngine,
     $notificationPolicy
+);
+
+$notificationController = new NotificationController(
+    $request,
+    $notificationService
 );
 
 $resourceSupervisorRepository = new ResourceSupervisorRepository();
@@ -366,6 +379,7 @@ $registerApiRoutes(
     $availabilityController,
     $bookingController,
     $bookingApprovalController,
+    $notificationController,
     $authMiddleware,
     $csrfMiddleware
 );

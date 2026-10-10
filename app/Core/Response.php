@@ -350,7 +350,8 @@ final class Response
 
             'RESOURCE_NOT_FOUND',
             'BOOKING_NOT_FOUND',
-            'APPROVAL_NOT_FOUND' => 404,
+            'APPROVAL_NOT_FOUND',
+            'NOTIFICATION_NOT_FOUND' => 404,
 
             'METHOD_NOT_ALLOWED' => 405,
 
@@ -365,7 +366,8 @@ final class Response
             'RESOURCE_INACTIVE',
             'POLICY_VIOLATION',
             'BOOKING_POLICY_VIOLATION',
-            'PEAK_HOUR_LIMIT_EXCEEDED' => 409,
+            'PEAK_HOUR_LIMIT_EXCEEDED',
+            'NOTIFICATION_ALREADY_READ' => 409,
 
             'VALIDATION_ERROR',
             'INVALID_DATE',

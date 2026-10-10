@@ -16,6 +16,8 @@ use App\Controllers\BookingController;
 
 use App\Controllers\BookingApprovalController;
 
+use App\Controllers\NotificationController;
+
 /**
  * Register API routes.
  *
@@ -29,6 +31,7 @@ use App\Controllers\BookingApprovalController;
  * @param AvailabilityController $availabilityController Availability controller.
  * @param BookingController $bookingController Booking controller.
  * @param BookingApprovalController $bookingApprovalController Booking approval controller.
+ * @param NotificationController $notificationController Notification controller.
  * @param AuthMiddleware $authMiddleware Authentication middleware.
  * @param CsrfMiddleware $csrfMiddleware CSRF middleware.
  */
@@ -43,6 +46,7 @@ return static function (
     AvailabilityController $availabilityController,
     BookingController $bookingController,
     BookingApprovalController $bookingApprovalController,
+    NotificationController $notificationController,
     AuthMiddleware $authMiddleware,
     CsrfMiddleware $csrfMiddleware
 ): void {
@@ -409,6 +413,36 @@ return static function (
     $router->patch(
         '/api/policies/{id}/deactivate',
         [$policyController, 'deactivate'],
+        [
+            $authMiddleware,
+            $csrfMiddleware,
+        ]
+    );
+
+    $router->get(
+        '/api/notifications',
+        [$notificationController, 'index'],
+        [$authMiddleware]
+    );
+
+    $router->get(
+        '/api/notifications/unread-count',
+        [$notificationController, 'unreadCount'],
+        [$authMiddleware]
+    );
+
+    $router->patch(
+        '/api/notifications/read-all',
+        [$notificationController, 'markAllAsRead'],
+        [
+            $authMiddleware,
+            $csrfMiddleware,
+        ]
+    );
+
+    $router->patch(
+        '/api/notifications/{id}/read',
+        [$notificationController, 'markAsRead'],
         [
             $authMiddleware,
             $csrfMiddleware,
