@@ -76,6 +76,10 @@ use App\Controllers\NotificationController;
 use App\Policies\NotificationPolicy;
 use App\Validators\NotificationValidator;
 
+use App\Observers\AuditLogObserver;
+use App\Repositories\AuditLogRepository;
+use App\Services\AuditLogService;
+
 require dirname(__DIR__) . '/vendor/autoload.php';
 
 $app = Application::getInstance();
@@ -230,6 +234,29 @@ $availabilityController = new AvailabilityController(
 $bookingValidator = new BookingValidator();
 
 $eventDispatcher = new EventDispatcher();
+
+$auditLogRepository = new AuditLogRepository();
+$auditLogService = new AuditLogService(
+    $auditLogRepository
+);
+$auditLogObserver = new AuditLogObserver(
+    $auditLogService
+);
+
+$eventDispatcher->listen(
+    BookingCreated::class,
+    $auditLogObserver
+);
+
+$eventDispatcher->listen(
+    BookingUpdated::class,
+    $auditLogObserver
+);
+
+$eventDispatcher->listen(
+    BookingCancelled::class,
+    $auditLogObserver
+);
 
 $bookingObserver = new BookingObserver();
 
