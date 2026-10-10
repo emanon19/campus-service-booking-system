@@ -360,6 +360,31 @@ final class ViewController
     }
 
     /**
+     * Render the administrator audit-log page.
+     */
+    public function auditLogs(Request $request): Response
+    {
+        $baseUrl = $this->resolveBaseUrl($request);
+
+        $html = $this->view->renderLayout('admin/audit-logs', [
+            'title' => 'Audit Logs',
+            'baseUrl' => $baseUrl,
+            'apiUrl' => $baseUrl . '/api/admin/audit-logs',
+            'pageUrl' => $baseUrl . '/admin/audit-logs',
+            'csrfToken' => Csrf::token(),
+            'scripts' => [
+                'assets/js/pages/admin/audit-logs.js',
+            ],
+        ]);
+
+        return Response::make(
+            $html,
+            200,
+            ['Content-Type' => 'text/html; charset=UTF-8']
+        );
+    }
+
+    /**
      * Resolve the application base URL.
      *
      * @param Request $request Current HTTP request.

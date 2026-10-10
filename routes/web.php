@@ -138,4 +138,12 @@ return static function (
         },
         [$authMiddleware]
     );
+
+    $router->get(
+        '/admin/audit-logs',
+        function (Request $request) use ($viewController): Response {
+            return $viewController->auditLogs($request);
+        },
+        [$authMiddleware]
+    );
 };
