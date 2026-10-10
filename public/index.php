@@ -28,6 +28,7 @@ use App\Events\ResourceActivated;
 use App\Events\ResourceCreated;
 use App\Events\ResourceDeactivated;
 use App\Events\ResourceUpdated;
+use App\Events\ResourceDeleted;
 use App\Middleware\AuthMiddleware;
 use App\Middleware\CsrfMiddleware;
 use App\Observers\AuditLogObserver;
@@ -83,7 +84,10 @@ use App\Validators\ResourceTypeValidator;
 use App\Validators\ResourceValidator;
 use App\Validators\TimeSlotValidator;
 
-use App\Events\ResourceDeleted;
+use App\Observers\EmailObserver;
+use App\Services\EmailTemplateRenderer;
+use App\Services\MailerFactory;
+use App\Support\Config;
 
 require dirname(__DIR__) . '/vendor/autoload.php';
 
@@ -109,6 +113,17 @@ $authorizationService = new AuthorizationService(
 );
 
 $userRepository = new UserRepository();
+
+$mailer = MailerFactory::create(
+    Config::array('mail')
+);
+
+$emailObserver = new EmailObserver(
+    $userRepository,
+    $mailer,
+    new EmailTemplateRenderer(),
+);
+
 $passwordHasher = new PasswordHasher();
 
 $authService = new AuthService(
@@ -281,6 +296,26 @@ $eventDispatcher->listen(
 $eventDispatcher->listen(
     BookingRejected::class,
     $auditLogObserver
+);
+
+$eventDispatcher->listen(
+    BookingCreated::class,
+    $emailObserver
+);
+
+$eventDispatcher->listen(
+    BookingApproved::class,
+    $emailObserver
+);
+
+$eventDispatcher->listen(
+    BookingRejected::class,
+    $emailObserver
+);
+
+$eventDispatcher->listen(
+    BookingCancelled::class,
+    $emailObserver
 );
 
 $eventDispatcher->listen(
