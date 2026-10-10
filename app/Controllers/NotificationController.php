@@ -130,26 +130,19 @@ final class NotificationController
      */
     private function authenticatedUserId(): ?int
     {
-        $candidates = [
-            $_SESSION['user_id'] ?? null,
-            $_SESSION['user']['id'] ?? null,
-            $_SESSION['auth']['user_id'] ?? null,
-            $_SESSION['auth']['id'] ?? null,
-        ];
+        $userId = \App\Core\Session::get('auth.user_id');
 
-        foreach ($candidates as $candidate) {
-            if (
-                (is_int($candidate) || (
-                    is_string($candidate)
-                    && ctype_digit($candidate)
-                ))
-                && (int) $candidate > 0
-            ) {
-                return (int) $candidate;
-            }
+        if (
+            (!is_int($userId) && !(
+                is_string($userId)
+                && ctype_digit($userId)
+            ))
+            || (int) $userId <= 0
+        ) {
+            return null;
         }
 
-        return null;
+        return (int) $userId;
     }
 
     /**
