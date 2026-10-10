@@ -7,6 +7,7 @@ require dirname(__DIR__) . '/bootstrap.php';
 use App\Events\Event;
 use App\Events\EventDispatcher;
 use App\Observers\Observer;
+use RuntimeException;
 
 $failures = 0;
 
@@ -39,6 +40,7 @@ $event = new class implements Event {
     }
 };
 
+$eventClass = $event::class;
 $calls = 0;
 
 $observer = new class($calls) implements Observer {
@@ -54,7 +56,6 @@ $observer = new class($calls) implements Observer {
 };
 
 $dispatcher = new EventDispatcher();
-$eventClass = $event::class;
 
 assertEventDispatcher(
     'Dispatcher initially has no listeners.',
@@ -104,6 +105,50 @@ $dispatcher->forgetAll();
 assertEventDispatcher(
     'forgetAll without an event clears every listener.',
     !$dispatcher->hasListeners($eventClass)
+);
+
+$dispatcher->forgetAll();
+
+$failingObserver = new class implements Observer {
+    public function handle(Event $event): void
+    {
+        throw new RuntimeException('Expected observer failure.');
+    }
+};
+
+$successfulCalls = 0;
+
+$successfulObserver = new class($successfulCalls) implements Observer {
+    public function __construct(
+        private int &$calls
+    ) {
+    }
+
+    public function handle(Event $event): void
+    {
+        $this->calls++;
+    }
+};
+
+$dispatcher->listen($eventClass, $failingObserver);
+$dispatcher->listen($eventClass, $successfulObserver);
+
+$dispatchThrew = false;
+
+try {
+    $dispatcher->dispatch($event);
+} catch (\Throwable) {
+    $dispatchThrew = true;
+}
+
+assertEventDispatcher(
+    'Observer exceptions do not escape dispatch.',
+    !$dispatchThrew
+);
+
+assertEventDispatcher(
+    'Dispatch continues after an observer fails.',
+    $successfulCalls === 1
 );
 
 echo "\n";

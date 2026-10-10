@@ -3,7 +3,11 @@
 declare(strict_types=1);
 
 use App\Controllers\AuthController;
+use App\Controllers\AvailabilityController;
+use App\Controllers\BookingApprovalController;
+use App\Controllers\BookingController;
 use App\Controllers\LocationController;
+use App\Controllers\PolicyController;
 use App\Controllers\ResourceController;
 use App\Controllers\ResourceTypeController;
 use App\Controllers\TimeSlotController;
@@ -12,71 +16,61 @@ use App\Core\Application;
 use App\Core\ExceptionHandler;
 use App\Core\Request;
 use App\Core\Router;
+use App\Events\BookingApproved;
+use App\Events\BookingCancelled;
+use App\Events\BookingCreated;
+use App\Events\BookingRejected;
+use App\Events\BookingUpdated;
+use App\Events\EventDispatcher;
 use App\Middleware\AuthMiddleware;
 use App\Middleware\CsrfMiddleware;
+use App\Observers\BookingObserver;
+use App\Observers\NotificationObserver;
+use App\Policies\AdminPolicy;
+use App\Policies\ApprovalPolicy;
+use App\Policies\BookingLimitPolicy;
+use App\Policies\BookingPolicy;
 use App\Policies\LocationPolicy;
 use App\Policies\PolicyEngine;
 use App\Policies\ResourcePolicy;
 use App\Policies\ResourceTypePolicy;
 use App\Policies\TimeSlotPolicy;
+use App\Repositories\AvailabilityRepository;
+use App\Repositories\BookingApprovalRepository;
+use App\Repositories\BookingRepository;
+use App\Repositories\BookingStatusHistoryRepository;
 use App\Repositories\LocationRepository;
+use App\Repositories\NotificationRepository;
 use App\Repositories\PermissionRepository;
+use App\Repositories\PolicyRepository;
 use App\Repositories\ResourceRepository;
+use App\Repositories\ResourceSupervisorRepository;
 use App\Repositories\ResourceTypeRepository;
-use App\Repositories\TimeSlotRepository;
 use App\Repositories\RoleRepository;
+use App\Repositories\TimeSlotRepository;
 use App\Repositories\UserRepository;
 use App\Security\PasswordHasher;
 use App\Services\AuthService;
 use App\Services\AuthorizationService;
+use App\Services\AvailabilityService;
+use App\Services\BookingApprovalService;
+use App\Services\BookingService;
 use App\Services\LocationService;
+use App\Services\NotificationService;
+use App\Services\PolicyService;
 use App\Services\ResourceService;
 use App\Services\ResourceTypeService;
 use App\Services\TimeSlotService;
-use App\Validators\AuthValidator;
-use App\Validators\LocationValidator;
-use App\Validators\ResourceValidator;
-use App\Validators\ResourceTypeValidator;
-use App\Validators\TimeSlotValidator;
-
-use App\Controllers\PolicyController;
-use App\Policies\AdminPolicy;
-use App\Repositories\PolicyRepository;
-use App\Services\PolicyService;
-use App\Validators\PolicyValidator;
-
-use App\Controllers\AvailabilityController;
-use App\Repositories\AvailabilityRepository;
-use App\Policies\BookingPolicy;
-use App\Services\AvailabilityService;
-use App\Validators\AvailabilityValidator;
-
-use App\Controllers\BookingController;
-use App\Repositories\BookingRepository;
 use App\Support\Transaction;
-use App\Validators\BookingValidator;
-use App\Policies\BookingLimitPolicy;
-
-use App\Events\BookingCancelled;
-use App\Events\BookingCreated;
-use App\Events\BookingUpdated;
-use App\Events\EventDispatcher;
-use App\Observers\BookingObserver;
-
-use App\Controllers\BookingApprovalController;
-use App\Events\BookingApproved;
-use App\Events\BookingRejected;
-use App\Policies\ApprovalPolicy;
-use App\Repositories\BookingApprovalRepository;
-use App\Repositories\BookingStatusHistoryRepository;
-use App\Services\BookingApprovalService;
 use App\Validators\ApprovalValidator;
-
-use App\Repositories\ResourceSupervisorRepository;
-
-use App\Observers\NotificationObserver;
-use App\Repositories\NotificationRepository;
-use App\Services\NotificationService;
+use App\Validators\AuthValidator;
+use App\Validators\AvailabilityValidator;
+use App\Validators\BookingValidator;
+use App\Validators\LocationValidator;
+use App\Validators\PolicyValidator;
+use App\Validators\ResourceTypeValidator;
+use App\Validators\ResourceValidator;
+use App\Validators\TimeSlotValidator;
 
 require dirname(__DIR__) . '/vendor/autoload.php';
 
@@ -115,10 +109,7 @@ $authController = new AuthController(
     $authValidator
 );
 
-$authMiddleware = new AuthMiddleware(
-    $authService
-);
-
+$authMiddleware = new AuthMiddleware($authService);
 $csrfMiddleware = new CsrfMiddleware();
 
 $resourceTypeRepository = new ResourceTypeRepository();
@@ -205,7 +196,6 @@ $availabilityRepository = new AvailabilityRepository();
 $availabilityValidator = new AvailabilityValidator();
 
 $bookingRepository = new BookingRepository();
-
 $bookingApprovalRepository = new BookingApprovalRepository();
 $bookingStatusHistoryRepository = new BookingStatusHistoryRepository();
 
@@ -236,7 +226,20 @@ $availabilityController = new AvailabilityController(
 $bookingValidator = new BookingValidator();
 
 $eventDispatcher = new EventDispatcher();
+
 $bookingObserver = new BookingObserver();
+
+$notificationRepository = new NotificationRepository();
+
+// Keep this construction consistent with NotificationService's constructor.
+$notificationService = new NotificationService(
+    $notificationRepository,
+    $notificationValidator,
+    $policyEngine,
+    $notificationPolicy
+);
+
+$resourceSupervisorRepository = new ResourceSupervisorRepository();
 
 $notificationObserver = new NotificationObserver(
     $notificationService,
@@ -246,16 +249,42 @@ $notificationObserver = new NotificationObserver(
     $resourceSupervisorRepository
 );
 
-$eventDispatcher->listen(BookingCreated::class, $notificationObserver);
-$eventDispatcher->listen(BookingApproved::class, $notificationObserver);
-$eventDispatcher->listen(BookingRejected::class, $notificationObserver);
-$eventDispatcher->listen(BookingCancelled::class, $notificationObserver);
+$eventDispatcher->listen(
+    BookingCreated::class,
+    $notificationObserver
+);
 
-$eventDispatcher->listen(BookingCreated::class, $bookingObserver);
-$eventDispatcher->listen(BookingUpdated::class, $bookingObserver);
-$eventDispatcher->listen(BookingCancelled::class, $bookingObserver);
+$eventDispatcher->listen(
+    BookingApproved::class,
+    $notificationObserver
+);
 
-$bookingService = new \App\Services\BookingService(
+$eventDispatcher->listen(
+    BookingRejected::class,
+    $notificationObserver
+);
+
+$eventDispatcher->listen(
+    BookingCancelled::class,
+    $notificationObserver
+);
+
+$eventDispatcher->listen(
+    BookingCreated::class,
+    $bookingObserver
+);
+
+$eventDispatcher->listen(
+    BookingUpdated::class,
+    $bookingObserver
+);
+
+$eventDispatcher->listen(
+    BookingCancelled::class,
+    $bookingObserver
+);
+
+$bookingService = new BookingService(
     $bookingRepository,
     $resourceRepository,
     $resourceTypeRepository,
@@ -265,7 +294,7 @@ $bookingService = new \App\Services\BookingService(
     $bookingPolicy,
     new Transaction(),
     $bookingApprovalRepository,
-    new ResourceSupervisorRepository(),
+    $resourceSupervisorRepository,
     $eventDispatcher
 );
 
@@ -298,6 +327,7 @@ $bookingApprovalController = new BookingApprovalController(
 
 $policyRepository = new PolicyRepository();
 $policyValidator = new PolicyValidator();
+
 $adminPolicy = new AdminPolicy(
     $authorizationService
 );
