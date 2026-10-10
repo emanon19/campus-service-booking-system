@@ -7,6 +7,7 @@ use App\Controllers\AvailabilityController;
 use App\Controllers\BookingApprovalController;
 use App\Controllers\BookingController;
 use App\Controllers\LocationController;
+use App\Controllers\NotificationController;
 use App\Controllers\PolicyController;
 use App\Controllers\ResourceController;
 use App\Controllers\ResourceTypeController;
@@ -22,8 +23,13 @@ use App\Events\BookingCreated;
 use App\Events\BookingRejected;
 use App\Events\BookingUpdated;
 use App\Events\EventDispatcher;
+use App\Events\ResourceActivated;
+use App\Events\ResourceCreated;
+use App\Events\ResourceDeactivated;
+use App\Events\ResourceUpdated;
 use App\Middleware\AuthMiddleware;
 use App\Middleware\CsrfMiddleware;
+use App\Observers\AuditLogObserver;
 use App\Observers\BookingObserver;
 use App\Observers\NotificationObserver;
 use App\Policies\AdminPolicy;
@@ -31,10 +37,12 @@ use App\Policies\ApprovalPolicy;
 use App\Policies\BookingLimitPolicy;
 use App\Policies\BookingPolicy;
 use App\Policies\LocationPolicy;
+use App\Policies\NotificationPolicy;
 use App\Policies\PolicyEngine;
 use App\Policies\ResourcePolicy;
 use App\Policies\ResourceTypePolicy;
 use App\Policies\TimeSlotPolicy;
+use App\Repositories\AuditLogRepository;
 use App\Repositories\AvailabilityRepository;
 use App\Repositories\BookingApprovalRepository;
 use App\Repositories\BookingRepository;
@@ -53,6 +61,7 @@ use App\Security\PasswordHasher;
 use App\Services\AuthService;
 use App\Services\AuthorizationService;
 use App\Services\AvailabilityService;
+use App\Services\AuditLogService;
 use App\Services\BookingApprovalService;
 use App\Services\BookingService;
 use App\Services\LocationService;
@@ -67,18 +76,11 @@ use App\Validators\AuthValidator;
 use App\Validators\AvailabilityValidator;
 use App\Validators\BookingValidator;
 use App\Validators\LocationValidator;
+use App\Validators\NotificationValidator;
 use App\Validators\PolicyValidator;
 use App\Validators\ResourceTypeValidator;
 use App\Validators\ResourceValidator;
 use App\Validators\TimeSlotValidator;
-
-use App\Controllers\NotificationController;
-use App\Policies\NotificationPolicy;
-use App\Validators\NotificationValidator;
-
-use App\Observers\AuditLogObserver;
-use App\Repositories\AuditLogRepository;
-use App\Services\AuditLogService;
 
 require dirname(__DIR__) . '/vendor/autoload.php';
 
@@ -92,6 +94,8 @@ $request = new Request();
 $router = new Router();
 
 $viewController = new ViewController();
+
+$eventDispatcher = new EventDispatcher();
 
 $roleRepository = new RoleRepository();
 $permissionRepository = new PermissionRepository();
@@ -120,14 +124,14 @@ $authController = new AuthController(
 $authMiddleware = new AuthMiddleware($authService);
 $csrfMiddleware = new CsrfMiddleware();
 
+$policyEngine = new PolicyEngine();
+
 $resourceTypeRepository = new ResourceTypeRepository();
 $resourceTypeValidator = new ResourceTypeValidator();
 
 $resourceTypePolicy = new ResourceTypePolicy(
     $authorizationService
 );
-
-$policyEngine = new PolicyEngine();
 
 $resourceTypeService = new ResourceTypeService(
     $resourceTypeRepository,
@@ -173,7 +177,8 @@ $resourceService = new ResourceService(
     $resourceRepository,
     $resourceValidator,
     $resourcePolicy,
-    $policyEngine
+    $policyEngine,
+    $eventDispatcher
 );
 
 $resourceController = new ResourceController(
@@ -233,12 +238,12 @@ $availabilityController = new AvailabilityController(
 
 $bookingValidator = new BookingValidator();
 
-$eventDispatcher = new EventDispatcher();
-
 $auditLogRepository = new AuditLogRepository();
+
 $auditLogService = new AuditLogService(
     $auditLogRepository
 );
+
 $auditLogObserver = new AuditLogObserver(
     $auditLogService
 );
@@ -265,6 +270,26 @@ $eventDispatcher->listen(
 
 $eventDispatcher->listen(
     BookingRejected::class,
+    $auditLogObserver
+);
+
+$eventDispatcher->listen(
+    ResourceCreated::class,
+    $auditLogObserver
+);
+
+$eventDispatcher->listen(
+    ResourceUpdated::class,
+    $auditLogObserver
+);
+
+$eventDispatcher->listen(
+    ResourceActivated::class,
+    $auditLogObserver
+);
+
+$eventDispatcher->listen(
+    ResourceDeactivated::class,
     $auditLogObserver
 );
 

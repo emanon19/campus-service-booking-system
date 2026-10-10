@@ -5,6 +5,11 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Core\Result;
+use App\Events\EventDispatcher;
+use App\Events\ResourceActivated;
+use App\Events\ResourceCreated;
+use App\Events\ResourceDeactivated;
+use App\Events\ResourceUpdated;
 use App\Models\Resource;
 use App\Policies\PolicyEngine;
 use App\Policies\ResourcePolicy;
@@ -19,7 +24,8 @@ final class ResourceService implements ServiceInterface
         private readonly ResourceRepositoryInterface $repository,
         private readonly ResourceValidator $validator,
         private readonly ResourcePolicy $policy,
-        private readonly PolicyEngine $policyEngine
+        private readonly PolicyEngine $policyEngine,
+        private readonly ?EventDispatcher $eventDispatcher = null
     ) {
     }
 
@@ -76,10 +82,8 @@ final class ResourceService implements ServiceInterface
      * @param array<string, mixed> $input Service input.
      * @return Result Operation result.
      */
-    private function list(
-        int $userId,
-        array $input
-    ): Result {
+    private function list(int $userId, array $input): Result
+    {
         $this->authorize(
             $userId,
             'view',
@@ -119,9 +123,8 @@ final class ResourceService implements ServiceInterface
      * @param array<string, mixed> $input Service input.
      * @return array<string, mixed> Resource filters.
      */
-    private function listFilters(
-        array $input
-    ): array {
+    private function listFilters(array $input): array
+    {
         $filters = [];
 
         foreach (
@@ -146,9 +149,8 @@ final class ResourceService implements ServiceInterface
      * @param array<string, mixed> $input Service input.
      * @return array<string, string> Resource sorting.
      */
-    private function listSort(
-        array $input
-    ): array {
+    private function listSort(array $input): array
+    {
         $sortBy = $input['sort_by'] ?? null;
         $sortDirection = $input['sort_direction'] ?? null;
 
@@ -156,10 +158,7 @@ final class ResourceService implements ServiceInterface
             return [];
         }
 
-        if (
-            !is_string($sortBy)
-            || trim($sortBy) === ''
-        ) {
+        if (!is_string($sortBy) || trim($sortBy) === '') {
             throw new InvalidArgumentException(
                 'Resource sort field must be a non-empty string.'
             );
@@ -185,9 +184,8 @@ final class ResourceService implements ServiceInterface
      * @param array<string, mixed> $input Service input.
      * @return string|null Search term.
      */
-    private function listSearch(
-        array $input
-    ): ?string {
+    private function listSearch(array $input): ?string
+    {
         if (!array_key_exists('search', $input)) {
             return null;
         }
@@ -209,9 +207,8 @@ final class ResourceService implements ServiceInterface
      * @param array<string, mixed> $input Service input.
      * @return int|null Pagination limit.
      */
-    private function listLimit(
-        array $input
-    ): ?int {
+    private function listLimit(array $input): ?int
+    {
         return $this->optionalPositiveInt(
             $input['limit'] ?? null,
             'Resource list limit'
@@ -224,9 +221,8 @@ final class ResourceService implements ServiceInterface
      * @param array<string, mixed> $input Service input.
      * @return int|null Pagination offset.
      */
-    private function listOffset(
-        array $input
-    ): ?int {
+    private function listOffset(array $input): ?int
+    {
         return $this->optionalNonNegativeInt(
             $input['offset'] ?? null,
             'Resource list offset'
@@ -256,10 +252,7 @@ final class ResourceService implements ServiceInterface
             )
         ) {
             throw new InvalidArgumentException(
-                sprintf(
-                    '%s must be a positive integer.',
-                    $field
-                )
+                sprintf('%s must be a positive integer.', $field)
             );
         }
 
@@ -267,10 +260,7 @@ final class ResourceService implements ServiceInterface
 
         if ($value <= 0) {
             throw new InvalidArgumentException(
-                sprintf(
-                    '%s must be a positive integer.',
-                    $field
-                )
+                sprintf('%s must be a positive integer.', $field)
             );
         }
 
@@ -300,10 +290,7 @@ final class ResourceService implements ServiceInterface
             )
         ) {
             throw new InvalidArgumentException(
-                sprintf(
-                    '%s must be a non-negative integer.',
-                    $field
-                )
+                sprintf('%s must be a non-negative integer.', $field)
             );
         }
 
@@ -311,10 +298,7 @@ final class ResourceService implements ServiceInterface
 
         if ($value < 0) {
             throw new InvalidArgumentException(
-                sprintf(
-                    '%s must be a non-negative integer.',
-                    $field
-                )
+                sprintf('%s must be a non-negative integer.', $field)
             );
         }
 
@@ -328,12 +312,9 @@ final class ResourceService implements ServiceInterface
      * @param array<string, mixed> $input Service input.
      * @return Result Operation result.
      */
-    private function view(
-        int $userId,
-        array $input
-    ): Result {
+    private function view(int $userId, array $input): Result
+    {
         $id = $this->requireId($input);
-
         $resource = $this->repository->findById($id);
 
         if ($resource === null) {
@@ -364,10 +345,8 @@ final class ResourceService implements ServiceInterface
      * @param array<string, mixed> $input Service input.
      * @return Result Operation result.
      */
-    private function create(
-        int $userId,
-        array $input
-    ): Result {
+    private function create(int $userId, array $input): Result
+    {
         $data = $this->resourceData($input);
 
         $this->validator->validate($data);
@@ -398,6 +377,10 @@ final class ResourceService implements ServiceInterface
 
         $created = $this->repository->create($resource);
 
+        $this->eventDispatcher?->dispatch(
+            new ResourceCreated($created, $userId)
+        );
+
         return Result::success(
             $created->toArray(),
             'Resource created successfully.'
@@ -411,12 +394,9 @@ final class ResourceService implements ServiceInterface
      * @param array<string, mixed> $input Service input.
      * @return Result Operation result.
      */
-    private function update(
-        int $userId,
-        array $input
-    ): Result {
+    private function update(int $userId, array $input): Result
+    {
         $id = $this->requireId($input);
-
         $resource = $this->repository->findById($id);
 
         if ($resource === null) {
@@ -435,8 +415,9 @@ final class ResourceService implements ServiceInterface
         );
 
         $data = $this->mergeResourceData($resource, $input);
-
         $this->validator->validate($data);
+
+        $before = clone $resource;
 
         $resource->setResourceTypeId(
             (int) $data['resource_type_id']
@@ -460,14 +441,14 @@ final class ResourceService implements ServiceInterface
                 ? (int) $data['capacity']
                 : null
         );
-        $resource->setStatus(
-            (string) $data['status']
-        );
-        $resource->setActive(
-            (bool) $data['is_active']
-        );
+        $resource->setStatus((string) $data['status']);
+        $resource->setActive((bool) $data['is_active']);
 
         $updated = $this->repository->update($resource);
+
+        $this->eventDispatcher?->dispatch(
+            new ResourceUpdated($before, $updated, $userId)
+        );
 
         return Result::success(
             $updated->toArray(),
@@ -482,12 +463,9 @@ final class ResourceService implements ServiceInterface
      * @param array<string, mixed> $input Service input.
      * @return Result Operation result.
      */
-    private function delete(
-        int $userId,
-        array $input
-    ): Result {
+    private function delete(int $userId, array $input): Result
+    {
         $id = $this->requireId($input);
-
         $resource = $this->repository->findById($id);
 
         if ($resource === null) {
@@ -525,12 +503,9 @@ final class ResourceService implements ServiceInterface
      * @param array<string, mixed> $input Service input.
      * @return Result Operation result.
      */
-    private function deactivate(
-        int $userId,
-        array $input
-    ): Result {
+    private function deactivate(int $userId, array $input): Result
+    {
         $id = $this->requireId($input);
-
         $resource = $this->repository->findById($id);
 
         if ($resource === null) {
@@ -555,9 +530,14 @@ final class ResourceService implements ServiceInterface
             );
         }
 
+        $before = clone $resource;
         $resource->setActive(false);
 
         $updated = $this->repository->update($resource);
+
+        $this->eventDispatcher?->dispatch(
+            new ResourceDeactivated($before, $updated, $userId)
+        );
 
         return Result::success(
             $updated->toArray(),
@@ -572,12 +552,9 @@ final class ResourceService implements ServiceInterface
      * @param array<string, mixed> $input Service input.
      * @return Result Operation result.
      */
-    private function activate(
-        int $userId,
-        array $input
-    ): Result {
+    private function activate(int $userId, array $input): Result
+    {
         $id = $this->requireId($input);
-
         $resource = $this->repository->findById($id);
 
         if ($resource === null) {
@@ -602,9 +579,14 @@ final class ResourceService implements ServiceInterface
             );
         }
 
+        $before = clone $resource;
         $resource->setActive(true);
 
         $updated = $this->repository->update($resource);
+
+        $this->eventDispatcher?->dispatch(
+            new ResourceActivated($before, $updated, $userId)
+        );
 
         return Result::success(
             $updated->toArray(),
@@ -647,9 +629,8 @@ final class ResourceService implements ServiceInterface
      * @param array<string, mixed> $input Service input.
      * @return array<string, mixed> Resource data.
      */
-    private function resourceData(
-        array $input
-    ): array {
+    private function resourceData(array $input): array
+    {
         return [
             'resource_type_id' => $input['resource_type_id'] ?? null,
             'location_id' => $input['location_id'] ?? null,
@@ -683,24 +664,15 @@ final class ResourceService implements ServiceInterface
                 ?? $resource->getName(),
             'code' => $input['code']
                 ?? $resource->getCode(),
-            'description' => array_key_exists(
-                'description',
-                $input
-            )
+            'description' => array_key_exists('description', $input)
                 ? $input['description']
                 : $resource->getDescription(),
-            'capacity' => array_key_exists(
-                'capacity',
-                $input
-            )
+            'capacity' => array_key_exists('capacity', $input)
                 ? $input['capacity']
                 : $resource->getCapacity(),
             'status' => $input['status']
                 ?? $resource->getStatus(),
-            'is_active' => array_key_exists(
-                'is_active',
-                $input
-            )
+            'is_active' => array_key_exists('is_active', $input)
                 ? $input['is_active']
                 : $resource->isActive(),
         ];
@@ -712,14 +684,11 @@ final class ResourceService implements ServiceInterface
      * @param array<string, mixed> $input Service input.
      * @return array<string, mixed> Authorization attributes.
      */
-    private function authorizationAttributes(
-        array $input
-    ): array {
+    private function authorizationAttributes(array $input): array
+    {
         $attributes = $input['attributes'] ?? [];
 
-        return is_array($attributes)
-            ? $attributes
-            : [];
+        return is_array($attributes) ? $attributes : [];
     }
 
     /**
@@ -728,9 +697,8 @@ final class ResourceService implements ServiceInterface
      * @param array<string, mixed> $input Service input.
      * @return int Resource ID.
      */
-    private function requireId(
-        array $input
-    ): int {
+    private function requireId(array $input): int
+    {
         $id = $input['id'] ?? null;
 
         if (
