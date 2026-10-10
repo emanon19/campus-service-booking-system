@@ -1,3 +1,4 @@
+
 <?php
 
 declare(strict_types=1);
@@ -97,6 +98,14 @@ return static function (
         '/approvals',
         function (Request $request) use ($viewController): Response {
             return $viewController->approvals($request);
+        },
+        [$authMiddleware]
+    );
+
+    $router->get(
+        '/notifications',
+        function (Request $request) use ($viewController): Response {
+            return $viewController->notifications($request);
         },
         [$authMiddleware]
     );

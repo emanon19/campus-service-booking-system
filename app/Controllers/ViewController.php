@@ -334,6 +334,31 @@ final class ViewController
         );
     }
 
+    
+    /**
+     * Render the notification page.
+     *
+     * @param Request $request Current HTTP request.
+     * @return Response Notification page response.
+     */
+    public function notifications(Request $request): Response
+    {
+        $baseUrl = $this->resolveBaseUrl($request);
+
+        return Response::make(
+            $this->view->renderLayout(
+                'notifications/index',
+                [
+                    'title' => 'Notifications',
+                    'baseUrl' => $baseUrl,
+                    'csrfToken' => Csrf::token(),
+                ]
+            ),
+            200,
+            ['Content-Type' => 'text/html; charset=UTF-8']
+        );
+    }
+
     /**
      * Resolve the application base URL.
      *
