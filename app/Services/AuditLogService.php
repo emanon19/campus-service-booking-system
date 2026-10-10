@@ -30,11 +30,13 @@ final class AuditLogService implements ServiceInterface
     ) {
     }
 
+    
     /**
      * Execute an audit service operation.
      *
      * Use operation="record" for trusted internal application workflows.
-     * Do not expose this operation directly to untrusted clients.
+     * Use operation="list" for authorized audit-log queries.
+     * Do not expose the record operation directly to untrusted clients.
      *
      * @param array<string, mixed> $input Service input.
      */
@@ -50,6 +52,9 @@ final class AuditLogService implements ServiceInterface
 
         return match (strtolower(trim($operation))) {
             'record' => $this->record(
+                array_diff_key($input, ['operation' => true])
+            ),
+            'list' => $this->listLogs(
                 array_diff_key($input, ['operation' => true])
             ),
             default => throw new InvalidArgumentException(
@@ -357,5 +362,62 @@ final class AuditLogService implements ServiceInterface
         }
 
         return false;
+    }
+
+    
+    /**
+     * List audit logs using validated repository filters.
+     *
+     * @param array<string, mixed> $input Listing parameters.
+     */
+    private function listLogs(array $input): Result
+    {
+        $filters = $input['filters'] ?? [];
+        $limit = $input['limit'] ?? 20;
+        $offset = $input['offset'] ?? 0;
+        $page = $input['page'] ?? 1;
+        $perPage = $input['per_page'] ?? 20;
+
+        if (!is_array($filters)) {
+            throw new InvalidArgumentException(
+                'Audit filters must be an array.'
+            );
+        }
+
+        if (
+            !is_int($limit)
+            || $limit < 1
+            || $limit > 100
+            || !is_int($offset)
+            || $offset < 0
+            || !is_int($page)
+            || $page < 1
+            || !is_int($perPage)
+            || $perPage < 1
+            || $perPage > 100
+        ) {
+            throw new InvalidArgumentException(
+                'Invalid audit pagination parameters.'
+            );
+        }
+
+        $total = $this->auditLogRepository->count($filters);
+        $items = $this->auditLogRepository->paginate(
+            $filters,
+            $limit,
+            $offset
+        );
+
+        return Result::success([
+            'items' => $items,
+            'pagination' => [
+                'page' => $page,
+                'per_page' => $perPage,
+                'total' => $total,
+                'total_pages' => $total === 0
+                    ? 0
+                    : (int) ceil($total / $perPage),
+            ],
+        ]);
     }
 }

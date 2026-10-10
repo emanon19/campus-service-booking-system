@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Controllers\AuditLogController;
 use App\Controllers\AuthController;
 use App\Controllers\AvailabilityController;
 use App\Controllers\BookingApprovalController;
@@ -244,6 +245,12 @@ $auditLogService = new AuditLogService(
     $auditLogRepository
 );
 
+$auditLogController = new AuditLogController(
+    $request,
+    $auditLogService,
+    $authorizationService
+);
+
 $auditLogObserver = new AuditLogObserver(
     $auditLogService
 );
@@ -442,6 +449,7 @@ $registerApiRoutes(
     $bookingController,
     $bookingApprovalController,
     $notificationController,
+    $auditLogController,
     $authMiddleware,
     $csrfMiddleware
 );
