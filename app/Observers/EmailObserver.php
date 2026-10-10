@@ -30,9 +30,9 @@ final class EmailObserver implements Observer
     public function handle(Event $event): void
     {
         try {
-            $emailDefinition = $this->resolveEmailDefinition($event);
+            $definition = $this->resolveEmailDefinition($event);
 
-            if ($emailDefinition === null) {
+            if ($definition === null) {
                 return;
             }
 
@@ -40,10 +40,7 @@ final class EmailObserver implements Observer
             $booking = $payload['booking'] ?? null;
 
             if (!is_array($booking)) {
-                error_log(sprintf(
-                    'Booking email skipped: invalid payload for event=%s.',
-                    $event::class,
-                ));
+                $this->logSkipped('INVALID_BOOKING_PAYLOAD', $event::class);
                 return;
             }
 
@@ -52,11 +49,18 @@ final class EmailObserver implements Observer
                 FILTER_VALIDATE_INT,
             );
 
-            if ($userId === false || $userId === null || $userId <= 0) {
-                error_log(sprintf(
-                    'Booking email skipped: invalid user ID for event=%s.',
-                    $event::class,
-                ));
+            if (!is_int($userId) || $userId <= 0) {
+                $this->logSkipped('INVALID_USER_ID', $event::class);
+                return;
+            }
+
+            $bookingId = filter_var(
+                $booking['id'] ?? $payload['booking_id'] ?? null,
+                FILTER_VALIDATE_INT,
+            );
+
+            if (!is_int($bookingId) || $bookingId <= 0) {
+                $this->logSkipped('INVALID_BOOKING_ID', $event::class);
                 return;
             }
 
@@ -69,23 +73,7 @@ final class EmailObserver implements Observer
             $email = trim($user->getEmail());
 
             if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
-                error_log(sprintf(
-                    'Booking email skipped: invalid recipient for user_id=%d.',
-                    $userId,
-                ));
-                return;
-            }
-
-            $bookingId = filter_var(
-                $booking['id'] ?? $payload['booking_id'] ?? null,
-                FILTER_VALIDATE_INT,
-            );
-
-            if ($bookingId === false || $bookingId === null || $bookingId <= 0) {
-                error_log(sprintf(
-                    'Booking email skipped: invalid booking ID for event=%s.',
-                    $event::class,
-                ));
+                $this->logSkipped('INVALID_RECIPIENT', $event::class);
                 return;
             }
 
@@ -97,25 +85,25 @@ final class EmailObserver implements Observer
             );
 
             $htmlBody = $this->templateRenderer->render(
-                sprintf('booking/%s.html.php', $emailDefinition['template']),
+                sprintf('booking/%s.html.php', $definition['template']),
                 $data,
             );
 
             $textBody = $this->templateRenderer->render(
-                sprintf('booking/%s.txt.php', $emailDefinition['template']),
+                sprintf('booking/%s.txt.php', $definition['template']),
                 $data,
             );
 
             $message = new EmailMessage(
                 recipientEmail: $email,
-                subject: $emailDefinition['subject'],
-                emailType: $emailDefinition['type'],
+                subject: $definition['subject'],
+                emailType: $definition['type'],
                 htmlBody: $htmlBody,
                 textBody: $textBody,
                 userId: $userId,
                 idempotencyKey: sprintf(
                     '%s:%d',
-                    $emailDefinition['type'],
+                    $definition['type'],
                     $bookingId,
                 ),
             );
@@ -124,17 +112,16 @@ final class EmailObserver implements Observer
 
             if (!$result->isSuccessful()) {
                 $this->logDeliveryFailure(
-                    $emailDefinition['type'],
+                    $definition['type'],
                     $bookingId,
                     $result,
                 );
             }
         } catch (Throwable $exception) {
             error_log(sprintf(
-                'Booking email observer failed: event=%s exception=%s message=%s',
+                '[email] observer_error event=%s exception=%s',
                 $event::class,
                 $exception::class,
-                $exception->getMessage(),
             ));
         }
     }
@@ -208,18 +195,26 @@ final class EmailObserver implements Observer
         ];
     }
 
+    private function logSkipped(string $code, string $eventClass): void
+    {
+        error_log(sprintf(
+            '[email] skipped code=%s event=%s',
+            $code,
+            $eventClass,
+        ));
+    }
+
     private function logDeliveryFailure(
         string $emailType,
         int $bookingId,
         MailResult $result,
     ): void {
         error_log(sprintf(
-            'Booking email delivery failed: type=%s booking_id=%d code=%s retryable=%s message=%s',
+            '[email] delivery_failed type=%s booking_id=%d code=%s retryable=%s',
             $emailType,
             $bookingId,
             $result->errorCode ?? 'UNKNOWN',
             $result->retryable ? 'yes' : 'no',
-            $result->errorMessage ?? 'No error details provided.',
         ));
     }
 }

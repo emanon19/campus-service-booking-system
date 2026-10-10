@@ -83,7 +83,7 @@ final class SmtpMailer implements MailerInterface
             if (!$mailer->send()) {
                 return MailResult::failure(
                     'SMTP_SEND_FAILED',
-                    'The SMTP transport did not confirm email delivery.',
+                    'The email could not be sent through the SMTP transport.',
                     true,
                 );
             }
@@ -92,16 +92,12 @@ final class SmtpMailer implements MailerInterface
                 $mailer->getLastMessageID() ?: null
             );
         } catch (Throwable $exception) {
-            $errorMessage = trim($mailer->ErrorInfo);
-
-            if ($errorMessage === '') {
-                $errorMessage = $exception->getMessage();
-            }
-
             return MailResult::failure(
                 'SMTP_SEND_FAILED',
-                $errorMessage,
-                $this->isRetryableFailure($errorMessage),
+                'The email could not be sent through the SMTP transport.',
+                $this->isRetryableFailure(
+                    $mailer->ErrorInfo . ' ' . $exception->getMessage()
+                ),
             );
         }
     }
@@ -126,9 +122,7 @@ final class SmtpMailer implements MailerInterface
             );
         }
 
-        if (
-            filter_var($this->fromAddress, FILTER_VALIDATE_EMAIL) === false
-        ) {
+        if (filter_var($this->fromAddress, FILTER_VALIDATE_EMAIL) === false) {
             throw new InvalidArgumentException(
                 'A valid sender email address is required for SMTP delivery.'
             );
