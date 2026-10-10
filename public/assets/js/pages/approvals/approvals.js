@@ -17,6 +17,7 @@
     const emptyState = document.getElementById('approvals-empty');
     const table = document.getElementById('approvals-table');
     const tableBody = document.getElementById('approvals-table-body');
+    const refreshButton = document.getElementById('approvals-refresh');
 
     let loadingQueue = false;
     let activeDecisionBookingId = null;
@@ -352,6 +353,10 @@
             button.dataset.approvalAction
         );
     });
+
+    if (refreshButton) {
+        refreshButton.addEventListener('click', loadQueue);
+    }
 
     loadQueue();
 })(window, document);
