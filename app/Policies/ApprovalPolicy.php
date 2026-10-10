@@ -114,6 +114,21 @@ final class ApprovalPolicy extends AbstractPolicy
     }
 
     /**
+     * Determine whether a user may access the unfiltered approval queue.
+     *
+     * @param int $userId Authenticated user ID.
+     * @return bool
+     */
+    public function canViewAll(int $userId): bool
+    {
+        return $userId > 0
+            && $this->authorizationService->hasRole(
+                $userId,
+                RoleNames::ADMIN
+            );
+    }
+
+    /**
      * Verify that the acting supervisor is assigned to the booking's resource.
      *
      * The service must obtain this assignment from trusted database data,
