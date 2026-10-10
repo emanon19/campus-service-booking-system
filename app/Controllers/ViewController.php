@@ -241,6 +241,34 @@ final class ViewController
     }
 
     /**
+     * Render the booking approval queue.
+     *
+     * @return Response
+     */
+    public function approvals(Request $request): Response
+    {
+        $baseUrl = $this->resolveBaseUrl($request);
+
+        return Response::make(
+            $this->view->renderLayout(
+                'approvals/index',
+                [
+                    'title' => 'Booking Approvals',
+                    'baseUrl' => $baseUrl,
+                    'apiUrl' => $baseUrl . '/api/approvals',
+                    'pageUrl' => $baseUrl . '/approvals',
+                    'csrfToken' => Csrf::token(),
+                    'scripts' => [
+                        'assets/js/pages/approvals/approvals.js',
+                    ],
+                ]
+            ),
+            200,
+            ['Content-Type' => 'text/html; charset=UTF-8']
+        );
+    }
+
+    /**
      * Render the policy management page.
      *
      * @param Request $request Current HTTP request.

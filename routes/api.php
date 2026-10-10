@@ -327,6 +327,13 @@ return static function (
         ]
     );
 
+
+    $router->get(
+        '/api/approvals',
+        [$bookingApprovalController, 'index'],
+        [$authMiddleware]
+    );
+
     $router->post(
         '/api/approvals/{id}/approve',
         [$bookingApprovalController, 'approve'],

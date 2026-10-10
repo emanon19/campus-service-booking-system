@@ -324,4 +324,53 @@ final class BookingApprovalService implements ServiceInterface
             }
         );
     }
+
+    /**
+     * Retrieve pending approvals visible to the authenticated user.
+     *
+     * @param int $userId Authenticated user ID.
+     * @param int $limit Maximum number of records.
+     * @param int $offset Number of records to skip.
+     * @return Result
+     */
+    public function pendingQueue(
+        int $userId,
+        int $limit = 100,
+        int $offset = 0
+    ): Result {
+        if ($userId <= 0) {
+            return Result::failure(
+                'Authentication is required.',
+                'AUTHENTICATION_REQUIRED'
+            );
+        }
+
+        $this->policyEngine->enforce(
+            $this->approvalPolicy,
+            [
+                'user_id' => $userId,
+                'action' => 'view',
+                'resource_type' => 'booking_approval',
+            ]
+        );
+
+        $supervisorId = $this->approvalPolicy->canViewAll($userId)
+            ? null
+            : $userId;
+
+        $items = $this->approvalRepository->findPendingQueue(
+            $supervisorId,
+            $limit,
+            $offset
+        );
+
+        return Result::success([
+            'items' => $items,
+            'pagination' => [
+                'limit' => $limit,
+                'offset' => $offset,
+                'count' => count($items),
+            ],
+        ]);
+    }
 }

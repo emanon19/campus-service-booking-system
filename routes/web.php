@@ -94,6 +94,14 @@ return static function (
     );
 
     $router->get(
+        '/approvals',
+        function (Request $request) use ($viewController): Response {
+            return $viewController->approvals($request);
+        },
+        [$authMiddleware]
+    );
+
+    $router->get(
         '/resources/{id}',
         function (
             Request $request,

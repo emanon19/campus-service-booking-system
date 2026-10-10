@@ -113,4 +113,28 @@ final class BookingApprovalController extends Controller
 
         return 0;
     }
+
+    /**
+     * List pending approvals visible to the authenticated user.
+     *
+     * @param Request $request HTTP request.
+     * @return Response
+     */
+    public function index(Request $request): Response
+    {
+        $userId = $this->authenticatedUserId();
+
+        if ($userId <= 0) {
+            return Response::error(
+                'AUTHENTICATION_REQUIRED',
+                'Authentication is required.',
+                [],
+                401
+            );
+        }
+
+        return Response::fromResult(
+            $this->service->pendingQueue($userId)
+        );
+    }
 }
