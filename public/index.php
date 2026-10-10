@@ -74,6 +74,10 @@ use App\Validators\ApprovalValidator;
 
 use App\Repositories\ResourceSupervisorRepository;
 
+use App\Observers\NotificationObserver;
+use App\Repositories\NotificationRepository;
+use App\Services\NotificationService;
+
 require dirname(__DIR__) . '/vendor/autoload.php';
 
 $app = Application::getInstance();
@@ -233,6 +237,19 @@ $bookingValidator = new BookingValidator();
 
 $eventDispatcher = new EventDispatcher();
 $bookingObserver = new BookingObserver();
+
+$notificationObserver = new NotificationObserver(
+    $notificationService,
+    $notificationRepository,
+    $resourceRepository,
+    $resourceTypeRepository,
+    $resourceSupervisorRepository
+);
+
+$eventDispatcher->listen(BookingCreated::class, $notificationObserver);
+$eventDispatcher->listen(BookingApproved::class, $notificationObserver);
+$eventDispatcher->listen(BookingRejected::class, $notificationObserver);
+$eventDispatcher->listen(BookingCancelled::class, $notificationObserver);
 
 $eventDispatcher->listen(BookingCreated::class, $bookingObserver);
 $eventDispatcher->listen(BookingUpdated::class, $bookingObserver);

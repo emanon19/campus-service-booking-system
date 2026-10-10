@@ -285,4 +285,39 @@ final class NotificationRepository extends BaseRepository
             );
         }
     }
+
+    /**
+     * Check whether the same notification content already exists for a recipient.
+     *
+     * @param int $userId Recipient identifier.
+     * @param string $type Notification type.
+     * @param string $title Notification title.
+     * @param string $message Notification message.
+     */
+    public function existsForRecipientAndContent(
+        int $userId,
+        string $type,
+        string $title,
+        string $message
+    ): bool {
+        $this->assertPositiveId($userId, 'User ID');
+
+        return $this->fetchColumn(
+            'SELECT 1
+            FROM notifications
+            WHERE user_id = :user_id
+            AND type = :type
+            AND title = :title
+            AND message = :message
+            LIMIT 1',
+            [
+                'user_id' => $userId,
+                'type' => $type,
+                'title' => $title,
+                'message' => $message,
+            ]
+        ) !== false;
+    }
+
+
 }
