@@ -14,7 +14,7 @@ $escape = static fn (string $value): string => htmlspecialchars(
 <section
     class="notifications-page"
     data-notifications-page
-    data-api-url="<?= $escape($baseUrl . '/api/notifications') ?>"
+    data-api-url="<?= htmlspecialchars(rtrim($baseUrl, '/'), ENT_QUOTES, 'UTF-8') ?>"
 >
     <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4">
         <div>

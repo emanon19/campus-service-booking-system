@@ -26,36 +26,25 @@
         pageEmpty: '[data-notifications-empty]',
         pageError: '[data-notifications-error]',
         pagination: '[data-notifications-pagination]',
-        paginationInfo: '[data-notifications-pagination-info]',
+        paginationInfo: '[data-notifications-page-label]',
         refresh: '[data-notifications-refresh]',
         markAll: '[data-notifications-mark-all]',
-        pageUnreadCount: '[data-notifications-unread-count]',
+        pageUnreadCount: '[data-notifications-unread-total]',
         dropdownToggle: '#notificationDropdownToggle',
         dropdownContent: '#notificationDropdownContent',
         unreadBadge: '#notificationUnreadBadge',
     };
 
-    /**
-     * Read the application's base URL.
-     *
-     * @returns {string} Base URL without a trailing slash.
-     */
     function getBaseUrl() {
         const page = document.querySelector(selectors.page);
         const meta = document.querySelector('meta[name="app-base-url"]');
-
-        const value = (page && page.dataset.apiUrl)
+        const value = page && page.dataset.apiUrl
             ? page.dataset.apiUrl
             : (meta ? meta.content : '');
 
         return String(value || '').replace(/\/+$/, '');
     }
 
-    /**
-     * Read the current CSRF token.
-     *
-     * @returns {string} CSRF token, or an empty string if unavailable.
-     */
     function getCsrfToken() {
         const meta = document.querySelector(
             'meta[name="csrf-token"], meta[name="csrf_token"]'
@@ -72,22 +61,17 @@
         return input ? input.value : '';
     }
 
-    /**
-     * Build an API URL using the configured base URL.
-     *
-     * @param {string} path API path beginning with a slash.
-     * @returns {string} Absolute or root-relative API URL.
-     */
     function apiUrl(path) {
         return getBaseUrl() + path;
     }
 
-    /**
-     * Convert an API response into a predictable result.
-     *
-     * @param {Response} response Fetch response.
-     * @returns {Promise<{response: Response, payload: object|null}>}
-     */
+    function createApiError(message, status, sessionExpired) {
+        const error = new Error(message);
+        error.status = Number(status || 0);
+        error.sessionExpired = Boolean(sessionExpired);
+        return error;
+    }
+
     async function readResponse(response) {
         const contentType = response.headers.get('content-type') || '';
         let payload = null;
@@ -109,7 +93,8 @@
                     response.redirected
                         ? 'Your session may have expired. Please sign in again.'
                         : 'The server returned an unexpected response.',
-                    response.status
+                    response.status,
+                    response.redirected
                 );
             }
         }
@@ -153,31 +138,9 @@
             );
         }
 
-        return { response: response, payload: payload };
+        return payload;
     }
 
-    /**
-     * Create a consistent API error.
-     *
-     * @param {string} message Human-readable error message.
-     * @param {number} status HTTP status code.
-     * @param {boolean} sessionExpired Whether the session is no longer valid.
-     * @returns {Error} API error with status metadata.
-     */
-    function createApiError(message, status, sessionExpired) {
-        const error = new Error(message);
-        error.status = Number(status || 0);
-        error.sessionExpired = Boolean(sessionExpired);
-        return error;
-    }
-
-    /**
-     * Send an authenticated same-origin API request.
-     *
-     * @param {string} path API path.
-     * @param {object} options Fetch options.
-     * @returns {Promise<object|null>} Response data.
-     */
     async function request(path, options) {
         const settings = Object.assign(
             {
@@ -218,24 +181,15 @@
             );
         }
 
-        const result = await readResponse(response);
+        const payload = await readResponse(response);
 
-        if (result.payload === null) {
+        if (payload === null) {
             return null;
         }
 
-        return result.payload.data !== undefined
-            ? result.payload.data
-            : result.payload;
+        return payload.data !== undefined ? payload.data : payload;
     }
 
-    /**
-     * Display a message in an error container.
-     *
-     * @param {HTMLElement|null} container Error container.
-     * @param {string} message Message to display.
-     * @param {boolean} sessionExpired Whether to show a sign-in link.
-     */
     function showError(container, message, sessionExpired) {
         if (!container) {
             return;
@@ -259,11 +213,6 @@
         }
     }
 
-    /**
-     * Clear an error container.
-     *
-     * @param {HTMLElement|null} container Error container.
-     */
     function clearError(container) {
         if (!container) {
             return;
@@ -274,12 +223,6 @@
         container.classList.add('d-none');
     }
 
-    /**
-     * Set an element's visible state.
-     *
-     * @param {HTMLElement|null} element Target element.
-     * @param {boolean} visible Whether the element should be visible.
-     */
     function setVisible(element, visible) {
         if (!element) {
             return;
@@ -289,12 +232,6 @@
         element.classList.toggle('d-none', !visible);
     }
 
-    /**
-     * Extract notification items from supported API response shapes.
-     *
-     * @param {object|null} data API response data.
-     * @returns {Array<object>} Notification items.
-     */
     function getItems(data) {
         if (Array.isArray(data)) {
             return data;
@@ -312,16 +249,13 @@
             return data.notifications;
         }
 
+        if (Array.isArray(data.data)) {
+            return data.data;
+        }
+
         return [];
     }
 
-    /**
-     * Extract pagination metadata.
-     *
-     * @param {object|null} data API response data.
-     * @param {number} fallbackPage Current page.
-     * @returns {{page: number, totalPages: number, total: number}}
-     */
     function getPagination(data, fallbackPage) {
         const pagination = data && data.pagination
             ? data.pagination
@@ -329,6 +263,7 @@
 
         const page = Number(
             pagination.current_page
+            || pagination.currentPage
             || pagination.page
             || (data && data.current_page)
             || fallbackPage
@@ -336,6 +271,7 @@
 
         const totalPages = Number(
             pagination.last_page
+            || pagination.lastPage
             || pagination.total_pages
             || pagination.totalPages
             || (data && data.total_pages)
@@ -344,8 +280,8 @@
 
         const total = Number(
             pagination.total
-            || (data && data.total)
-            || 0
+            ?? (data && data.total)
+            ?? 0
         );
 
         return {
@@ -355,12 +291,6 @@
         };
     }
 
-    /**
-     * Extract the unread count from supported API response shapes.
-     *
-     * @param {object|null} data API response data.
-     * @returns {number} Non-negative unread count.
-     */
     function getUnreadCount(data) {
         if (typeof data === 'number' || typeof data === 'string') {
             return Math.max(0, Number(data) || 0);
@@ -381,31 +311,22 @@
         );
     }
 
-    /**
-     * Determine whether a notification is read.
-     *
-     * @param {object} notification Notification record.
-     * @returns {boolean} True if the notification is read.
-     */
     function isRead(notification) {
         if (notification.read_at || notification.readAt) {
             return true;
         }
 
-        const value = notification.is_read ?? notification.isRead ?? notification.read;
+        const value = notification.is_read
+            ?? notification.isRead
+            ?? notification.read;
 
         return value === true
             || value === 1
             || value === '1'
-            || value === 'true';
+            || value === 'true'
+            || value === 't';
     }
 
-    /**
-     * Safely format a notification date.
-     *
-     * @param {string} value Date string from the API.
-     * @returns {string} Formatted date or original value.
-     */
     function formatDate(value) {
         if (!value) {
             return '';
@@ -423,22 +344,13 @@
         }).format(date);
     }
 
-    /**
-     * Create a notification list item without injecting HTML.
-     *
-     * @param {object} notification Notification record.
-     * @param {boolean} showReadAction Whether to show the mark-as-read action.
-     * @returns {HTMLElement} Notification element.
-     */
     function createNotificationElement(notification, showReadAction) {
         const item = document.createElement('article');
         const read = isRead(notification);
         const id = notification.id;
 
         item.className = 'notification-item';
-        item.dataset.notificationId = id === undefined || id === null
-            ? ''
-            : String(id);
+        item.dataset.notificationId = id == null ? '' : String(id);
 
         if (!read) {
             item.classList.add('notification-item--unread');
@@ -450,9 +362,7 @@
         const title = document.createElement('h3');
         title.className = 'notification-item__title';
         title.textContent = String(
-            notification.title
-            || notification.subject
-            || 'Notification'
+            notification.title || notification.subject || 'Notification'
         );
 
         const message = document.createElement('p');
@@ -484,7 +394,7 @@
 
         item.appendChild(content);
 
-        if (showReadAction && !read && id !== undefined && id !== null) {
+        if (showReadAction && !read && id != null) {
             const action = document.createElement('button');
             action.type = 'button';
             action.className = 'btn btn-sm btn-outline-secondary notification-item__action';
@@ -502,11 +412,6 @@
         return item;
     }
 
-    /**
-     * Update unread count badges and page summary.
-     *
-     * @param {number} count Unread notification count.
-     */
     function updateUnreadCount(count) {
         state.unreadCount = Math.max(0, Number(count) || 0);
 
@@ -519,7 +424,10 @@
                 : String(state.unreadCount);
 
             setVisible(badge, state.unreadCount > 0);
-            badge.setAttribute('aria-label', state.unreadCount + ' unread notifications');
+            badge.setAttribute(
+                'aria-label',
+                state.unreadCount + ' unread notifications'
+            );
         }
 
         if (pageCount) {
@@ -531,11 +439,6 @@
         });
     }
 
-    /**
-     * Update pagination controls for the notification page.
-     *
-     * @param {{page: number, totalPages: number, total: number}} pagination Metadata.
-     */
     function renderPagination(pagination) {
         const container = document.querySelector(selectors.pagination);
         const info = document.querySelector(selectors.paginationInfo);
@@ -580,13 +483,6 @@
         container.append(previous, next);
     }
 
-    /**
-     * Render notification items in a container.
-     *
-     * @param {HTMLElement|null} container List container.
-     * @param {Array<object>} items Notifications to render.
-     * @param {boolean} showReadAction Whether mark-as-read actions are shown.
-     */
     function renderItems(container, items, showReadAction) {
         if (!container) {
             return;
@@ -602,15 +498,16 @@
     }
 
     /**
-     * Load the notification list for the current page.
+     * Load a notification page.
      *
-     * @param {number} page Page number to load.
+     * @param {number} page Page number.
+     * @param {boolean} force Supersede an existing list request.
      * @returns {Promise<void>}
      */
-    async function loadPage(page) {
+    async function loadPage(page, force = false) {
         const container = document.querySelector(selectors.list);
 
-        if (!container || state.loadingList) {
+        if (!container || (state.loadingList && !force)) {
             return;
         }
 
@@ -619,16 +516,16 @@
         const loading = document.querySelector(selectors.pageLoading);
         const empty = document.querySelector(selectors.pageEmpty);
         const errorBox = document.querySelector(selectors.pageError);
+        const refresh = document.querySelector(selectors.refresh);
 
         state.loadingList = true;
         clearError(errorBox);
         setVisible(loading, true);
         setVisible(empty, false);
 
-        const refresh = document.querySelector(selectors.refresh);
-
         if (refresh) {
-            refresh.disabled = true;
+            refresh.disabled = false;
+            refresh.setAttribute('aria-busy', 'true');
         }
 
         try {
@@ -665,7 +562,11 @@
             if (error.sessionExpired) {
                 renderItems(container, [], true);
                 setVisible(empty, false);
-                renderPagination({ page: 1, totalPages: 1, total: 0 });
+                renderPagination({
+                    page: 1,
+                    totalPages: 1,
+                    total: 0,
+                });
             }
         } finally {
             if (requestId === state.listRequestId) {
@@ -673,6 +574,7 @@
                 setVisible(loading, false);
 
                 if (refresh) {
+                    refresh.removeAttribute('aria-busy');
                     refresh.disabled = false;
                 }
             }
@@ -680,17 +582,12 @@
     }
 
     /**
-     * Load and update the unread notification count.
+     * Refresh the unread count, superseding any older count request.
      *
      * @returns {Promise<void>}
      */
     async function loadUnreadCount() {
         const requestId = ++state.countRequestId;
-
-        if (state.loadingCount) {
-            return;
-        }
-
         state.loadingCount = true;
 
         try {
@@ -705,6 +602,10 @@
 
             updateUnreadCount(getUnreadCount(data));
         } catch (error) {
+            if (requestId !== state.countRequestId) {
+                return;
+            }
+
             if (error.sessionExpired) {
                 state.sessionExpired = true;
                 showError(
@@ -720,21 +621,15 @@
         }
     }
 
-    /**
-     * Load notifications in the navbar dropdown.
-     *
-     * @returns {Promise<void>}
-     */
-    async function loadDropdown() {
+    async function loadDropdown(force = false) {
         const container = document.querySelector(selectors.dropdownContent);
 
-        if (!container || state.loadingDropdown) {
+        if (!container || (state.loadingDropdown && !force)) {
             return;
         }
 
         const requestId = ++state.dropdownRequestId;
         state.loadingDropdown = true;
-
         container.replaceChildren();
 
         const loading = document.createElement('p');
@@ -786,7 +681,6 @@
                 login.textContent = 'Sign in';
                 login.className = 'notification-dropdown__login';
                 container.appendChild(login);
-
                 state.sessionExpired = true;
             }
         } finally {
@@ -796,12 +690,6 @@
         }
     }
 
-    /**
-     * Mark a single notification as read and update visible lists.
-     *
-     * @param {string|number} notificationId Notification identifier.
-     * @returns {Promise<void>}
-     */
     async function markAsRead(notificationId) {
         const id = String(notificationId || '');
 
@@ -834,11 +722,6 @@
         }
     }
 
-    /**
-     * Mark all notifications as read and update the UI.
-     *
-     * @returns {Promise<void>}
-     */
     async function markAllAsRead() {
         if (state.markingAll || state.unreadCount === 0) {
             return;
@@ -869,19 +752,14 @@
             state.markingAll = false;
 
             document.querySelectorAll(selectors.markAll).forEach(function (button) {
-                button.textContent = button.dataset.originalText || 'Mark all as read';
+                button.textContent = button.dataset.originalText
+                    || 'Mark all as read';
                 delete button.dataset.originalText;
                 button.disabled = state.unreadCount === 0;
             });
         }
     }
 
-    /**
-     * Disable or restore a notification's read-action button.
-     *
-     * @param {string} id Notification identifier.
-     * @param {boolean} busy Whether the action is in progress.
-     */
     function setReadButtonState(id, busy) {
         document.querySelectorAll('[data-notification-read]').forEach(function (button) {
             if (button.dataset.notificationRead !== id) {
@@ -893,11 +771,6 @@
         });
     }
 
-    /**
-     * Mark matching rendered notifications as read without a page reload.
-     *
-     * @param {string} id Notification identifier.
-     */
     function markNotificationInDom(id) {
         document.querySelectorAll('[data-notification-id]').forEach(function (item) {
             if (item.dataset.notificationId !== id) {
@@ -914,34 +787,22 @@
         });
     }
 
-    /**
-     * Reload notification lists that are currently present in the document.
-     *
-     * @returns {Promise<void>}
-     */
     async function reloadVisibleLists() {
         const tasks = [];
 
         if (document.querySelector(selectors.page)) {
-            state.loadingList = false;
-            tasks.push(loadPage(state.page));
+            tasks.push(loadPage(state.page, true));
         }
 
         const dropdown = document.querySelector(selectors.dropdownContent);
 
         if (dropdown && dropdown.closest('.show')) {
-            state.loadingDropdown = false;
-            tasks.push(loadDropdown());
+            tasks.push(loadDropdown(true));
         }
 
         await Promise.all(tasks);
     }
 
-    /**
-     * Display an operation error in the most relevant available container.
-     *
-     * @param {Error} error Operation error.
-     */
     function showOperationError(error) {
         const pageError = document.querySelector(selectors.pageError);
 
@@ -972,30 +833,40 @@
         }
     }
 
-    /**
-     * Register notification UI interactions.
-     *
-     * @returns {void}
-     */
     function bindEvents() {
         document.addEventListener('click', function (event) {
-            const readButton = event.target.closest('[data-notification-read]');
+            const target = event.target;
+
+            if (!(target instanceof Element)) {
+                return;
+            }
+
+            const readButton = target.closest('[data-notification-read]');
 
             if (readButton) {
                 event.preventDefault();
-                markAsRead(readButton.dataset.notificationRead);
+                void markAsRead(readButton.dataset.notificationRead);
                 return;
             }
 
-            const markAllButton = event.target.closest(selectors.markAll);
+            const markAllButton = target.closest(selectors.markAll);
 
             if (markAllButton) {
                 event.preventDefault();
-                markAllAsRead();
+                void markAllAsRead();
                 return;
             }
 
-            const pageButton = event.target.closest('[data-notifications-page]');
+            const refreshButton = target.closest(selectors.refresh);
+
+            if (refreshButton) {
+                event.preventDefault();
+                void loadPage(state.page, true);
+                void loadUnreadCount();
+                return;
+            }
+
+            const pageButton = target.closest('[data-notifications-page]');
 
             if (pageButton) {
                 event.preventDefault();
@@ -1003,46 +874,35 @@
                 const page = Number(pageButton.dataset.notificationsPage);
 
                 if (page >= 1 && page <= state.totalPages) {
-                    loadPage(page);
+                    void loadPage(page);
                 }
 
                 return;
             }
 
-            const refreshButton = event.target.closest(selectors.refresh);
-
-            if (refreshButton) {
-                event.preventDefault();
-                loadPage(state.page);
-                loadUnreadCount();
-                return;
-            }
-
-            const dropdownToggle = event.target.closest(selectors.dropdownToggle);
+            const dropdownToggle = target.closest(selectors.dropdownToggle);
 
             if (dropdownToggle) {
-                loadDropdown();
+                void loadDropdown(true);
             }
         });
     }
 
-    /**
-     * Initialize the notification page and navbar dropdown.
-     *
-     * @returns {void}
-     */
     function init() {
         bindEvents();
-        loadUnreadCount();
+
+        void loadUnreadCount();
 
         if (document.querySelector(selectors.page)) {
-            loadPage(1);
+            void loadPage(1);
         }
 
         const dropdown = document.querySelector(selectors.dropdownContent);
 
         if (dropdown) {
-            dropdown.addEventListener('shown.bs.dropdown', loadDropdown);
+            dropdown.addEventListener('shown.bs.dropdown', function () {
+                void loadDropdown(true);
+            });
         }
     }
 
