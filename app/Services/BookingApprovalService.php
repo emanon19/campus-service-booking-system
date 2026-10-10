@@ -244,7 +244,7 @@ final class BookingApprovalService implements ServiceInterface
                 }
 
                 if ($decision === BookingApproval::APPROVED) {
-                    $this->dispatchAfterCommit(
+                    $this->dispatchWithinTransaction(
                         new BookingApproved(
                             $updatedBooking,
                             $updatedApproval,
@@ -252,7 +252,7 @@ final class BookingApprovalService implements ServiceInterface
                         )
                     );
                 } else {
-                    $this->dispatchAfterCommit(
+                    $this->dispatchWithinTransaction(
                         new BookingRejected(
                             $updatedBooking,
                             $updatedApproval,
@@ -306,21 +306,23 @@ final class BookingApprovalService implements ServiceInterface
     }
 
     /**
-     * Dispatch an approval event after the outermost transaction commits.
+     * Audit the decision before commit and dispatch non-critical observers after commit.
      *
-     * @param Event $event Event to dispatch.
+     * @param Event $event Event describing the completed decision.
      */
-    private function dispatchAfterCommit(Event $event): void
+    private function dispatchWithinTransaction(Event $event): void
     {
         if ($this->eventDispatcher === null) {
             return;
         }
 
+        $this->eventDispatcher->dispatchCritical($event);
+
         $dispatcher = $this->eventDispatcher;
 
         $this->transaction->afterCommit(
             static function () use ($dispatcher, $event): void {
-                $dispatcher->dispatch($event);
+                $dispatcher->dispatchNonCritical($event);
             }
         );
     }

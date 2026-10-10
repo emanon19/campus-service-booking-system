@@ -257,8 +257,8 @@ final class BookingService implements ServiceInterface
                     );
                 }
 
-                $this->dispatchAfterCommit(
-                    new BookingCreated($created)
+                $this->dispatchWithinTransaction(
+                    new BookingCreated($created, $userId)
                 );
 
                 return Result::success(
@@ -479,8 +479,8 @@ final class BookingService implements ServiceInterface
                     );
                 }
 
-                $this->dispatchAfterCommit(
-                    new BookingUpdated($before, $updated)
+                $this->dispatchWithinTransaction(
+                    new BookingUpdated($before, $updated, $userId)
                 );
 
                 return Result::success(
@@ -586,8 +586,8 @@ final class BookingService implements ServiceInterface
                     );
                 }
 
-                $this->dispatchAfterCommit(
-                    new BookingCancelled($cancelled)
+                $this->dispatchWithinTransaction(
+                    new BookingCancelled($cancelled, $userId)
                 );
 
                 return Result::success(
@@ -908,21 +908,23 @@ final class BookingService implements ServiceInterface
     }
 
     /**
-     * Schedule a booking event for dispatch after the outermost commit.
+     * Audit mutations before commit and dispatch non-critical observers after commit.
      *
-     * @param Event $event Event to dispatch after commit.
+     * @param Event $event Event describing the completed mutation.
      */
-    private function dispatchAfterCommit(Event $event): void
+    private function dispatchWithinTransaction(Event $event): void
     {
         if ($this->eventDispatcher === null) {
             return;
         }
 
+        $this->eventDispatcher->dispatchCritical($event);
+
         $dispatcher = $this->eventDispatcher;
 
         $this->transaction->afterCommit(
             static function () use ($dispatcher, $event): void {
-                $dispatcher->dispatch($event);
+                $dispatcher->dispatchNonCritical($event);
             }
         );
     }

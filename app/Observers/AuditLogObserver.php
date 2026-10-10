@@ -10,10 +10,15 @@ use App\Events\BookingCreated;
 use App\Events\BookingRejected;
 use App\Events\BookingUpdated;
 use App\Events\Event;
+use App\Events\ResourceActivated;
+use App\Events\ResourceCreated;
+use App\Events\ResourceDeactivated;
+use App\Events\ResourceDeleted;
+use App\Events\ResourceUpdated;
 use App\Services\AuditLogService;
 use InvalidArgumentException;
 
-final class AuditLogObserver implements Observer
+final class AuditLogObserver implements CriticalObserver
 {
     private const BOOKING_FIELDS = [
         'id',
@@ -39,116 +44,107 @@ final class AuditLogObserver implements Observer
         'updated_at',
     ];
 
+    private const RESOURCE_FIELDS = [
+        'id',
+        'resource_type_id',
+        'location_id',
+        'name',
+        'code',
+        'description',
+        'capacity',
+        'status',
+        'is_active',
+    ];
+
     public function __construct(
         private readonly AuditLogService $auditLogService
     ) {
     }
 
-    /**
-     * Record an audit entry for a supported booking event.
-     *
-     * @param Event $event Dispatched application event.
-     */
     public function handle(Event $event): void
     {
         $payload = $event->payload();
 
         match (true) {
-            $event instanceof BookingCreated => $this->recordBookingCreated($payload),
-            $event instanceof BookingUpdated => $this->recordBookingUpdated($payload),
-            $event instanceof BookingCancelled => $this->recordBookingCancelled($payload),
-            $event instanceof BookingApproved => $this->recordBookingDecision(
-                $payload,
-                'booking.approved'
-            ),
-            $event instanceof BookingRejected => $this->recordBookingDecision(
-                $payload,
-                'booking.rejected'
-            ),
+            $event instanceof BookingCreated =>
+                $this->recordBookingCreated($payload),
+            $event instanceof BookingUpdated =>
+                $this->recordBookingUpdated($payload),
+            $event instanceof BookingCancelled =>
+                $this->recordBookingCancelled($payload),
+            $event instanceof BookingApproved =>
+                $this->recordBookingDecision($payload, 'booking.approved'),
+            $event instanceof BookingRejected =>
+                $this->recordBookingDecision($payload, 'booking.rejected'),
+            $event instanceof ResourceCreated =>
+                $this->recordResourceCreated($payload),
+            $event instanceof ResourceUpdated =>
+                $this->recordResourceChanged($payload, 'resource.updated'),
+            $event instanceof ResourceActivated =>
+                $this->recordResourceChanged($payload, 'resource.activated'),
+            $event instanceof ResourceDeactivated =>
+                $this->recordResourceChanged($payload, 'resource.deactivated'),
+            $event instanceof ResourceDeleted =>
+                $this->recordResourceDeleted($payload),
             default => null,
         };
     }
 
-    /**
-     * @param array<string, mixed> $payload Event payload.
-     */
+    /** @param array<string, mixed> $payload */
     private function recordBookingCreated(array $payload): void
     {
         $booking = $this->requireArray($payload, 'booking');
-        $bookingId = $this->requireBookingId($payload, $booking);
+        $id = $this->requireMatchingId($payload, $booking, 'booking_id');
 
-        $this->auditLogService->record([
-            'user_id' => null,
-            'action' => 'booking.created',
-            'entity_type' => 'booking',
-            'entity_id' => $bookingId,
-            'old_data' => null,
-            'new_data' => [
-                'booking' => $this->snapshot(
-                    $booking,
-                    self::BOOKING_FIELDS
-                ),
-            ],
-        ]);
+        $this->write(
+            $payload,
+            'booking.created',
+            'booking',
+            $id,
+            null,
+            ['booking' => $this->snapshot($booking, self::BOOKING_FIELDS)]
+        );
     }
 
-    /**
-     * @param array<string, mixed> $payload Event payload.
-     */
+    /** @param array<string, mixed> $payload */
     private function recordBookingUpdated(array $payload): void
     {
         $before = $this->requireArray($payload, 'before');
         $after = $this->requireArray($payload, 'after');
-        $bookingId = $this->requireBookingId($payload, $after);
+        $id = $this->requireMatchingId($payload, $after, 'booking_id');
 
-        $this->auditLogService->record([
-            'user_id' => null,
-            'action' => 'booking.updated',
-            'entity_type' => 'booking',
-            'entity_id' => $bookingId,
-            'old_data' => [
-                'booking' => $this->snapshot(
-                    $before,
-                    self::BOOKING_FIELDS
-                ),
-            ],
-            'new_data' => [
-                'booking' => $this->snapshot(
-                    $after,
-                    self::BOOKING_FIELDS
-                ),
-            ],
-        ]);
+        if (($before['id'] ?? null) !== $id) {
+            throw new InvalidArgumentException('Booking snapshots have mismatched IDs.');
+        }
+
+        $this->write(
+            $payload,
+            'booking.updated',
+            'booking',
+            $id,
+            ['booking' => $this->snapshot($before, self::BOOKING_FIELDS)],
+            ['booking' => $this->snapshot($after, self::BOOKING_FIELDS)]
+        );
     }
 
-    /**
-     * @param array<string, mixed> $payload Event payload.
-     */
+    /** @param array<string, mixed> $payload */
     private function recordBookingCancelled(array $payload): void
     {
         $booking = $this->requireArray($payload, 'booking');
-        $bookingId = $this->requireBookingId($payload, $booking);
+        $id = $this->requireMatchingId($payload, $booking, 'booking_id');
 
-        $this->auditLogService->record([
-            'user_id' => null,
-            'action' => 'booking.cancelled',
-            'entity_type' => 'booking',
-            'entity_id' => $bookingId,
-            'old_data' => null,
-            'new_data' => [
-                'booking' => $this->snapshot(
-                    $booking,
-                    self::BOOKING_FIELDS
-                ),
-            ],
-        ]);
+        $this->write(
+            $payload,
+            'booking.cancelled',
+            'booking',
+            $id,
+            null,
+            ['booking' => $this->snapshot($booking, self::BOOKING_FIELDS)]
+        );
     }
 
     /**
-     * Record an approval or rejection, including the persisted decision comment.
-     *
-     * @param array<string, mixed> $payload Event payload.
-     * @param string $action Audit action name.
+     * @param array<string, mixed> $payload
      */
     private function recordBookingDecision(
         array $payload,
@@ -156,49 +152,111 @@ final class AuditLogObserver implements Observer
     ): void {
         $booking = $this->requireArray($payload, 'booking');
         $approval = $this->requireArray($payload, 'approval');
-        $bookingId = $this->requireBookingId($payload, $booking);
-        $decidedBy = $payload['decided_by'] ?? null;
+        $id = $this->requireMatchingId($payload, $booking, 'booking_id');
 
-        if (!is_int($decidedBy) || $decidedBy < 1) {
-            throw new InvalidArgumentException(
-                'Booking decision event requires a valid decision-maker ID.'
-            );
+        $this->write(
+            $payload,
+            $action,
+            'booking',
+            $id,
+            null,
+            [
+                'booking' => $this->snapshot($booking, self::BOOKING_FIELDS),
+                'approval' => $this->snapshot($approval, self::APPROVAL_FIELDS),
+                'decided_by' => $this->requireActor($payload, 'decided_by'),
+            ],
+            'decided_by'
+        );
+    }
+
+    /** @param array<string, mixed> $payload */
+    private function recordResourceCreated(array $payload): void
+    {
+        $resource = $this->requireArray($payload, 'resource');
+        $id = $this->requireMatchingId($payload, $resource, 'resource_id');
+
+        $this->write(
+            $payload,
+            'resource.created',
+            'resource',
+            $id,
+            null,
+            ['resource' => $this->snapshot($resource, self::RESOURCE_FIELDS)]
+        );
+    }
+
+    /** @param array<string, mixed> $payload */
+    private function recordResourceChanged(
+        array $payload,
+        string $action
+    ): void {
+        $before = $this->requireArray($payload, 'before');
+        $after = $this->requireArray($payload, 'after');
+        $id = $this->requireMatchingId($payload, $after, 'resource_id');
+
+        if (($before['id'] ?? null) !== $id) {
+            throw new InvalidArgumentException('Resource snapshots have mismatched IDs.');
         }
 
-        $this->auditLogService->record([
-            'user_id' => $decidedBy,
-            'action' => $action,
-            'entity_type' => 'booking',
-            'entity_id' => $bookingId,
-            'old_data' => null,
-            'new_data' => [
-                'booking' => $this->snapshot(
-                    $booking,
-                    self::BOOKING_FIELDS
-                ),
-                'approval' => $this->snapshot(
-                    $approval,
-                    self::APPROVAL_FIELDS
-                ),
-                'decided_by' => $decidedBy,
-            ],
-        ]);
+        $this->write(
+            $payload,
+            $action,
+            'resource',
+            $id,
+            ['resource' => $this->snapshot($before, self::RESOURCE_FIELDS)],
+            ['resource' => $this->snapshot($after, self::RESOURCE_FIELDS)]
+        );
+    }
+
+    /** @param array<string, mixed> $payload */
+    private function recordResourceDeleted(array $payload): void
+    {
+        $id = $this->requirePositiveId($payload['resource_id'] ?? null, 'Resource ID');
+
+        $this->write(
+            $payload,
+            'resource.deleted',
+            'resource',
+            $id,
+            null,
+            ['resource_id' => $id]
+        );
     }
 
     /**
-     * Require an array field in an event payload.
-     *
-     * @param array<string, mixed> $payload Event payload.
-     * @param string $field Payload field name.
-     * @return array<string, mixed>
+     * @param array<string, mixed> $payload
+     * @param array<string, mixed>|null $oldData
+     * @param array<string, mixed>|null $newData
      */
+    private function write(
+        array $payload,
+        string $action,
+        string $entityType,
+        int $entityId,
+        ?array $oldData,
+        ?array $newData,
+        string $actorField = 'actor_id'
+    ): void {
+        $actorId = $this->requireActor($payload, $actorField);
+
+        $this->auditLogService->record([
+            'user_id' => $actorId,
+            'action' => $action,
+            'entity_type' => $entityType,
+            'entity_id' => $entityId,
+            'old_data' => $oldData,
+            'new_data' => $newData,
+        ]);
+    }
+
+    /** @param array<string, mixed> $payload */
     private function requireArray(array $payload, string $field): array
     {
         $value = $payload[$field] ?? null;
 
         if (!is_array($value)) {
             throw new InvalidArgumentException(
-                sprintf('Booking event field "%s" must be an array.', $field)
+                sprintf('Event field "%s" must be an array.', $field)
             );
         }
 
@@ -206,45 +264,47 @@ final class AuditLogObserver implements Observer
     }
 
     /**
-     * Resolve and validate the persisted booking ID.
-     *
-     * @param array<string, mixed> $payload Event payload.
-     * @param array<string, mixed> $booking Booking snapshot.
+     * @param array<string, mixed> $payload
+     * @param array<string, mixed> $snapshot
      */
-    private function requireBookingId(
+    private function requireMatchingId(
         array $payload,
-        array $booking
+        array $snapshot,
+        string $payloadField
     ): int {
-        $payloadId = $payload['booking_id'] ?? null;
-        $bookingId = $booking['id'] ?? null;
+        $id = $this->requirePositiveId($payload[$payloadField] ?? null, $payloadField);
 
-        if (
-            !is_int($payloadId)
-            || $payloadId < 1
-            || !is_int($bookingId)
-            || $bookingId < 1
-            || $payloadId !== $bookingId
-        ) {
+        if (($snapshot['id'] ?? null) !== $id) {
+            throw new InvalidArgumentException('Event and snapshot IDs do not match.');
+        }
+
+        return $id;
+    }
+
+    /** @param array<string, mixed> $payload */
+    private function requireActor(array $payload, string $field): int
+    {
+        return $this->requirePositiveId($payload[$field] ?? null, 'Actor ID');
+    }
+
+    private function requirePositiveId(mixed $value, string $label): int
+    {
+        if (!is_int($value) || $value < 1) {
             throw new InvalidArgumentException(
-                'Booking event requires matching valid booking IDs.'
+                sprintf('%s must be a positive integer.', $label)
             );
         }
 
-        return $payloadId;
+        return $value;
     }
 
     /**
-     * Build a minimal snapshot from explicitly allowed fields.
-     *
-     * @param array<string, mixed> $data Source data.
-     * @param list<string> $allowedFields Allowed snapshot fields.
+     * @param array<string, mixed> $data
+     * @param list<string> $allowed
      * @return array<string, mixed>
      */
-    private function snapshot(array $data, array $allowedFields): array
+    private function snapshot(array $data, array $allowed): array
     {
-        return array_intersect_key(
-            $data,
-            array_flip($allowedFields)
-        );
+        return array_intersect_key($data, array_flip($allowed));
     }
 }

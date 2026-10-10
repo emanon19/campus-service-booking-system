@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace App\Events;
 
+use App\Observers\CriticalObserver;
 use App\Observers\Observer;
-use Throwable;
 use InvalidArgumentException;
+use Throwable;
 
 final class EventDispatcher
 {
@@ -16,20 +17,13 @@ final class EventDispatcher
     private array $observers = [];
 
     /**
-     * Register an observer for an event class.
-     *
-     * @param class-string<Event> $eventClass Event class.
-     * @param Observer $observer Observer instance.
+     * @param class-string<Event> $eventClass
      */
     public function listen(string $eventClass, Observer $observer): void
     {
         if (!is_a($eventClass, Event::class, true)) {
             throw new InvalidArgumentException(
-                sprintf(
-                    'Event class "%s" must implement %s.',
-                    $eventClass,
-                    Event::class
-                )
+                sprintf('Event class "%s" must implement %s.', $eventClass, Event::class)
             );
         }
 
@@ -45,25 +39,47 @@ final class EventDispatcher
     }
 
     /**
-     * Dispatch an event without allowing listener failures to escape.
+     * Dispatch critical observers and allow failures to propagate.
      *
-     * @param Event $event Event to dispatch.
+     * @throws Throwable
      */
-    public function dispatch(Event $event): void
+    public function dispatchCritical(Event $event): void
     {
-        $eventClass = $event::class;
+        foreach ($this->observers[$event::class] ?? [] as $observer) {
+            if ($observer instanceof CriticalObserver) {
+                $observer->handle($event);
+            }
+        }
+    }
 
-        foreach ($this->observers[$eventClass] ?? [] as $observer) {
+    /**
+     * Dispatch non-critical observers without changing the committed result.
+     */
+    public function dispatchNonCritical(Event $event): void
+    {
+        foreach ($this->observers[$event::class] ?? [] as $observer) {
+            if ($observer instanceof CriticalObserver) {
+                continue;
+            }
+
             try {
                 $observer->handle($event);
             } catch (Throwable $exception) {
-                error_log(sprintf(
-                    'Event listener failed: event=%s observer=%s exception=%s message=%s',
-                    $eventClass,
-                    $observer::class,
-                    $exception::class,
-                    $exception->getMessage()
-                ));
+                $this->logListenerFailure($event, $observer, $exception);
+            }
+        }
+    }
+
+    /**
+     * Backwards-compatible best-effort dispatch.
+     */
+    public function dispatch(Event $event): void
+    {
+        foreach ($this->observers[$event::class] ?? [] as $observer) {
+            try {
+                $observer->handle($event);
+            } catch (Throwable $exception) {
+                $this->logListenerFailure($event, $observer, $exception);
             }
         }
     }
@@ -71,8 +87,7 @@ final class EventDispatcher
     /**
      * Remove an observer from an event.
      *
-     * @param class-string<Event> $eventClass Event class.
-     * @param Observer $observer Observer instance.
+     * @param class-string<Event> $eventClass
      */
     public function forget(string $eventClass, Observer $observer): void
     {
@@ -83,8 +98,7 @@ final class EventDispatcher
         $this->observers[$eventClass] = array_values(
             array_filter(
                 $this->observers[$eventClass],
-                static fn (Observer $registeredObserver): bool =>
-                    $registeredObserver !== $observer
+                static fn (Observer $registered): bool => $registered !== $observer
             )
         );
 
@@ -94,9 +108,7 @@ final class EventDispatcher
     }
 
     /**
-     * Remove registered observers.
-     *
-     * @param class-string<Event>|null $eventClass Event class, or null for all.
+     * @param class-string<Event>|null $eventClass
      */
     public function forgetAll(?string $eventClass = null): void
     {
@@ -109,23 +121,31 @@ final class EventDispatcher
     }
 
     /**
-     * Check whether an event has registered observers.
-     *
-     * @param class-string<Event> $eventClass Event class.
+     * @param class-string<Event> $eventClass
      */
     public function hasListeners(string $eventClass): bool
     {
-        return isset($this->observers[$eventClass])
-            && $this->observers[$eventClass] !== [];
+        return !empty($this->observers[$eventClass]);
     }
 
     /**
-     * Get the number of registered observers for an event.
-     *
-     * @param class-string<Event> $eventClass Event class.
+     * @param class-string<Event> $eventClass
      */
     public function listenerCount(string $eventClass): int
     {
         return count($this->observers[$eventClass] ?? []);
+    }
+
+    private function logListenerFailure(
+        Event $event,
+        Observer $observer,
+        Throwable $exception
+    ): void {
+        error_log(sprintf(
+            'Event listener failed: event=%s observer=%s exception=%s',
+            $event::class,
+            $observer::class,
+            $exception::class
+        ));
     }
 }
