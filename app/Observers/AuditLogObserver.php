@@ -33,6 +33,7 @@ final class AuditLogObserver implements Observer
         'supervisor_id',
         'status',
         'decision',
+        'comment',
         'decided_at',
         'created_at',
         'updated_at',
@@ -144,7 +145,7 @@ final class AuditLogObserver implements Observer
     }
 
     /**
-     * Record an approval or rejection with its trusted decision-maker ID.
+     * Record an approval or rejection, including the persisted decision comment.
      *
      * @param array<string, mixed> $payload Event payload.
      * @param string $action Audit action name.

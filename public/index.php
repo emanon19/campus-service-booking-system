@@ -258,6 +258,16 @@ $eventDispatcher->listen(
     $auditLogObserver
 );
 
+$eventDispatcher->listen(
+    BookingApproved::class,
+    $auditLogObserver
+);
+
+$eventDispatcher->listen(
+    BookingRejected::class,
+    $auditLogObserver
+);
+
 $bookingObserver = new BookingObserver();
 
 $notificationRepository = new NotificationRepository();
