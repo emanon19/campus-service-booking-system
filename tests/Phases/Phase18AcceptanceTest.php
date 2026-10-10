@@ -107,9 +107,11 @@ $test('Booking lifecycle events are registered for auditing', static function ()
             "Missing audit observer registration for {$eventClass}."
         );
 
+        $observerEventClass = str_replace('::class', '', $eventClass);
+
         $contains(
             $observer,
-            $eventClass,
+            'instanceof ' . $observerEventClass,
             "Audit observer does not handle {$eventClass}."
         );
     }
@@ -182,9 +184,11 @@ $test('Approval decisions are registered for auditing', static function () use (
             "Missing audit observer registration for {$eventClass}."
         );
 
+        $observerEventClass = str_replace('::class', '', $eventClass);
+
         $contains(
             $observer,
-            $eventClass,
+            'instanceof ' . $observerEventClass,
             "Audit observer does not handle {$eventClass}."
         );
     }
@@ -260,9 +264,11 @@ $test('Resource lifecycle and deletion events are registered', static function (
             "Missing audit observer registration for {$eventClass}."
         );
 
+        $observerEventClass = str_replace('::class', '', $eventClass);
+
         $contains(
             $observer,
-            $eventClass,
+            'instanceof ' . $observerEventClass,
             "Audit observer does not handle {$eventClass}."
         );
     }
