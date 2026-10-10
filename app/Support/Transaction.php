@@ -186,8 +186,8 @@ final class Transaction
                 $callback();
             } catch (Throwable $exception) {
                 error_log(sprintf(
-                    'After-commit callback failed: %s',
-                    $exception->getMessage()
+                    'After-commit callback failed: exception=%s',
+                    $exception::class
                 ));
             }
         }

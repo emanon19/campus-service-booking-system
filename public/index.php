@@ -83,6 +83,8 @@ use App\Validators\ResourceTypeValidator;
 use App\Validators\ResourceValidator;
 use App\Validators\TimeSlotValidator;
 
+use App\Events\ResourceDeleted;
+
 require dirname(__DIR__) . '/vendor/autoload.php';
 
 $app = Application::getInstance();
@@ -298,6 +300,11 @@ $eventDispatcher->listen(
 
 $eventDispatcher->listen(
     ResourceDeactivated::class,
+    $auditLogObserver
+);
+
+$eventDispatcher->listen(
+    ResourceDeleted::class,
     $auditLogObserver
 );
 

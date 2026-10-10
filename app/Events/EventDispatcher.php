@@ -11,9 +11,7 @@ use Throwable;
 
 final class EventDispatcher
 {
-    /**
-     * @var array<class-string<Event>, array<int, Observer>>
-     */
+    /** @var array<class-string<Event>, array<int, Observer>> */
     private array $observers = [];
 
     /**
@@ -39,7 +37,7 @@ final class EventDispatcher
     }
 
     /**
-     * Dispatch critical observers and allow failures to propagate.
+     * Run critical observers. Failures must abort the surrounding transaction.
      *
      * @throws Throwable
      */
@@ -53,7 +51,7 @@ final class EventDispatcher
     }
 
     /**
-     * Dispatch non-critical observers without changing the committed result.
+     * Run non-critical observers without changing the committed operation.
      */
     public function dispatchNonCritical(Event $event): void
     {
@@ -71,17 +69,17 @@ final class EventDispatcher
     }
 
     /**
-     * Backwards-compatible best-effort dispatch.
+     * Dispatch critical observers first, then non-critical observers.
+     *
+     * Critical failures intentionally propagate to prevent audit failures
+     * from being silently ignored by legacy dispatch callers.
+     *
+     * @throws Throwable
      */
     public function dispatch(Event $event): void
     {
-        foreach ($this->observers[$event::class] ?? [] as $observer) {
-            try {
-                $observer->handle($event);
-            } catch (Throwable $exception) {
-                $this->logListenerFailure($event, $observer, $exception);
-            }
-        }
+        $this->dispatchCritical($event);
+        $this->dispatchNonCritical($event);
     }
 
     /**

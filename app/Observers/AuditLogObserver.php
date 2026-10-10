@@ -211,15 +211,16 @@ final class AuditLogObserver implements CriticalObserver
     /** @param array<string, mixed> $payload */
     private function recordResourceDeleted(array $payload): void
     {
-        $id = $this->requirePositiveId($payload['resource_id'] ?? null, 'Resource ID');
+        $resource = $this->requireArray($payload, 'resource');
+        $id = $this->requireMatchingId($payload, $resource, 'resource_id');
 
         $this->write(
             $payload,
             'resource.deleted',
             'resource',
             $id,
-            null,
-            ['resource_id' => $id]
+            ['resource' => $this->snapshot($resource, self::RESOURCE_FIELDS)],
+            null
         );
     }
 
