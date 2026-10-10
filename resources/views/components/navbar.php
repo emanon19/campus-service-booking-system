@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 $baseUrl = rtrim((string) ($baseUrl ?? ''), '/');
 
-$sessionUserId = $_SESSION['user_id']
+$sessionUserId = \App\Core\Session::get('auth.user_id')
+    ?? $_SESSION['user_id']
     ?? $_SESSION['user']['id']
     ?? $_SESSION['auth']['user_id']
     ?? $_SESSION['auth']['id']
@@ -53,26 +54,38 @@ $escape = static fn (string $value): string => htmlspecialchars(
             <div class="collapse navbar-collapse" id="mainNavigation">
                 <ul class="navbar-nav me-auto">
                     <li class="nav-item">
-                        <a class="nav-link" href="<?= $escape($baseUrl . '/') ?>">
+                        <a
+                            class="nav-link"
+                            href="<?= $escape($baseUrl . '/') ?>"
+                        >
                             Home
                         </a>
                     </li>
 
                     <?php if ($isAuthenticated): ?>
                         <li class="nav-item">
-                            <a class="nav-link" href="<?= $escape($baseUrl . '/resources') ?>">
+                            <a
+                                class="nav-link"
+                                href="<?= $escape($baseUrl . '/resources') ?>"
+                            >
                                 Resources
                             </a>
                         </li>
 
                         <li class="nav-item">
-                            <a class="nav-link" href="<?= $escape($baseUrl . '/bookings') ?>">
+                            <a
+                                class="nav-link"
+                                href="<?= $escape($baseUrl . '/bookings') ?>"
+                            >
                                 Bookings
                             </a>
                         </li>
 
                         <li class="nav-item">
-                            <a class="nav-link" href="<?= $escape($baseUrl . '/approvals') ?>">
+                            <a
+                                class="nav-link"
+                                href="<?= $escape($baseUrl . '/approvals') ?>"
+                            >
                                 Approvals
                             </a>
                         </li>
@@ -91,7 +104,10 @@ $escape = static fn (string $value): string => htmlspecialchars(
                             aria-label="Notifications"
                         >
                             <span aria-hidden="true">&#128276;</span>
-                            <span class="ms-1 d-none d-sm-inline">Notifications</span>
+                            <span class="ms-1 d-none d-sm-inline">
+                                Notifications
+                            </span>
+
                             <span
                                 id="notificationUnreadBadge"
                                 class="badge rounded-pill bg-danger notification-unread-badge"
@@ -126,7 +142,10 @@ $escape = static fn (string $value): string => htmlspecialchars(
                                 aria-live="polite"
                             >
                                 <div class="notification-state">
-                                    <span class="spinner-border spinner-border-sm" role="status"></span>
+                                    <span
+                                        class="spinner-border spinner-border-sm"
+                                        role="status"
+                                    ></span>
                                     <span>Loading notifications…</span>
                                 </div>
                             </div>
@@ -143,7 +162,10 @@ $escape = static fn (string $value): string => htmlspecialchars(
                         </div>
                     </div>
                 <?php else: ?>
-                    <a class="btn btn-primary" href="<?= $escape($baseUrl . '/login') ?>">
+                    <a
+                        class="btn btn-primary"
+                        href="<?= $escape($baseUrl . '/login') ?>"
+                    >
                         Sign in
                     </a>
                 <?php endif; ?>
