@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use App\Services\EmailTemplateRenderer;
-use RuntimeException;
 
 require_once dirname(__DIR__) . '/bootstrap.php';
 

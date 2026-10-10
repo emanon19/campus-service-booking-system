@@ -7,7 +7,6 @@ require_once dirname(__DIR__) . '/bootstrap.php';
 use App\Services\LogMailer;
 use App\Services\MailerFactory;
 use App\Services\SmtpMailer;
-use InvalidArgumentException;
 
 function expectMailerFactory(bool $condition, string $message): void
 {
