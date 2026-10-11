@@ -52,6 +52,9 @@ final class BookingApprovalWorkflowTest
     /** @var array<int, int> */
     private array $userIds = [];
 
+    /** @var array<int, array{role_id:int, permission_id:int}> */
+    private array $rolePermissionGrantsAdded = [];
+
     private int $supervisorId;
     private int $otherSupervisorId;
     private int $adminId;
@@ -259,29 +262,31 @@ final class BookingApprovalWorkflowTest
         $this->test('16.11.5 Rejection reason is required', function (): void {
             $fixture = $this->createBookingFixture($this->supervisorId);
 
-            $thrown = false;
-
             try {
-                $result = $this->decide(
+                $this->decide(
                     $fixture['booking_id'],
                     $this->supervisorId,
                     'reject',
                     ''
                 );
 
-                $this->assertFailure($result, 'Rejection without a reason must fail.');
-            } catch (Throwable $exception) {
-                $thrown = true;
+                throw new \RuntimeException(
+                    'Expected ValidationException when rejection reason is empty.'
+                );
+            } catch (\App\Exceptions\ValidationException) {
+                // Expected validation failure.
             }
 
-            $this->assertTrue(
-                $thrown || $this->fetchApproval($fixture['booking_id'])['status'] === 'pending',
-                'Invalid rejection must not decide the approval.'
+            $this->assertSame(
+                'pending',
+                $this->fetchBooking($fixture['booking_id'])['status'],
+                'Invalid rejection must not change booking status.'
             );
 
             $this->assertSame(
                 'pending',
-                $this->fetchBooking($fixture['booking_id'])['status']
+                $this->fetchApproval($fixture['booking_id'])['status'],
+                'Invalid rejection must not change approval status.'
             );
         });
     }
@@ -324,7 +329,7 @@ final class BookingApprovalWorkflowTest
 
     private function testConcurrentDecisionLocking(): void
     {
-        $this->test('16.11.7 PostgreSQL row locking blocks concurrent decisions', function (): void {
+        $this->test('16.11.7 PostgreSQL row lock blocks a second connection', function (): void {
             $fixture = $this->createBookingFixture($this->supervisorId);
             $secondConnection = $this->newConnection();
 
@@ -607,15 +612,37 @@ final class BookingApprovalWorkflowTest
         }
 
         foreach ($permissionIds as $permissionId) {
-            $this->execute(
-                'INSERT INTO role_permissions (role_id, permission_id) VALUES (:role_id, :permission_id) ON CONFLICT DO NOTHING',
-                ['role_id' => $roleIds['supervisor'], 'permission_id' => $permissionId]
-            );
+            foreach ([$roleIds['supervisor'], $roleIds['admin']] as $roleId) {
+                $statement = $this->db->prepare(
+                    'SELECT 1 FROM role_permissions
+                    WHERE role_id = :role_id
+                    AND permission_id = :permission_id'
+                );
 
-            $this->execute(
-                'INSERT INTO role_permissions (role_id, permission_id) VALUES (:role_id, :permission_id) ON CONFLICT DO NOTHING',
-                ['role_id' => $roleIds['admin'], 'permission_id' => $permissionId]
-            );
+                $statement->execute([
+                    'role_id' => $roleId,
+                    'permission_id' => $permissionId,
+                ]);
+
+                if ($statement->fetchColumn() !== false) {
+                    continue;
+                }
+
+                $this->execute(
+                    'INSERT INTO role_permissions (role_id, permission_id)
+                    VALUES (:role_id, :permission_id)
+                    ON CONFLICT DO NOTHING',
+                    [
+                        'role_id' => $roleId,
+                        'permission_id' => $permissionId,
+                    ]
+                );
+
+                $this->rolePermissionGrantsAdded[] = [
+                    'role_id' => $roleId,
+                    'permission_id' => $permissionId,
+                ];
+            }
         }
     }
 
@@ -854,6 +881,7 @@ final class BookingApprovalWorkflowTest
         fwrite(STDERR, "[FAIL] {$name}: {$message}" . PHP_EOL);
     }
 
+
     private function cleanup(): void
     {
         if (!isset($this->db) || !$this->db instanceof PDO) {
@@ -888,20 +916,44 @@ final class BookingApprovalWorkflowTest
             }
 
             foreach ($this->timeSlotIds as $id) {
-                $this->execute('DELETE FROM time_slots WHERE id = :id', ['id' => $id]);
+                $this->execute(
+                    'DELETE FROM time_slots WHERE id = :id',
+                    ['id' => $id]
+                );
             }
 
             foreach ($this->locationIds as $id) {
-                $this->execute('DELETE FROM locations WHERE id = :id', ['id' => $id]);
+                $this->execute(
+                    'DELETE FROM locations WHERE id = :id',
+                    ['id' => $id]
+                );
             }
 
             foreach ($this->resourceTypeIds as $id) {
-                $this->execute('DELETE FROM resource_types WHERE id = :id', ['id' => $id]);
+                $this->execute(
+                    'DELETE FROM resource_types WHERE id = :id',
+                    ['id' => $id]
+                );
+            }
+
+            foreach ($this->rolePermissionGrantsAdded as $grant) {
+                $this->execute(
+                    'DELETE FROM role_permissions
+                    WHERE role_id = :role_id
+                    AND permission_id = :permission_id',
+                    $grant
+                );
             }
 
             foreach ($this->userIds as $id) {
-                $this->execute('DELETE FROM user_roles WHERE user_id = :id', ['id' => $id]);
-                $this->execute('DELETE FROM users WHERE id = :id', ['id' => $id]);
+                $this->execute(
+                    'DELETE FROM user_roles WHERE user_id = :id',
+                    ['id' => $id]
+                );
+                $this->execute(
+                    'DELETE FROM users WHERE id = :id',
+                    ['id' => $id]
+                );
             }
         } catch (Throwable $exception) {
             fwrite(
