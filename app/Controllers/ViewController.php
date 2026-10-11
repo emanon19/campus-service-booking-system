@@ -385,6 +385,32 @@ final class ViewController
     }
 
     /**
+     * Render the reports page.
+     *
+     * @param Request $request Current HTTP request.
+     * @return Response Reports page response.
+     */
+    public function reports(Request $request): Response
+    {
+        $baseUrl = $this->resolveBaseUrl($request);
+
+        return Response::make(
+            $this->view->renderLayout(
+                'reports/index',
+                [
+                    'title' => 'Reports',
+                    'baseUrl' => $baseUrl,
+                    'apiUrl' => $baseUrl . '/api/reports',
+                    'pageUrl' => $baseUrl . '/reports',
+                    'csrfToken' => Csrf::token(),
+                ]
+            ),
+            200,
+            ['Content-Type' => 'text/html; charset=UTF-8']
+        );
+    }
+
+    /**
      * Resolve the application base URL.
      *
      * @param Request $request Current HTTP request.

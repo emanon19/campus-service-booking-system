@@ -132,6 +132,14 @@ return static function (
         [$authMiddleware]
     );
 
+    $router->get(
+        '/reports',
+        static function (Request $request) use ($viewController): Response {
+            return $viewController->reports($request);
+        },
+        [$authMiddleware]
+    );
+
     /*
      * Administrator pages.
      */
