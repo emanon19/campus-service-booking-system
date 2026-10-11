@@ -227,6 +227,131 @@ final class DashboardRepository extends BaseRepository
     }
 
     /**
+     * Retrieve pending bookings requiring this supervisor's decision.
+     *
+     * @param int $supervisorId Supervisor identifier.
+     * @param int $limit Maximum number of records.
+     * @return array<int, array<string, mixed>>
+     */
+    public function findPendingApprovalsForSupervisor(
+        int $supervisorId,
+        int $limit = 5
+    ): array {
+        $this->assertPositiveId($supervisorId, 'Supervisor ID');
+        $this->assertLimit($limit);
+
+        return $this->fetchAll(
+            'SELECT
+                ba.id AS approval_id,
+                ba.booking_id,
+                ba.supervisor_id,
+                ba.status AS approval_status,
+                ba.created_at AS approval_created_at,
+                b.user_id,
+                b.purpose,
+                b.status AS booking_status,
+                u.full_name AS requester_name,
+                u.email AS requester_email,
+                r.name AS resource_name,
+                r.code AS resource_code,
+                rt.name AS resource_type_name,
+                l.name AS location_name,
+                ts.slot_date,
+                ts.start_time,
+                ts.end_time
+             FROM booking_approvals ba
+             INNER JOIN bookings b
+                ON b.id = ba.booking_id
+             INNER JOIN users u
+                ON u.id = b.user_id
+             INNER JOIN resources r
+                ON r.id = b.resource_id
+             INNER JOIN resource_types rt
+                ON rt.id = r.resource_type_id
+             INNER JOIN locations l
+                ON l.id = r.location_id
+             INNER JOIN time_slots ts
+                ON ts.id = b.time_slot_id
+             WHERE ba.supervisor_id = :supervisor_id
+                AND ba.status = :approval_status
+                AND b.status = :booking_status
+             ORDER BY
+                ts.slot_date ASC,
+                ts.start_time ASC,
+                ba.id ASC
+             LIMIT :limit',
+            [
+                'supervisor_id' => $supervisorId,
+                'approval_status' => 'pending',
+                'booking_status' => 'pending',
+                'limit' => $limit,
+            ]
+        );
+    }
+
+    /**
+     * Retrieve recent approval decisions made by this supervisor.
+     *
+     * @param int $supervisorId Supervisor identifier.
+     * @param int $limit Maximum number of records.
+     * @return array<int, array<string, mixed>>
+     */
+    public function findRecentApprovalDecisionsForSupervisor(
+        int $supervisorId,
+        int $limit = 5
+    ): array {
+        $this->assertPositiveId($supervisorId, 'Supervisor ID');
+        $this->assertLimit($limit);
+
+        return $this->fetchAll(
+            'SELECT
+                ba.id AS approval_id,
+                ba.booking_id,
+                ba.supervisor_id,
+                ba.status AS approval_status,
+                ba.comment AS approval_comment,
+                ba.decided_at,
+                ba.updated_at AS approval_updated_at,
+                b.user_id,
+                b.purpose,
+                b.status AS booking_status,
+                u.full_name AS requester_name,
+                r.name AS resource_name,
+                r.code AS resource_code,
+                rt.name AS resource_type_name,
+                l.name AS location_name,
+                ts.slot_date,
+                ts.start_time,
+                ts.end_time
+             FROM booking_approvals ba
+             INNER JOIN bookings b
+                ON b.id = ba.booking_id
+             INNER JOIN users u
+                ON u.id = b.user_id
+             INNER JOIN resources r
+                ON r.id = b.resource_id
+             INNER JOIN resource_types rt
+                ON rt.id = r.resource_type_id
+             INNER JOIN locations l
+                ON l.id = r.location_id
+             INNER JOIN time_slots ts
+                ON ts.id = b.time_slot_id
+             WHERE ba.supervisor_id = :supervisor_id
+                AND ba.status IN (:approved_status, :rejected_status)
+             ORDER BY
+                COALESCE(ba.decided_at, ba.updated_at) DESC,
+                ba.id DESC
+             LIMIT :limit',
+            [
+                'supervisor_id' => $supervisorId,
+                'approved_status' => 'approved',
+                'rejected_status' => 'rejected',
+                'limit' => $limit,
+            ]
+        );
+    }
+
+    /**
      * Count resources by operational status.
      *
      * @return array<string, int>

@@ -326,6 +326,10 @@ $bookingCardDefinitions = $bookingCardDefinitions[$dashboardRole];
         </div>
     <?php endif; ?>
 
+    <?php if ($dashboardRole === 'supervisor'): ?>
+        <?php require __DIR__ . '/_supervisor-approvals.php'; ?>
+    <?php endif; ?>
+
     <?php if ($dashboardRole === 'user'): ?>
         <div class="card border-0 shadow-sm mb-4">
             <div class="card-header bg-body d-flex justify-content-between align-items-center">

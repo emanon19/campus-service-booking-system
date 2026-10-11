@@ -92,6 +92,10 @@ final class DashboardService
                         ->countPendingApprovals($userId),
                     'unread_notifications' => $unreadNotifications,
                 ],
+                'pending_approval_items' => $this->dashboardRepository
+                    ->findPendingApprovalsForSupervisor($userId),
+                'recent_approval_decisions' => $this->dashboardRepository
+                    ->findRecentApprovalDecisionsForSupervisor($userId),
                 'recent_bookings' => $this->dashboardRepository
                     ->findRecentBookings(
                         supervisorId: $userId

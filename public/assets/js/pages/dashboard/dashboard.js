@@ -177,6 +177,106 @@
         container.appendChild(responsive);
     }
 
+        function renderApprovalTable(name, items, showDecision) {
+        const container = document.querySelector(
+            '[data-dashboard-approval-table="' + name + '"]'
+        );
+
+        if (!container) {
+            return;
+        }
+
+        container.replaceChildren();
+
+        if (!Array.isArray(items) || items.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'text-center text-body-secondary py-4';
+            empty.setAttribute('data-dashboard-empty', '');
+            empty.textContent = showDecision
+                ? 'No recent approval decisions.'
+                : 'No pending bookings require your approval.';
+            container.appendChild(empty);
+            return;
+        }
+
+        const headers = [
+            'Requester',
+            'Resource',
+            'Date',
+            'Time',
+            'Status',
+            'Purpose'
+        ];
+
+        if (showDecision) {
+            headers.push('Decision date', 'Comment');
+        }
+
+        const responsive = document.createElement('div');
+        responsive.className = 'table-responsive';
+
+        const table = document.createElement('table');
+        table.className = 'table table-hover align-middle mb-0';
+
+        const thead = document.createElement('thead');
+        const headingRow = document.createElement('tr');
+
+        headers.forEach(function (label) {
+            const th = document.createElement('th');
+            th.scope = 'col';
+            th.textContent = label;
+            headingRow.appendChild(th);
+        });
+
+        thead.appendChild(headingRow);
+
+        const tbody = document.createElement('tbody');
+        tbody.setAttribute('data-dashboard-approval-rows', '');
+
+        items.forEach(function (item) {
+            if (!item || typeof item !== 'object') {
+                return;
+            }
+
+            const row = document.createElement('tr');
+
+            if (item.approval_id !== undefined && item.approval_id !== null) {
+                row.setAttribute('data-approval-id', String(item.approval_id));
+            }
+
+            row.appendChild(makeCell(item.requester_name || 'Unknown user'));
+            row.appendChild(makeCell(item.resource_name || 'Unknown resource'));
+            row.appendChild(makeCell(formatDate(item.slot_date)));
+
+            const start = formatTime(item.start_time);
+            const end = formatTime(item.end_time);
+
+            row.appendChild(makeCell(
+                start && end ? start + ' – ' + end : start || end || '—'
+            ));
+            row.appendChild(makeStatusCell(item.approval_status));
+            row.appendChild(makeCell(item.purpose));
+
+            if (showDecision) {
+                const decisionDate = item.decided_at
+                    || item.approval_updated_at
+                    || '';
+
+                row.appendChild(makeCell(
+                    decisionDate ? formatDate(String(decisionDate).slice(0, 10)) : '—'
+                ));
+                row.appendChild(makeCell(item.approval_comment));
+            }
+
+            tbody.appendChild(row);
+        });
+
+        table.appendChild(thead);
+        table.appendChild(tbody);
+        responsive.appendChild(table);
+        container.appendChild(responsive);
+    }
+
     function updateDashboard(data) {
         const metrics = data.metrics && typeof data.metrics === 'object'
             ? data.metrics
