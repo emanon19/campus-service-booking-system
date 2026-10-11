@@ -20,6 +20,8 @@ use App\Controllers\NotificationController;
 
 use App\Controllers\AuditLogController;
 
+use App\Controllers\DashboardController;
+
 /**
  * Register API routes.
  *
@@ -35,6 +37,7 @@ use App\Controllers\AuditLogController;
  * @param BookingApprovalController $bookingApprovalController Booking approval controller.
  * @param NotificationController $notificationController Notification controller.
  * @param AuditLogController $auditLogController Audit Log controller.
+ * @param DashboardController $dashboardController Dashboard controller.
  * @param AuthMiddleware $authMiddleware Authentication middleware.
  * @param CsrfMiddleware $csrfMiddleware CSRF middleware.
  */
@@ -51,6 +54,7 @@ return static function (
     BookingApprovalController $bookingApprovalController,
     NotificationController $notificationController,
     AuditLogController $auditLogController,
+    DashboardController $dashboardController,
     AuthMiddleware $authMiddleware,
     CsrfMiddleware $csrfMiddleware
 ): void {
@@ -456,6 +460,12 @@ return static function (
     $router->get(
         '/api/admin/audit-logs',
         [$auditLogController, 'index'],
+        [$authMiddleware]
+    );
+
+    $router->get(
+        '/api/dashboard',
+        [$dashboardController, 'index'],
         [$authMiddleware]
     );
 };

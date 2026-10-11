@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Controllers\ViewController;
+use App\Controllers\DashboardController;
 use App\Core\HealthCheck;
 use App\Core\Request;
 use App\Core\Response;
@@ -10,17 +11,20 @@ use App\Core\Router;
 use App\Middleware\AuthMiddleware;
 use App\Middleware\CsrfMiddleware;
 
+
 /**
  * Register application web routes.
  *
  * @param Router $router Application router.
  * @param ViewController $viewController Web view controller.
+ * @param DashboardController $dashboardController Dashboard controller.
  * @param AuthMiddleware $authMiddleware Authentication middleware.
  * @param CsrfMiddleware $csrfMiddleware CSRF middleware.
  */
 return static function (
     Router $router,
     ViewController $viewController,
+    DashboardController $dashboardController,
     AuthMiddleware $authMiddleware,
     CsrfMiddleware $csrfMiddleware
 ): void {
@@ -52,6 +56,8 @@ return static function (
             );
         }
     );
+
+    
 
     $router->get(
         '/resource-types',
@@ -144,6 +150,12 @@ return static function (
         function (Request $request) use ($viewController): Response {
             return $viewController->auditLogs($request);
         },
+        [$authMiddleware]
+    );
+
+    $router->get(
+        '/dashboard',
+        [$dashboardController, 'page'],
         [$authMiddleware]
     );
 };

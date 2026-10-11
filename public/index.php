@@ -89,6 +89,10 @@ use App\Services\EmailTemplateRenderer;
 use App\Services\MailerFactory;
 use App\Support\Config;
 
+use App\Controllers\DashboardController;
+use App\Repositories\DashboardRepository;
+use App\Services\DashboardService;
+
 require dirname(__DIR__) . '/vendor/autoload.php';
 
 $app = Application::getInstance();
@@ -364,6 +368,19 @@ $notificationController = new NotificationController(
     $notificationService
 );
 
+$dashboardRepository = new DashboardRepository();
+
+$dashboardService = new DashboardService(
+    $dashboardRepository,
+    $notificationRepository,
+    $authorizationService
+);
+
+$dashboardController = new DashboardController(
+    $request,
+    $dashboardService
+);
+
 $resourceSupervisorRepository = new ResourceSupervisorRepository();
 
 $notificationObserver = new NotificationObserver(
@@ -474,6 +491,7 @@ $registerWebRoutes = require dirname(__DIR__) . '/routes/web.php';
 $registerWebRoutes(
     $router,
     $viewController,
+    $dashboardController,
     $authMiddleware,
     $csrfMiddleware
 );
@@ -493,6 +511,7 @@ $registerApiRoutes(
     $bookingApprovalController,
     $notificationController,
     $auditLogController,
+    $dashboardController,
     $authMiddleware,
     $csrfMiddleware
 );
