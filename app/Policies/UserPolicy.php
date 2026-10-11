@@ -19,11 +19,9 @@ final class UserPolicy extends AbstractPolicy
      * Determine whether the authenticated user may perform the action.
      *
      * @param AuthorizationContext $context Authorization context.
-     * @return bool True when the action is authorized.
      */
-    public function can(
-        AuthorizationContext $context
-    ): bool {
+    public function can(AuthorizationContext $context): bool
+    {
         if ($this->authorizationService->hasRole(
             $context->userId(),
             RoleNames::ADMIN
@@ -34,18 +32,15 @@ final class UserPolicy extends AbstractPolicy
         return match ($context->action()) {
             'view' => $this->canView($context),
             'update' => $this->canUpdate($context),
+            'manage_status' => $this->canManageStatus($context),
             'create' => $this->canCreate($context),
             'delete' => $this->canDelete($context),
             default => false,
         };
     }
 
-    /**
-     * Determine whether a user may view the target user.
-     */
-    private function canView(
-        AuthorizationContext $context
-    ): bool {
+    private function canView(AuthorizationContext $context): bool
+    {
         if ($this->isSelf($context)) {
             return true;
         }
@@ -56,12 +51,8 @@ final class UserPolicy extends AbstractPolicy
         );
     }
 
-    /**
-     * Determine whether a user may update the target user.
-     */
-    private function canUpdate(
-        AuthorizationContext $context
-    ): bool {
+    private function canUpdate(AuthorizationContext $context): bool
+    {
         if ($this->isSelf($context)) {
             return true;
         }
@@ -73,23 +64,32 @@ final class UserPolicy extends AbstractPolicy
     }
 
     /**
-     * Determine whether a user may create another user.
+     * Only users with user-management permission may change account status.
+     * Self-service profile permissions do not grant this capability.
      */
-    private function canCreate(
+    private function canManageStatus(
         AuthorizationContext $context
     ): bool {
+        if ($this->isSelf($context)) {
+            return false;
+        }
+
+        return $this->authorizationService->hasPermission(
+            $context->userId(),
+            PermissionNames::USERS_UPDATE
+        );
+    }
+
+    private function canCreate(AuthorizationContext $context): bool
+    {
         return $this->authorizationService->hasPermission(
             $context->userId(),
             PermissionNames::USERS_CREATE
         );
     }
 
-    /**
-     * Determine whether a user may delete another user.
-     */
-    private function canDelete(
-        AuthorizationContext $context
-    ): bool {
+    private function canDelete(AuthorizationContext $context): bool
+    {
         if ($this->isSelf($context)) {
             return false;
         }
@@ -100,12 +100,8 @@ final class UserPolicy extends AbstractPolicy
         );
     }
 
-    /**
-     * Determine whether the authenticated user owns the target user record.
-     */
-    private function isSelf(
-        AuthorizationContext $context
-    ): bool {
+    private function isSelf(AuthorizationContext $context): bool
+    {
         $targetUserId = $context->resourceId();
 
         if (

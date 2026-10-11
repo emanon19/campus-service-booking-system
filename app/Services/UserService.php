@@ -304,7 +304,7 @@ final class UserService implements ServiceInterface
 
             $this->policyEngine->enforce($this->userPolicy, [
                 'user_id' => $actorId,
-                'action' => 'update',
+                'action' => 'manage_status',
                 'resource_type' => 'user',
                 'resource_id' => $targetId,
                 'resource' => $before,
