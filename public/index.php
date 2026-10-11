@@ -35,7 +35,6 @@ use App\Events\UserUpdated;
 use App\Middleware\AuthMiddleware;
 use App\Middleware\CsrfMiddleware;
 use App\Observers\AuditLogObserver;
-use App\Observers\AuditObserver;
 use App\Observers\BookingObserver;
 use App\Observers\EmailObserver;
 use App\Observers\NotificationObserver;
@@ -172,10 +171,6 @@ $auditLogObserver = new AuditLogObserver(
     $auditLogService
 );
 
-$auditObserver = new AuditObserver(
-    $auditLogRepository
-);
-
 $eventDispatcher->listen(
     BookingCreated::class,
     $auditLogObserver
@@ -228,12 +223,12 @@ $eventDispatcher->listen(
 
 $eventDispatcher->listen(
     UserCreated::class,
-    $auditObserver
+    $auditLogObserver
 );
 
 $eventDispatcher->listen(
     UserUpdated::class,
-    $auditObserver
+    $auditLogObserver
 );
 
 /*

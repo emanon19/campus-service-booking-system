@@ -15,6 +15,8 @@ use App\Events\ResourceCreated;
 use App\Events\ResourceDeactivated;
 use App\Events\ResourceDeleted;
 use App\Events\ResourceUpdated;
+use App\Events\UserCreated;
+use App\Events\UserUpdated;
 use App\Services\AuditLogService;
 use InvalidArgumentException;
 
@@ -56,6 +58,17 @@ final class AuditLogObserver implements CriticalObserver
         'is_active',
     ];
 
+    private const USER_FIELDS = [
+        'id',
+        'username',
+        'email',
+        'full_name',
+        'phone',
+        'is_active',
+        'created_at',
+        'updated_at',
+    ];
+
     public function __construct(
         private readonly AuditLogService $auditLogService
     ) {
@@ -86,6 +99,10 @@ final class AuditLogObserver implements CriticalObserver
                 $this->recordResourceChanged($payload, 'resource.deactivated'),
             $event instanceof ResourceDeleted =>
                 $this->recordResourceDeleted($payload),
+            $event instanceof UserCreated =>
+                $this->recordUserCreated($payload),
+            $event instanceof UserUpdated =>
+                $this->recordUserUpdated($payload),
             default => null,
         };
     }
@@ -113,8 +130,10 @@ final class AuditLogObserver implements CriticalObserver
         $after = $this->requireArray($payload, 'after');
         $id = $this->requireMatchingId($payload, $after, 'booking_id');
 
-        if (($before['id'] ?? null) !== $id) {
-            throw new InvalidArgumentException('Booking snapshots have mismatched IDs.');
+        if ($this->requireSnapshotId($before) !== $id) {
+            throw new InvalidArgumentException(
+                'Booking snapshots have mismatched IDs.'
+            );
         }
 
         $this->write(
@@ -194,8 +213,10 @@ final class AuditLogObserver implements CriticalObserver
         $after = $this->requireArray($payload, 'after');
         $id = $this->requireMatchingId($payload, $after, 'resource_id');
 
-        if (($before['id'] ?? null) !== $id) {
-            throw new InvalidArgumentException('Resource snapshots have mismatched IDs.');
+        if ($this->requireSnapshotId($before) !== $id) {
+            throw new InvalidArgumentException(
+                'Resource snapshots have mismatched IDs.'
+            );
         }
 
         $this->write(
@@ -224,6 +245,45 @@ final class AuditLogObserver implements CriticalObserver
         );
     }
 
+    /** @param array<string, mixed> $payload */
+    private function recordUserCreated(array $payload): void
+    {
+        $after = $this->requireArray($payload, 'after');
+        $id = $this->requireMatchingId($payload, $after, 'user_id');
+
+        $this->write(
+            $payload,
+            'user.created',
+            'user',
+            $id,
+            null,
+            ['user' => $this->snapshot($after, self::USER_FIELDS)]
+        );
+    }
+
+    /** @param array<string, mixed> $payload */
+    private function recordUserUpdated(array $payload): void
+    {
+        $before = $this->requireArray($payload, 'before');
+        $after = $this->requireArray($payload, 'after');
+        $id = $this->requireMatchingId($payload, $after, 'user_id');
+
+        if ($this->requireSnapshotId($before) !== $id) {
+            throw new InvalidArgumentException(
+                'User snapshots have mismatched IDs.'
+            );
+        }
+
+        $this->write(
+            $payload,
+            'user.updated',
+            'user',
+            $id,
+            ['user' => $this->snapshot($before, self::USER_FIELDS)],
+            ['user' => $this->snapshot($after, self::USER_FIELDS)]
+        );
+    }
+
     /**
      * @param array<string, mixed> $payload
      * @param array<string, mixed>|null $oldData
@@ -238,10 +298,8 @@ final class AuditLogObserver implements CriticalObserver
         ?array $newData,
         string $actorField = 'actor_id'
     ): void {
-        $actorId = $this->requireActor($payload, $actorField);
-
         $this->auditLogService->record([
-            'user_id' => $actorId,
+            'user_id' => $this->requireActor($payload, $actorField),
             'action' => $action,
             'entity_type' => $entityType,
             'entity_id' => $entityId,
@@ -273,30 +331,50 @@ final class AuditLogObserver implements CriticalObserver
         array $snapshot,
         string $payloadField
     ): int {
-        $id = $this->requirePositiveId($payload[$payloadField] ?? null, $payloadField);
+        $id = $this->requirePositiveId(
+            $payload[$payloadField] ?? null,
+            $payloadField
+        );
 
-        if (($snapshot['id'] ?? null) !== $id) {
-            throw new InvalidArgumentException('Event and snapshot IDs do not match.');
+        if ($this->requireSnapshotId($snapshot) !== $id) {
+            throw new InvalidArgumentException(
+                'Event and snapshot IDs do not match.'
+            );
         }
 
         return $id;
     }
 
+    /** @param array<string, mixed> $snapshot */
+    private function requireSnapshotId(array $snapshot): int
+    {
+        return $this->requirePositiveId(
+            $snapshot['id'] ?? null,
+            'Snapshot ID'
+        );
+    }
+
     /** @param array<string, mixed> $payload */
     private function requireActor(array $payload, string $field): int
     {
-        return $this->requirePositiveId($payload[$field] ?? null, 'Actor ID');
+        return $this->requirePositiveId(
+            $payload[$field] ?? null,
+            'Actor ID'
+        );
     }
 
     private function requirePositiveId(mixed $value, string $label): int
     {
-        if (!is_int($value) || $value < 1) {
+        if (
+            (!is_int($value) && !(is_string($value) && ctype_digit($value)))
+            || (int) $value < 1
+        ) {
             throw new InvalidArgumentException(
                 sprintf('%s must be a positive integer.', $label)
             );
         }
 
-        return $value;
+        return (int) $value;
     }
 
     /**
