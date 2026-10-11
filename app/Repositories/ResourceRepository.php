@@ -55,16 +55,9 @@ final class ResourceRepository extends BaseRepository implements ResourceReposit
      */
     public function existsByResourceTypeId(int $resourceTypeId): bool
     {
-        return (bool) $this->fetchColumn(
-            sprintf(
-                'SELECT EXISTS(
-                    SELECT 1
-                    FROM %s
-                    WHERE "resource_type_id" = :resource_type_id
-                )',
-                $this->quoteIdentifier($this->table)
-            ),
-            ['resource_type_id' => $resourceTypeId]
+        return $this->existsByColumn(
+            'resource_type_id',
+            $resourceTypeId
         );
     }
 
@@ -74,16 +67,41 @@ final class ResourceRepository extends BaseRepository implements ResourceReposit
      */
     public function existsByLocationId(int $locationId): bool
     {
-        return (bool) $this->fetchColumn(
-            sprintf(
-                'SELECT EXISTS(
-                    SELECT 1
-                    FROM %s
-                    WHERE "location_id" = :location_id
-                )',
-                $this->quoteIdentifier($this->table)
-            ),
-            ['location_id' => $locationId]
+        return $this->existsByColumn(
+            'location_id',
+            $locationId
+        );
+    }
+
+    /**
+     * Determine whether a resource has bookings or supervisor assignments.
+     *
+     * @param int $resourceId Resource ID.
+     * @return bool True when the resource is referenced.
+     */
+    public function hasReferences(int $resourceId): bool
+    {
+        $result = $this->fetchColumn(
+            'SELECT EXISTS (
+                SELECT 1
+                FROM bookings
+                WHERE resource_id = :booking_resource_id
+            )
+            OR EXISTS (
+                SELECT 1
+                FROM resource_supervisors
+                WHERE resource_id = :supervisor_resource_id
+            )',
+            [
+                'booking_resource_id' => $resourceId,
+                'supervisor_resource_id' => $resourceId,
+            ]
+        );
+
+        return in_array(
+            $result,
+            [true, 1, '1', 't', 'true'],
+            true
         );
     }
 
@@ -353,6 +371,43 @@ final class ResourceRepository extends BaseRepository implements ResourceReposit
                 'resource_id' => $resourceId,
                 'supervisor_id' => $supervisorId,
             ]
+        );
+
+        return in_array(
+            $result,
+            [true, 1, '1', 't', 'true'],
+            true
+        );
+    }
+
+    /**
+     * Check whether a record references the supplied foreign-key value.
+     *
+     * @param string $column Allowed resource column name.
+     * @param int $value Foreign-key value.
+     * @return bool
+     */
+    private function existsByColumn(string $column, int $value): bool
+    {
+        $allowedColumns = ['resource_type_id', 'location_id'];
+
+        if (!in_array($column, $allowedColumns, true)) {
+            throw new InvalidArgumentException(
+                'Unsupported resource reference column.'
+            );
+        }
+
+        $result = $this->fetchColumn(
+            sprintf(
+                'SELECT EXISTS (
+                    SELECT 1
+                    FROM %s
+                    WHERE %s = :value
+                )',
+                $this->quoteIdentifier($this->table),
+                $this->quoteIdentifier($column)
+            ),
+            ['value' => $value]
         );
 
         return in_array(
