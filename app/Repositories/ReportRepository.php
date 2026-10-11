@@ -549,27 +549,34 @@ final class ReportRepository extends BaseRepository
     public function getPeakHourSummary(
         ReportSearchCriteria $criteria
     ): array {
-        $resourceFilters = $this->buildResourceFilters($criteria, 'psr');
-        $bookingFilters = $this->buildPeakBookingFilters($criteria, 'psb');
+        $filters = $criteria->filters();
+        $slotConditions = ['ts.is_peak = TRUE'];
+        $slotParameters = [];
 
-        $slotSql = '
-            SELECT COUNT(DISTINCT ts.id)::int AS total_peak_slots
-            FROM time_slots ts
-            INNER JOIN bookings b ON b.time_slot_id = ts.id
-            INNER JOIN resources r ON r.id = b.resource_id
-            INNER JOIN resource_types rt ON rt.id = r.resource_type_id
-            INNER JOIN locations l ON l.id = r.location_id
-            INNER JOIN users u ON u.id = b.user_id
-            WHERE ts.is_peak = TRUE
-              AND ' . $bookingFilters['where'];
+        if ($criteria->startDate() !== null) {
+            $slotConditions[] = 'ts.slot_date >= :peak_summary_start_date';
+            $slotParameters['peak_summary_start_date'] = $criteria->startDate();
+        }
+
+        if ($criteria->endDate() !== null) {
+            $slotConditions[] = 'ts.slot_date <= :peak_summary_end_date';
+            $slotParameters['peak_summary_end_date'] = $criteria->endDate();
+        }
 
         $slotRow = $this->fetchOne(
-            $slotSql,
-            $bookingFilters['parameters']
+            'SELECT COUNT(*)::int AS total_peak_slots
+            FROM time_slots ts
+            WHERE ' . implode(' AND ', $slotConditions),
+            $slotParameters
         );
 
-        $occupiedSql = '
-            SELECT
+        $bookingFilters = $this->buildPeakBookingFilters(
+            $criteria,
+            'peak_summary'
+        );
+
+        $occupiedRow = $this->fetchOne(
+            'SELECT
                 COUNT(DISTINCT (b.resource_id, b.time_slot_id))::int
                     AS occupied_peak_slots,
                 COUNT(*)::int AS active_peak_bookings
@@ -580,19 +587,12 @@ final class ReportRepository extends BaseRepository
             INNER JOIN locations l ON l.id = r.location_id
             INNER JOIN users u ON u.id = b.user_id
             WHERE ts.is_peak = TRUE
-              AND b.status IN (\'pending\', \'approved\')
-              AND ' . $bookingFilters['where'];
-
-        $occupiedRow = $this->fetchOne(
-            $occupiedSql,
+            AND b.status IN (\'pending\', \'approved\')
+            AND ' . $bookingFilters['where'],
             $bookingFilters['parameters']
         );
 
         $weeklyLimit = $this->getPeakHourWeeklyLimit();
-        $usersOverLimit = $this->getUsersOverPeakHourLimit(
-            $criteria,
-            $weeklyLimit
-        );
 
         return [
             'total_peak_slots' => (int) ($slotRow['total_peak_slots'] ?? 0),
@@ -601,7 +601,10 @@ final class ReportRepository extends BaseRepository
             'active_peak_bookings' =>
                 (int) ($occupiedRow['active_peak_bookings'] ?? 0),
             'weekly_limit' => $weeklyLimit,
-            'users_over_limit' => $usersOverLimit,
+            'users_over_limit' => $this->getUsersOverPeakHourLimit(
+                $criteria,
+                $weeklyLimit
+            ),
         ];
     }
 
@@ -745,7 +748,7 @@ final class ReportRepository extends BaseRepository
     }
 
     /**
-     * Count users whose active peak-hour usage exceeds the weekly limit.
+     * Count distinct users who exceed the weekly peak-hour booking limit.
      *
      * @param ReportSearchCriteria $criteria
      * @param int $weeklyLimit
@@ -755,10 +758,10 @@ final class ReportRepository extends BaseRepository
         ReportSearchCriteria $criteria,
         int $weeklyLimit
     ): int {
-        $filters = $this->buildPeakBookingFilters($criteria, 'pl');
+        $filters = $this->buildPeakBookingFilters($criteria, 'peak_limit');
 
         $sql = '
-            SELECT COUNT(*)::int AS total
+            SELECT COUNT(DISTINCT weekly_usage.user_id)::int AS total
             FROM (
                 SELECT
                     b.user_id,
@@ -770,18 +773,18 @@ final class ReportRepository extends BaseRepository
                 INNER JOIN locations l ON l.id = r.location_id
                 INNER JOIN users u ON u.id = b.user_id
                 WHERE ts.is_peak = TRUE
-                  AND b.status IN (\'pending\', \'approved\')
-                  AND ' . $filters['where'] . '
+                AND b.status IN (\'pending\', \'approved\')
+                AND ' . $filters['where'] . '
                 GROUP BY
                     b.user_id,
                     DATE_TRUNC(\'week\', ts.slot_date)::date
                 HAVING COUNT(
                     DISTINCT (b.resource_id, b.time_slot_id)
-                ) > :pl_weekly_limit
+                ) > :peak_limit_weekly_limit
             ) weekly_usage';
 
         $parameters = $filters['parameters'];
-        $parameters['pl_weekly_limit'] = $weeklyLimit;
+        $parameters['peak_limit_weekly_limit'] = $weeklyLimit;
 
         $row = $this->fetchOne($sql, $parameters);
 
@@ -1060,6 +1063,7 @@ final class ReportRepository extends BaseRepository
         ];
     }
 
+
     /**
      * Build filters for peak-hour booking reports.
      *
@@ -1071,7 +1075,13 @@ final class ReportRepository extends BaseRepository
         ReportSearchCriteria $criteria,
         string $prefix
     ): array {
-        return $this->buildBookingFilters($criteria, $prefix);
+        $filters = $this->buildBookingFilters($criteria, $prefix);
+
+        if (!$criteria->includeInactive()) {
+            $filters['where'] .= ' AND r.is_active = TRUE';
+        }
+
+        return $filters;
     }
 
     /**
