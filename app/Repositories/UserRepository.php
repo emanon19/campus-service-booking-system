@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Repositories;
 
+use App\Models\User;
 use App\Exceptions\ConflictException;
 use PDOException;
 use Throwable;
@@ -360,6 +361,54 @@ final class UserRepository extends BaseRepository implements UserRepositoryInter
         throw new ConflictException(
             'The username or email address is already in use.',
             'USER_ALREADY_EXISTS'
+        );
+    }
+
+    /**
+     * Find a user by ID and hydrate the user model.
+     *
+     * This internal model lookup includes the password hash because the User
+     * model currently requires it. Public listing and CRUD results continue
+     * to exclude password hashes.
+     *
+     * @param int $id User ID.
+     */
+    public function findById(int $id): ?User
+    {
+        $row = $this->fetchOne(
+            'SELECT
+                id,
+                username,
+                email,
+                password_hash,
+                full_name,
+                phone,
+                is_active,
+                created_at,
+                updated_at
+            FROM users
+            WHERE id = :id',
+            ['id' => $id]
+        );
+
+        if ($row === null) {
+            return null;
+        }
+
+        return new User(
+            id: (int) $row['id'],
+            username: (string) $row['username'],
+            email: (string) $row['email'],
+            passwordHash: (string) $row['password_hash'],
+            fullName: (string) $row['full_name'],
+            phone: $row['phone'] !== null ? (string) $row['phone'] : null,
+            isActive: in_array(
+                $row['is_active'],
+                [true, 1, '1', 't', 'true'],
+                true
+            ),
+            createdAt: (string) $row['created_at'],
+            updatedAt: (string) $row['updated_at'],
         );
     }
 }

@@ -73,4 +73,11 @@ interface UserRepositoryInterface
      * @return array<string, mixed>|null Updated public user data or null.
      */
     public function setActive(int $id, bool $isActive): ?array;
+
+    /**
+     * Find a user by ID.
+     *
+     * @param int $id User ID.
+     */
+    public function findById(int $id): ?\App\Models\User;
 }
