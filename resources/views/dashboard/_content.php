@@ -299,6 +299,65 @@ $bookingCardDefinitions = $bookingCardDefinitions[$dashboardRole];
                 </div>
             <?php endforeach; ?>
         </div>
+
+                <?php
+        $userCounts = is_array($metrics['users'] ?? null)
+            ? $metrics['users']
+            : [];
+        ?>
+
+        <div class="row g-3 mb-4">
+            <?php foreach ([
+                'total' => 'Total users',
+                'regular_users' => 'Regular users',
+                'supervisors' => 'Supervisors',
+                'administrators' => 'Administrators',
+            ] as $key => $label): ?>
+                <div class="col-6 col-xl-3">
+                    <div class="card h-100 border-0 shadow-sm">
+                        <div class="card-body">
+                            <div class="text-body-secondary small">
+                                <?= $e($label) ?>
+                            </div>
+                            <div
+                                class="h3 mb-0"
+                                data-dashboard-user-metric="<?= $e($key) ?>"
+                            ><?= $e($metricValue($userCounts, $key)) ?></div>
+                        </div>
+                    </div>
+                </div>
+            <?php endforeach; ?>
+        </div>
+
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header bg-body">
+                <h2 class="h5 mb-0">Administration</h2>
+            </div>
+            <div class="card-body d-flex flex-wrap gap-2">
+                <a class="btn btn-outline-primary" href="<?= $e($baseUrl . '/resources') ?>">
+                    Manage resources
+                </a>
+                <a class="btn btn-outline-primary" href="<?= $e($baseUrl . '/resource-types') ?>">
+                    Resource types
+                </a>
+                <a class="btn btn-outline-primary" href="<?= $e($baseUrl . '/locations') ?>">
+                    Locations
+                </a>
+                <a class="btn btn-outline-primary" href="<?= $e($baseUrl . '/time-slots') ?>">
+                    Time slots
+                </a>
+                <a class="btn btn-outline-primary" href="<?= $e($baseUrl . '/admin/policies') ?>">
+                    Policies
+                </a>
+                <a class="btn btn-outline-primary" href="<?= $e($baseUrl . '/admin/audit-logs') ?>">
+                    Audit logs
+                </a>
+            </div>
+        </div>
+    <?php endif; ?>
+
+    <?php if ($dashboardRole === 'admin'): ?>
+        <?php require __DIR__ . '/_admin-approvals.php'; ?>
     <?php endif; ?>
 
     <?php if ($dashboardRole === 'supervisor' || $dashboardRole === 'admin'): ?>

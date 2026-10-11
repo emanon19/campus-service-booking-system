@@ -351,6 +351,105 @@ final class DashboardRepository extends BaseRepository
         );
     }
 
+        /**
+     * Count all users and their assigned application roles.
+     *
+     * @return array<string, int>
+     */
+    public function countUsersByRole(): array
+    {
+        $row = $this->fetchOne(
+            'SELECT
+                COUNT(DISTINCT u.id) AS total,
+                COUNT(DISTINCT u.id) FILTER (
+                    WHERE r.name = :user_role
+                ) AS regular_users,
+                COUNT(DISTINCT u.id) FILTER (
+                    WHERE r.name = :supervisor_role
+                ) AS supervisors,
+                COUNT(DISTINCT u.id) FILTER (
+                    WHERE r.name = :admin_role
+                ) AS administrators
+             FROM users u
+             LEFT JOIN user_roles ur
+                ON ur.user_id = u.id
+             LEFT JOIN roles r
+                ON r.id = ur.role_id',
+            [
+                'user_role' => 'user',
+                'supervisor_role' => 'supervisor',
+                'admin_role' => 'admin',
+            ]
+        );
+
+        return [
+            'total' => (int) ($row['total'] ?? 0),
+            'regular_users' => (int) ($row['regular_users'] ?? 0),
+            'supervisors' => (int) ($row['supervisors'] ?? 0),
+            'administrators' => (int) ($row['administrators'] ?? 0),
+        ];
+    }
+
+    /**
+     * Retrieve pending approval records across the whole system.
+     *
+     * This method is intended for the administrator dashboard.
+     *
+     * @param int $limit Maximum number of records.
+     * @return array<int, array<string, mixed>>
+     */
+    public function findPendingApprovalsForAdmin(
+        int $limit = 5
+    ): array {
+        $this->assertLimit($limit);
+
+        return $this->fetchAll(
+            'SELECT
+                ba.id AS approval_id,
+                ba.booking_id,
+                ba.supervisor_id,
+                ba.status AS approval_status,
+                ba.created_at AS approval_created_at,
+                b.user_id,
+                b.purpose,
+                b.status AS booking_status,
+                u.full_name AS requester_name,
+                u.email AS requester_email,
+                r.name AS resource_name,
+                r.code AS resource_code,
+                rt.name AS resource_type_name,
+                l.name AS location_name,
+                ts.slot_date,
+                ts.start_time,
+                ts.end_time
+             FROM booking_approvals ba
+             INNER JOIN bookings b
+                ON b.id = ba.booking_id
+             INNER JOIN users u
+                ON u.id = b.user_id
+             INNER JOIN resources r
+                ON r.id = b.resource_id
+             INNER JOIN resource_types rt
+                ON rt.id = r.resource_type_id
+             INNER JOIN locations l
+                ON l.id = r.location_id
+             INNER JOIN time_slots ts
+                ON ts.id = b.time_slot_id
+             WHERE ba.status = :approval_status
+                AND b.status = :booking_status
+             ORDER BY
+                ts.slot_date ASC,
+                ts.start_time ASC,
+                ba.id ASC
+             LIMIT :limit',
+            [
+                'approval_status' => 'pending',
+                'booking_status' => 'pending',
+                'limit' => $limit,
+            ]
+        );
+    }
+
     /**
      * Count resources by operational status.
      *

@@ -70,8 +70,12 @@ final class DashboardService
                         ->countPendingApprovals(),
                     'resources' => $this->dashboardRepository
                         ->countResources(),
+                    'users' => $this->dashboardRepository
+                        ->countUsersByRole(),
                     'unread_notifications' => $unreadNotifications,
                 ],
+                'pending_approval_items' => $this->dashboardRepository
+                    ->findPendingApprovalsForAdmin(),
                 'recent_bookings' => $this->dashboardRepository
                     ->findRecentBookings(),
             ]);

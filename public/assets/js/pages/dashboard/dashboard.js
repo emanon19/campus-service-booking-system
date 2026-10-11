@@ -40,7 +40,6 @@
         document.querySelectorAll('[data-dashboard-metric]').forEach(function (element) {
             if (element.getAttribute('data-dashboard-metric') === key) {
                 element.textContent = String(Math.max(0, Number(value) || 0));
-
             }
         });
     }
@@ -48,6 +47,14 @@
     function setApprovalMetric(key, value) {
         document.querySelectorAll('[data-dashboard-approval]').forEach(function (element) {
             if (element.getAttribute('data-dashboard-approval') === key) {
+                element.textContent = String(Math.max(0, Number(value) || 0));
+            }
+        });
+    }
+
+    function setUserMetric(key, value) {
+        document.querySelectorAll('[data-dashboard-user-metric]').forEach(function (element) {
+            if (element.getAttribute('data-dashboard-user-metric') === key) {
                 element.textContent = String(Math.max(0, Number(value) || 0));
             }
         });
@@ -83,6 +90,7 @@
 
     function makeCell(value) {
         const cell = document.createElement('td');
+
         cell.textContent = value === null || value === undefined || value === ''
             ? '—'
             : String(value);
@@ -164,7 +172,10 @@
 
             const start = formatTime(booking.start_time);
             const end = formatTime(booking.end_time);
-            row.appendChild(makeCell(start && end ? start + ' – ' + end : start || end || '—'));
+
+            row.appendChild(makeCell(
+                start && end ? start + ' – ' + end : start || end || '—'
+            ));
             row.appendChild(makeStatusCell(booking.status));
             row.appendChild(makeCell(booking.purpose));
 
@@ -177,7 +188,7 @@
         container.appendChild(responsive);
     }
 
-        function renderApprovalTable(name, items, showDecision) {
+    function renderApprovalTable(name, items, showDecision, emptyMessage) {
         const container = document.querySelector(
             '[data-dashboard-approval-table="' + name + '"]'
         );
@@ -192,10 +203,14 @@
             const empty = document.createElement('div');
             empty.className = 'text-center text-body-secondary py-4';
             empty.setAttribute('data-dashboard-empty', '');
-            empty.textContent = showDecision
-                ? 'No recent approval decisions.'
-                : 'No pending bookings require your approval.';
+            empty.textContent = emptyMessage || (
+                showDecision
+                    ? 'No recent approval decisions.'
+                    : 'No pending bookings require your approval.'
+            );
+
             container.appendChild(empty);
+
             return;
         }
 
@@ -263,7 +278,9 @@
                     || '';
 
                 row.appendChild(makeCell(
-                    decisionDate ? formatDate(String(decisionDate).slice(0, 10)) : '—'
+                    decisionDate
+                        ? formatDate(String(decisionDate).slice(0, 10))
+                        : '—'
                 ));
                 row.appendChild(makeCell(item.approval_comment));
             }
@@ -297,6 +314,10 @@
             ? metrics.resources
             : {};
 
+        const users = metrics.users && typeof metrics.users === 'object'
+            ? metrics.users
+            : {};
+
         const totalBookings = Object.values(bookings).reduce(function (sum, value) {
             return sum + Math.max(0, Number(value) || 0);
         }, 0);
@@ -321,12 +342,36 @@
         setMetric('active_resources', resources.active);
         setMetric('inactive_resources', resources.inactive);
 
+        setUserMetric('total', users.total);
+        setUserMetric('regular_users', users.regular_users);
+        setUserMetric('supervisors', users.supervisors);
+        setUserMetric('administrators', users.administrators);
+
         setApprovalMetric('pending', approvals.pending);
         setApprovalMetric('approved', approvals.approved);
         setApprovalMetric('rejected', approvals.rejected);
 
         renderBookingTable('upcoming', data.upcoming_bookings);
         renderBookingTable('recent', data.recent_bookings);
+
+        renderApprovalTable(
+            'admin-pending',
+            data.pending_approval_items,
+            false,
+            'No pending bookings require approval.'
+        );
+
+        renderApprovalTable(
+            'pending',
+            data.pending_approval_items,
+            false
+        );
+
+        renderApprovalTable(
+            'recent-decisions',
+            data.recent_approval_decisions,
+            true
+        );
     }
 
     function getErrorMessage(response) {
@@ -350,7 +395,10 @@
             && window.App.Core.Response;
 
         if (!ajax || typeof ajax.get !== 'function' || !responseHelper) {
-            setStatus('Dashboard AJAX helpers are unavailable. Reload the page and try again.', true);
+            setStatus(
+                'Dashboard AJAX helpers are unavailable. Reload the page and try again.',
+                true
+            );
             return;
         }
 
