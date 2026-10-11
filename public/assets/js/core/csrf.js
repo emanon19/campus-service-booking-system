@@ -105,8 +105,9 @@
         );
     }
 
+    
     /**
-     * Clear the client-side CSRF token.
+     * Clear the client-side CSRF token from all supported sources.
      *
      * @returns {void}
      */
@@ -115,6 +116,9 @@
 
         $('meta[name="csrf-token"]')
             .removeAttr('content');
+
+        $('input[name="_token"]')
+            .val('');
     }
 
     /**

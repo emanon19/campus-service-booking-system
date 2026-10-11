@@ -341,10 +341,28 @@
         };
     }
 
-    function handle(
-        jqXHR,
-        handlers = {}
-    ) {
+    
+    function dispatchError(response, handlers) {
+        const callbackByType = {
+            [TYPES.VALIDATION]: handlers.validation,
+            [TYPES.AUTHENTICATION]: handlers.authentication,
+            [TYPES.AUTHORIZATION]: handlers.authorization,
+            [TYPES.NOT_FOUND]: handlers.notFound,
+            [TYPES.CONFLICT]: handlers.conflict,
+            [TYPES.SERVER]: handlers.server,
+            [TYPES.NETWORK]: handlers.network
+        };
+
+        const callback =
+            callbackByType[response.type] ||
+            handlers.error;
+
+        if (typeof callback === 'function') {
+            callback(response);
+        }
+    }
+
+    function handle(jqXHR, handlers = {}) {
         if (
             !jqXHR ||
             typeof jqXHR.done !== 'function'
@@ -356,144 +374,42 @@
 
         const {
             success,
-            validation,
-            authentication,
-            authorization,
-            notFound,
-            conflict,
-            server,
-            network,
-            error,
             complete
         } = handlers;
 
-        jqXHR.done(function (
-            payload,
-            textStatus,
-            xhr
-        ) {
+        jqXHR.done(function (payload, textStatus, xhr) {
             const response = normalize(
                 payload,
-                xhr?.status ||
-                    jqXHR.status ||
-                    200
+                xhr?.status || jqXHR.status || 200
             );
 
-            if (
-                response.success &&
-                typeof success === 'function'
-            ) {
-                success(response);
+            if (response.success) {
+                if (typeof success === 'function') {
+                    success(response);
+                }
+
+                return;
             }
+
+            dispatchError(response, handlers);
         });
 
-        jqXHR.fail(function (
-            xhr,
-            textStatus,
-            errorThrown
-        ) {
-            let response;
+        jqXHR.fail(function (xhr, textStatus, errorThrown) {
+            const payload = xhr?.responseJSON;
 
-            if (
-                xhr &&
-                xhr.responseJSON &&
-                isContractResponse(
-                    xhr.responseJSON
-                )
-            ) {
-                response = normalize(
-                    xhr.responseJSON,
-                    xhr.status || 0
+            const response = isContractResponse(payload)
+                ? normalize(payload, xhr.status || 0)
+                : normalizeNetworkError(
+                    xhr,
+                    textStatus,
+                    errorThrown
                 );
-            } else {
-                response =
-                    normalizeNetworkError(
-                        xhr,
-                        textStatus,
-                        errorThrown
-                    );
-            }
 
-            switch (response.type) {
-                case TYPES.VALIDATION:
-                    if (
-                        typeof validation ===
-                        'function'
-                    ) {
-                        validation(response);
-                    }
-                    break;
-
-                case TYPES.AUTHENTICATION:
-                    if (
-                        typeof authentication ===
-                        'function'
-                    ) {
-                        authentication(response);
-                    }
-                    break;
-
-                case TYPES.AUTHORIZATION:
-                    if (
-                        typeof authorization ===
-                        'function'
-                    ) {
-                        authorization(response);
-                    }
-                    break;
-
-                case TYPES.NOT_FOUND:
-                    if (
-                        typeof notFound ===
-                        'function'
-                    ) {
-                        notFound(response);
-                    }
-                    break;
-
-                case TYPES.CONFLICT:
-                    if (
-                        typeof conflict ===
-                        'function'
-                    ) {
-                        conflict(response);
-                    }
-                    break;
-
-                case TYPES.SERVER:
-                    if (
-                        typeof server ===
-                        'function'
-                    ) {
-                        server(response);
-                    }
-                    break;
-
-                case TYPES.NETWORK:
-                    if (
-                        typeof network ===
-                        'function'
-                    ) {
-                        network(response);
-                    }
-                    break;
-
-                default:
-                    if (
-                        typeof error ===
-                        'function'
-                    ) {
-                        error(response);
-                    }
-                    break;
-            }
+            dispatchError(response, handlers);
         });
 
         jqXHR.always(function () {
-            if (
-                typeof complete ===
-                'function'
-            ) {
+            if (typeof complete === 'function') {
                 complete();
             }
         });
