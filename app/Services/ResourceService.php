@@ -498,6 +498,13 @@ final class ResourceService implements ServiceInterface
             $this->authorizationAttributes($input)
         );
 
+        if ($this->repository->hasReferences($id)) {
+            return Result::failure(
+                'Resource cannot be deleted because it is referenced by bookings or supervisor assignments.',
+                'RESOURCE_IN_USE'
+            );
+        }
+
         if (!$this->repository->delete($id)) {
             return Result::failure(
                 'Resource could not be deleted.',
