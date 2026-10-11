@@ -7,6 +7,7 @@ use App\Controllers\AuthController;
 use App\Controllers\AvailabilityController;
 use App\Controllers\BookingApprovalController;
 use App\Controllers\BookingController;
+use App\Controllers\DashboardController;
 use App\Controllers\LocationController;
 use App\Controllers\NotificationController;
 use App\Controllers\PolicyController;
@@ -27,12 +28,16 @@ use App\Events\EventDispatcher;
 use App\Events\ResourceActivated;
 use App\Events\ResourceCreated;
 use App\Events\ResourceDeactivated;
-use App\Events\ResourceUpdated;
 use App\Events\ResourceDeleted;
+use App\Events\ResourceUpdated;
+use App\Events\UserCreated;
+use App\Events\UserUpdated;
 use App\Middleware\AuthMiddleware;
 use App\Middleware\CsrfMiddleware;
 use App\Observers\AuditLogObserver;
+use App\Observers\AuditObserver;
 use App\Observers\BookingObserver;
+use App\Observers\EmailObserver;
 use App\Observers\NotificationObserver;
 use App\Policies\AdminPolicy;
 use App\Policies\ApprovalPolicy;
@@ -44,11 +49,13 @@ use App\Policies\PolicyEngine;
 use App\Policies\ResourcePolicy;
 use App\Policies\ResourceTypePolicy;
 use App\Policies\TimeSlotPolicy;
+use App\Policies\UserPolicy;
 use App\Repositories\AuditLogRepository;
 use App\Repositories\AvailabilityRepository;
 use App\Repositories\BookingApprovalRepository;
 use App\Repositories\BookingRepository;
 use App\Repositories\BookingStatusHistoryRepository;
+use App\Repositories\DashboardRepository;
 use App\Repositories\LocationRepository;
 use App\Repositories\NotificationRepository;
 use App\Repositories\PermissionRepository;
@@ -66,12 +73,17 @@ use App\Services\AvailabilityService;
 use App\Services\AuditLogService;
 use App\Services\BookingApprovalService;
 use App\Services\BookingService;
+use App\Services\DashboardService;
+use App\Services\EmailTemplateRenderer;
 use App\Services\LocationService;
+use App\Services\MailerFactory;
 use App\Services\NotificationService;
 use App\Services\PolicyService;
 use App\Services\ResourceService;
 use App\Services\ResourceTypeService;
 use App\Services\TimeSlotService;
+use App\Services\UserService;
+use App\Support\Config;
 use App\Support\Transaction;
 use App\Validators\ApprovalValidator;
 use App\Validators\AuthValidator;
@@ -83,15 +95,7 @@ use App\Validators\PolicyValidator;
 use App\Validators\ResourceTypeValidator;
 use App\Validators\ResourceValidator;
 use App\Validators\TimeSlotValidator;
-
-use App\Observers\EmailObserver;
-use App\Services\EmailTemplateRenderer;
-use App\Services\MailerFactory;
-use App\Support\Config;
-
-use App\Controllers\DashboardController;
-use App\Repositories\DashboardRepository;
-use App\Services\DashboardService;
+use App\Validators\UserValidator;
 
 require dirname(__DIR__) . '/vendor/autoload.php';
 
@@ -103,7 +107,6 @@ $exceptionHandler->register();
 
 $request = new Request();
 $router = new Router();
-
 $viewController = new ViewController();
 
 $eventDispatcher = new EventDispatcher();
@@ -117,6 +120,7 @@ $authorizationService = new AuthorizationService(
 );
 
 $userRepository = new UserRepository();
+$passwordHasher = new PasswordHasher();
 
 $mailer = MailerFactory::create(
     Config::array('mail')
@@ -125,10 +129,8 @@ $mailer = MailerFactory::create(
 $emailObserver = new EmailObserver(
     $userRepository,
     $mailer,
-    new EmailTemplateRenderer(),
+    new EmailTemplateRenderer()
 );
-
-$passwordHasher = new PasswordHasher();
 
 $authService = new AuthService(
     $userRepository,
@@ -148,119 +150,11 @@ $csrfMiddleware = new CsrfMiddleware();
 
 $policyEngine = new PolicyEngine();
 
-$resourceTypeRepository = new ResourceTypeRepository();
-$resourceTypeValidator = new ResourceTypeValidator();
-
-$resourceTypePolicy = new ResourceTypePolicy(
-    $authorizationService
-);
-
-$resourceTypeService = new ResourceTypeService(
-    $resourceTypeRepository,
-    $resourceTypeValidator,
-    $resourceTypePolicy,
-    $policyEngine,
-    $authorizationService
-);
-
-$resourceTypeController = new ResourceTypeController(
-    $request,
-    $resourceTypeService
-);
-
-$locationRepository = new LocationRepository();
-$locationValidator = new LocationValidator();
-
-$locationPolicy = new LocationPolicy(
-    $authorizationService
-);
-
-$locationService = new LocationService(
-    $locationRepository,
-    $locationValidator,
-    $locationPolicy,
-    $policyEngine,
-    $authorizationService
-);
-
-$locationController = new LocationController(
-    $request,
-    $locationService
-);
-
-$resourceRepository = new ResourceRepository();
-$resourceValidator = new ResourceValidator();
-
-$resourcePolicy = new ResourcePolicy(
-    $authorizationService,
-    $resourceRepository
-);
-
-$resourceService = new ResourceService(
-    $resourceRepository,
-    $resourceValidator,
-    $resourcePolicy,
-    $policyEngine,
-    new Transaction(),
-    $eventDispatcher
-);
-
-$resourceController = new ResourceController(
-    $request,
-    $resourceService
-);
-
-$timeSlotRepository = new TimeSlotRepository();
-$timeSlotValidator = new TimeSlotValidator();
-
-$timeSlotPolicy = new TimeSlotPolicy(
-    $authorizationService
-);
-
-$timeSlotService = new TimeSlotService(
-    $timeSlotRepository,
-    $timeSlotValidator,
-    $policyEngine,
-    $timeSlotPolicy
-);
-
-$timeSlotController = new TimeSlotController(
-    $request,
-    $timeSlotService
-);
-
-$availabilityRepository = new AvailabilityRepository();
-$availabilityValidator = new AvailabilityValidator();
-
-$bookingRepository = new BookingRepository();
-$bookingApprovalRepository = new BookingApprovalRepository();
-$bookingStatusHistoryRepository = new BookingStatusHistoryRepository();
-
-$policyRepository = new PolicyRepository();
-
-$bookingLimitPolicy = new BookingLimitPolicy(
-    $policyRepository,
-    $bookingRepository
-);
-
-$bookingPolicy = new BookingPolicy(
-    $authorizationService,
-    $bookingLimitPolicy
-);
-
-$availabilityService = new AvailabilityService(
-    $availabilityRepository,
-    $resourceRepository,
-    $timeSlotRepository,
-    $availabilityValidator
-);
-
-$availabilityController = new AvailabilityController(
-    $request,
-    $availabilityService
-);
-
-$bookingValidator = new BookingValidator();
+/*
+|--------------------------------------------------------------------------
+| Audit logging
+|--------------------------------------------------------------------------
+*/
 
 $auditLogRepository = new AuditLogRepository();
 
@@ -276,6 +170,10 @@ $auditLogController = new AuditLogController(
 
 $auditLogObserver = new AuditLogObserver(
     $auditLogService
+);
+
+$auditObserver = new AuditObserver(
+    $auditLogRepository
 );
 
 $eventDispatcher->listen(
@@ -304,26 +202,6 @@ $eventDispatcher->listen(
 );
 
 $eventDispatcher->listen(
-    BookingCreated::class,
-    $emailObserver
-);
-
-$eventDispatcher->listen(
-    BookingApproved::class,
-    $emailObserver
-);
-
-$eventDispatcher->listen(
-    BookingRejected::class,
-    $emailObserver
-);
-
-$eventDispatcher->listen(
-    BookingCancelled::class,
-    $emailObserver
-);
-
-$eventDispatcher->listen(
     ResourceCreated::class,
     $auditLogObserver
 );
@@ -348,6 +226,188 @@ $eventDispatcher->listen(
     $auditLogObserver
 );
 
+$eventDispatcher->listen(
+    UserCreated::class,
+    $auditObserver
+);
+
+$eventDispatcher->listen(
+    UserUpdated::class,
+    $auditObserver
+);
+
+/*
+|--------------------------------------------------------------------------
+| Resource types
+|--------------------------------------------------------------------------
+*/
+
+$resourceTypeRepository = new ResourceTypeRepository();
+$resourceTypeValidator = new ResourceTypeValidator();
+
+$resourceTypePolicy = new ResourceTypePolicy(
+    $authorizationService
+);
+
+$resourceTypeService = new ResourceTypeService(
+    $resourceTypeRepository,
+    $resourceTypeValidator,
+    $resourceTypePolicy,
+    $policyEngine,
+    $authorizationService
+);
+
+$resourceTypeController = new ResourceTypeController(
+    $request,
+    $resourceTypeService
+);
+
+/*
+|--------------------------------------------------------------------------
+| Locations
+|--------------------------------------------------------------------------
+*/
+
+$locationRepository = new LocationRepository();
+$locationValidator = new LocationValidator();
+
+$locationPolicy = new LocationPolicy(
+    $authorizationService
+);
+
+$locationService = new LocationService(
+    $locationRepository,
+    $locationValidator,
+    $locationPolicy,
+    $policyEngine,
+    $authorizationService
+);
+
+$locationController = new LocationController(
+    $request,
+    $locationService
+);
+
+/*
+|--------------------------------------------------------------------------
+| Resources
+|--------------------------------------------------------------------------
+*/
+
+$resourceRepository = new ResourceRepository();
+$resourceValidator = new ResourceValidator();
+
+$resourcePolicy = new ResourcePolicy(
+    $authorizationService,
+    $resourceRepository
+);
+
+$resourceService = new ResourceService(
+    $resourceRepository,
+    $resourceValidator,
+    $resourcePolicy,
+    $policyEngine,
+    new Transaction(),
+    $eventDispatcher
+);
+
+$resourceController = new ResourceController(
+    $request,
+    $resourceService
+);
+
+/*
+|--------------------------------------------------------------------------
+| Time slots
+|--------------------------------------------------------------------------
+*/
+
+$timeSlotRepository = new TimeSlotRepository();
+$timeSlotValidator = new TimeSlotValidator();
+
+$timeSlotPolicy = new TimeSlotPolicy(
+    $authorizationService
+);
+
+$timeSlotService = new TimeSlotService(
+    $timeSlotRepository,
+    $timeSlotValidator,
+    $policyEngine,
+    $timeSlotPolicy
+);
+
+$timeSlotController = new TimeSlotController(
+    $request,
+    $timeSlotService
+);
+
+/*
+|--------------------------------------------------------------------------
+| Availability
+|--------------------------------------------------------------------------
+*/
+
+$availabilityRepository = new AvailabilityRepository();
+$availabilityValidator = new AvailabilityValidator();
+
+$availabilityService = new AvailabilityService(
+    $availabilityRepository,
+    $resourceRepository,
+    $timeSlotRepository,
+    $availabilityValidator
+);
+
+$availabilityController = new AvailabilityController(
+    $request,
+    $availabilityService
+);
+
+/*
+|--------------------------------------------------------------------------
+| Users
+|--------------------------------------------------------------------------
+*/
+
+$userValidator = new UserValidator();
+
+$userPolicy = new UserPolicy(
+    $authorizationService
+);
+
+$userService = new UserService(
+    $userRepository,
+    $userValidator,
+    $policyEngine,
+    $userPolicy,
+    $passwordHasher,
+    new Transaction(),
+    $eventDispatcher
+);
+
+/*
+|--------------------------------------------------------------------------
+| Bookings and approvals
+|--------------------------------------------------------------------------
+*/
+
+$bookingRepository = new BookingRepository();
+$bookingApprovalRepository = new BookingApprovalRepository();
+$bookingStatusHistoryRepository = new BookingStatusHistoryRepository();
+
+$policyRepository = new PolicyRepository();
+
+$bookingLimitPolicy = new BookingLimitPolicy(
+    $policyRepository,
+    $bookingRepository
+);
+
+$bookingPolicy = new BookingPolicy(
+    $authorizationService,
+    $bookingLimitPolicy
+);
+
+$bookingValidator = new BookingValidator();
+
 $bookingObserver = new BookingObserver();
 
 $notificationRepository = new NotificationRepository();
@@ -369,19 +429,6 @@ $notificationController = new NotificationController(
     $notificationService
 );
 
-$dashboardRepository = new DashboardRepository();
-
-$dashboardService = new DashboardService(
-    $dashboardRepository,
-    $notificationRepository,
-    $authorizationService
-);
-
-$dashboardController = new DashboardController(
-    $request,
-    $dashboardService
-);
-
 $resourceSupervisorRepository = new ResourceSupervisorRepository();
 
 $notificationObserver = new NotificationObserver(
@@ -390,6 +437,26 @@ $notificationObserver = new NotificationObserver(
     $resourceRepository,
     $resourceTypeRepository,
     $resourceSupervisorRepository
+);
+
+$eventDispatcher->listen(
+    BookingCreated::class,
+    $emailObserver
+);
+
+$eventDispatcher->listen(
+    BookingApproved::class,
+    $emailObserver
+);
+
+$eventDispatcher->listen(
+    BookingRejected::class,
+    $emailObserver
+);
+
+$eventDispatcher->listen(
+    BookingCancelled::class,
+    $emailObserver
 );
 
 $eventDispatcher->listen(
@@ -468,6 +535,12 @@ $bookingApprovalController = new BookingApprovalController(
     $bookingApprovalService
 );
 
+/*
+|--------------------------------------------------------------------------
+| Policies
+|--------------------------------------------------------------------------
+*/
+
 $policyRepository = new PolicyRepository();
 $policyValidator = new PolicyValidator();
 
@@ -486,6 +559,31 @@ $policyController = new PolicyController(
     $request,
     $policyService
 );
+
+/*
+|--------------------------------------------------------------------------
+| Dashboard
+|--------------------------------------------------------------------------
+*/
+
+$dashboardRepository = new DashboardRepository();
+
+$dashboardService = new DashboardService(
+    $dashboardRepository,
+    $notificationRepository,
+    $authorizationService
+);
+
+$dashboardController = new DashboardController(
+    $request,
+    $dashboardService
+);
+
+/*
+|--------------------------------------------------------------------------
+| Routes
+|--------------------------------------------------------------------------
+*/
 
 $registerWebRoutes = require dirname(__DIR__) . '/routes/web.php';
 
