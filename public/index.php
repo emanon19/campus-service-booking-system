@@ -192,7 +192,8 @@ $resourceRepository = new ResourceRepository();
 $resourceValidator = new ResourceValidator();
 
 $resourcePolicy = new ResourcePolicy(
-    $authorizationService
+    $authorizationService,
+    $resourceRepository
 );
 
 $resourceService = new ResourceService(
