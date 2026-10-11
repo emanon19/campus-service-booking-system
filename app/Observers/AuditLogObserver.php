@@ -10,6 +10,11 @@ use App\Events\BookingCreated;
 use App\Events\BookingRejected;
 use App\Events\BookingUpdated;
 use App\Events\Event;
+use App\Events\PolicyActivated;
+use App\Events\PolicyCreated;
+use App\Events\PolicyDeactivated;
+use App\Events\PolicyDeleted;
+use App\Events\PolicyUpdated;
 use App\Events\ResourceActivated;
 use App\Events\ResourceCreated;
 use App\Events\ResourceDeactivated;
@@ -69,6 +74,16 @@ final class AuditLogObserver implements CriticalObserver
         'updated_at',
     ];
 
+    private const POLICY_FIELDS = [
+        'id',
+        'policy_key',
+        'policy_value',
+        'description',
+        'is_active',
+        'created_at',
+        'updated_at',
+    ];
+
     public function __construct(
         private readonly AuditLogService $auditLogService
     ) {
@@ -103,6 +118,16 @@ final class AuditLogObserver implements CriticalObserver
                 $this->recordUserCreated($payload),
             $event instanceof UserUpdated =>
                 $this->recordUserUpdated($payload),
+            $event instanceof PolicyCreated =>
+                $this->recordPolicyCreated($payload),
+            $event instanceof PolicyUpdated =>
+                $this->recordPolicyChanged($payload, 'policy.updated'),
+            $event instanceof PolicyActivated =>
+                $this->recordPolicyChanged($payload, 'policy.activated'),
+            $event instanceof PolicyDeactivated =>
+                $this->recordPolicyChanged($payload, 'policy.deactivated'),
+            $event instanceof PolicyDeleted =>
+                $this->recordPolicyDeleted($payload),
             default => null,
         };
     }
@@ -282,6 +307,101 @@ final class AuditLogObserver implements CriticalObserver
             ['user' => $this->snapshot($before, self::USER_FIELDS)],
             ['user' => $this->snapshot($after, self::USER_FIELDS)]
         );
+    }
+
+    /** @param array<string, mixed> $payload */
+    private function recordPolicyCreated(array $payload): void
+    {
+        $policy = $this->requireArray($payload, 'policy');
+        $id = $this->requireMatchingId($payload, $policy, 'policy_id');
+
+        $this->write(
+            $payload,
+            'policy.created',
+            'policy',
+            $id,
+            null,
+            ['policy' => $this->policySnapshot($policy)]
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     * @param string $action Audit action.
+     */
+    private function recordPolicyChanged(
+        array $payload,
+        string $action
+    ): void {
+        $before = $this->requireArray($payload, 'before');
+        $after = $this->requireArray($payload, 'after');
+        $id = $this->requireMatchingId($payload, $after, 'policy_id');
+
+        if ($this->requireSnapshotId($before) !== $id) {
+            throw new InvalidArgumentException(
+                'Policy snapshots have mismatched IDs.'
+            );
+        }
+
+        $this->write(
+            $payload,
+            $action,
+            'policy',
+            $id,
+            ['policy' => $this->policySnapshot($before)],
+            ['policy' => $this->policySnapshot($after)]
+        );
+    }
+
+    /** @param array<string, mixed> $payload */
+    private function recordPolicyDeleted(array $payload): void
+    {
+        $policy = $this->requireArray($payload, 'policy');
+        $id = $this->requireMatchingId($payload, $policy, 'policy_id');
+
+        $this->write(
+            $payload,
+            'policy.deleted',
+            'policy',
+            $id,
+            ['policy' => $this->policySnapshot($policy)],
+            null
+        );
+    }
+
+    /**
+     * Create an allowlisted policy snapshot and redact sensitive values.
+     *
+     * @param array<string, mixed> $data Policy data.
+     * @return array<string, mixed>
+     */
+    private function policySnapshot(array $data): array
+    {
+        $snapshot = $this->snapshot($data, self::POLICY_FIELDS);
+        $policyKey = strtolower((string) ($snapshot['policy_key'] ?? ''));
+        $policyValue = $snapshot['policy_value'] ?? null;
+
+        $sensitiveKey = preg_match(
+            '/password|passwd|secret|token|credential|authorization|cookie|sessionid|csrf|hash/i',
+            $policyKey
+        ) === 1;
+
+        $recognizableHash = is_string($policyValue) && (
+            preg_match(
+                '/^\$(?:2[aby]|argon2(?:i|id))\$/',
+                $policyValue
+            ) === 1
+            || preg_match(
+                '/^[a-f0-9]{32,128}$/i',
+                trim($policyValue)
+            ) === 1
+        );
+
+        if ($sensitiveKey || $recognizableHash) {
+            $snapshot['policy_value'] = '[REDACTED]';
+        }
+
+        return $snapshot;
     }
 
     /**

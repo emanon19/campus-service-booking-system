@@ -5,6 +5,13 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Core\Result;
+use App\Events\Event;
+use App\Events\EventDispatcher;
+use App\Events\PolicyActivated;
+use App\Events\PolicyCreated;
+use App\Events\PolicyDeactivated;
+use App\Events\PolicyDeleted;
+use App\Events\PolicyUpdated;
 use App\Exceptions\ConflictException;
 use App\Exceptions\NotFoundException;
 use App\Models\Policy;
@@ -12,16 +19,22 @@ use App\Policies\AdminPolicy;
 use App\Policies\PolicyEngine;
 use App\Repositories\PolicyRepository;
 use App\Support\SearchCriteria;
+use App\Support\Transaction;
 use App\Validators\PolicyValidator;
 
 final class PolicyService implements ServiceInterface
 {
+    private ?Transaction $transaction;
+
     public function __construct(
         private readonly PolicyRepository $policyRepository,
         private readonly PolicyValidator $validator,
         private readonly PolicyEngine $policyEngine,
-        private readonly AdminPolicy $policy
+        private readonly AdminPolicy $policy,
+        ?Transaction $transaction = null,
+        private readonly ?EventDispatcher $eventDispatcher = null
     ) {
+        $this->transaction = $transaction;
     }
 
     /**
@@ -165,7 +178,7 @@ final class PolicyService implements ServiceInterface
     }
 
     /**
-     * Create a policy.
+     * Create a policy and audit the mutation atomically.
      *
      * @param int $userId Authenticated user ID.
      * @param array<string, mixed> $data Policy input.
@@ -180,26 +193,39 @@ final class PolicyService implements ServiceInterface
             'update_system_settings'
         );
 
-        $this->validator->validate($data);
+        return $this->transaction()->run(function () use (
+            $userId,
+            $data
+        ): Policy {
+            $this->validator->validate($data);
 
-        $policyKey = trim((string) $data['policy_key']);
+            $policyKey = trim((string) $data['policy_key']);
 
-        if ($this->policyRepository->findByKey($policyKey) !== null) {
-            throw new ConflictException(
-                'A policy with this key already exists.',
-                'POLICY_KEY_EXISTS'
+            if (
+                $this->policyRepository->findByKey($policyKey) !== null
+            ) {
+                throw new ConflictException(
+                    'A policy with this key already exists.',
+                    'POLICY_KEY_EXISTS'
+                );
+            }
+
+            $data['policy_key'] = $policyKey;
+
+            $created = $this->policyRepository->create(
+                Policy::fromArray($data)
             );
-        }
 
-        $data['policy_key'] = $policyKey;
+            $this->dispatchWithinTransaction(
+                new PolicyCreated($created, $userId)
+            );
 
-        return $this->policyRepository->create(
-            Policy::fromArray($data)
-        );
+            return $created;
+        });
     }
 
     /**
-     * Update a policy.
+     * Update a policy and audit the before/after snapshots atomically.
      *
      * @param int $userId Authenticated user ID.
      * @param int $id Policy ID.
@@ -216,42 +242,56 @@ final class PolicyService implements ServiceInterface
             'update_system_settings'
         );
 
-        $policy = $this->findOrFail($id);
+        return $this->transaction()->run(function () use (
+            $userId,
+            $id,
+            $data
+        ): Policy {
+            $policy = $this->findOrFail($id);
 
-        $this->validator->validate($data);
+            $this->validator->validate($data);
 
-        $policyKey = trim((string) $data['policy_key']);
+            $policyKey = trim((string) $data['policy_key']);
 
-        $existing = $this->policyRepository->findByKey($policyKey);
+            $existing = $this->policyRepository->findByKey($policyKey);
 
-        if (
-            $existing !== null
-            && $existing->getId() !== $id
-        ) {
-            throw new ConflictException(
-                'A policy with this key already exists.',
-                'POLICY_KEY_EXISTS'
+            if (
+                $existing !== null
+                && $existing->getId() !== $id
+            ) {
+                throw new ConflictException(
+                    'A policy with this key already exists.',
+                    'POLICY_KEY_EXISTS'
+                );
+            }
+
+            $before = Policy::fromArray($policy->toArray());
+
+            $policy->setPolicyKey($policyKey);
+            $policy->setPolicyValue(
+                (string) $data['policy_value']
             );
-        }
+            $policy->setDescription(
+                isset($data['description'])
+                    ? (string) $data['description']
+                    : null
+            );
+            $policy->setActive(
+                (bool) ($data['is_active'] ?? true)
+            );
 
-        $policy->setPolicyKey($policyKey);
-        $policy->setPolicyValue(
-            (string) $data['policy_value']
-        );
-        $policy->setDescription(
-            isset($data['description'])
-                ? (string) $data['description']
-                : null
-        );
-        $policy->setActive(
-            (bool) ($data['is_active'] ?? true)
-        );
+            $updated = $this->policyRepository->update($policy);
 
-        return $this->policyRepository->update($policy);
+            $this->dispatchWithinTransaction(
+                new PolicyUpdated($before, $updated, $userId)
+            );
+
+            return $updated;
+        });
     }
 
     /**
-     * Delete a policy.
+     * Delete a policy and audit its former state atomically.
      *
      * @param int $userId Authenticated user ID.
      * @param int $id Policy ID.
@@ -265,14 +305,23 @@ final class PolicyService implements ServiceInterface
             'update_system_settings'
         );
 
-        $this->findOrFail($id);
+        $this->transaction()->run(function () use (
+            $userId,
+            $id
+        ): void {
+            $policy = $this->findOrFail($id);
 
-        if (!$this->policyRepository->delete($id)) {
-            throw new ConflictException(
-                'The policy could not be deleted.',
-                'POLICY_DELETE_FAILED'
+            if (!$this->policyRepository->delete($id)) {
+                throw new ConflictException(
+                    'The policy could not be deleted.',
+                    'POLICY_DELETE_FAILED'
+                );
+            }
+
+            $this->dispatchWithinTransaction(
+                new PolicyDeleted($policy, $userId)
             );
-        }
+        });
     }
 
     /**
@@ -339,7 +388,7 @@ final class PolicyService implements ServiceInterface
     }
 
     /**
-     * Change the active status of a policy.
+     * Change the active status of a policy and audit the transition.
      *
      * @param int $userId Authenticated user ID.
      * @param int $id Policy ID.
@@ -356,15 +405,53 @@ final class PolicyService implements ServiceInterface
             'update_system_settings'
         );
 
-        $policy = $this->findOrFail($id);
+        return $this->transaction()->run(function () use (
+            $userId,
+            $id,
+            $active
+        ): Policy {
+            $policy = $this->findOrFail($id);
 
-        if ($policy->isActive() === $active) {
-            return $policy;
+            if ($policy->isActive() === $active) {
+                return $policy;
+            }
+
+            $before = Policy::fromArray($policy->toArray());
+
+            $policy->setActive($active);
+
+            $updated = $this->policyRepository->update($policy);
+
+            $event = $active
+                ? new PolicyActivated($before, $updated, $userId)
+                : new PolicyDeactivated($before, $updated, $userId);
+
+            $this->dispatchWithinTransaction($event);
+
+            return $updated;
+        });
+    }
+
+    /**
+     * Dispatch critical observers before commit and non-critical observers
+     * after commit.
+     */
+    private function dispatchWithinTransaction(Event $event): void
+    {
+        if ($this->eventDispatcher === null) {
+            return;
         }
 
-        $policy->setActive($active);
+        $this->eventDispatcher->dispatchCritical($event);
 
-        return $this->policyRepository->update($policy);
+        $this->transaction()->afterCommit(function () use ($event): void {
+            $this->eventDispatcher?->dispatchNonCritical($event);
+        });
+    }
+
+    private function transaction(): Transaction
+    {
+        return $this->transaction ??= new Transaction();
     }
 
     /**

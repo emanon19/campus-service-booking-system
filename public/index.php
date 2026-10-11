@@ -100,6 +100,12 @@ use App\Validators\ResourceValidator;
 use App\Validators\TimeSlotValidator;
 use App\Validators\UserValidator;
 
+use App\Events\PolicyActivated;
+use App\Events\PolicyCreated;
+use App\Events\PolicyDeactivated;
+use App\Events\PolicyDeleted;
+use App\Events\PolicyUpdated;
+
 require dirname(__DIR__) . '/vendor/autoload.php';
 
 $app = Application::getInstance();
@@ -188,6 +194,12 @@ $eventDispatcher->listen(ResourceDeactivated::class, $auditLogObserver);
 $eventDispatcher->listen(ResourceDeleted::class, $auditLogObserver);
 $eventDispatcher->listen(UserCreated::class, $auditLogObserver);
 $eventDispatcher->listen(UserUpdated::class, $auditLogObserver);
+
+$eventDispatcher->listen(PolicyCreated::class, $auditLogObserver);
+$eventDispatcher->listen(PolicyUpdated::class, $auditLogObserver);
+$eventDispatcher->listen(PolicyActivated::class, $auditLogObserver);
+$eventDispatcher->listen(PolicyDeactivated::class, $auditLogObserver);
+$eventDispatcher->listen(PolicyDeleted::class, $auditLogObserver);
 
 /*
 |--------------------------------------------------------------------------
@@ -479,7 +491,9 @@ $policyService = new PolicyService(
     $policyRepository,
     $policyValidator,
     $policyEngine,
-    $adminPolicy
+    $adminPolicy,
+    new Transaction(),
+    $eventDispatcher
 );
 
 $policyController = new PolicyController(
