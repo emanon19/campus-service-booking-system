@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-use App\Controllers\ViewController;
 use App\Controllers\DashboardController;
+use App\Controllers\ViewController;
 use App\Core\HealthCheck;
 use App\Core\Request;
 use App\Core\Response;
 use App\Core\Router;
+use App\Middleware\AdminMiddleware;
 use App\Middleware\AuthMiddleware;
 use App\Middleware\CsrfMiddleware;
-
 
 /**
  * Register application web routes.
@@ -20,24 +20,26 @@ use App\Middleware\CsrfMiddleware;
  * @param DashboardController $dashboardController Dashboard controller.
  * @param AuthMiddleware $authMiddleware Authentication middleware.
  * @param CsrfMiddleware $csrfMiddleware CSRF middleware.
+ * @param AdminMiddleware $adminMiddleware Administrator authorization middleware.
  */
 return static function (
     Router $router,
     ViewController $viewController,
     DashboardController $dashboardController,
     AuthMiddleware $authMiddleware,
-    CsrfMiddleware $csrfMiddleware
+    CsrfMiddleware $csrfMiddleware,
+    AdminMiddleware $adminMiddleware
 ): void {
     $router->get(
         '/',
-        function (Request $request) use ($viewController): Response {
+        static function (Request $request) use ($viewController): Response {
             return $viewController->home($request);
         }
     );
 
     $router->get(
         '/login',
-        function (Request $request) use ($viewController): Response {
+        static function (Request $request) use ($viewController): Response {
             return $viewController->login($request);
         },
         [$csrfMiddleware]
@@ -45,7 +47,7 @@ return static function (
 
     $router->get(
         '/health',
-        function (Request $request): Response {
+        static function (Request $request): Response {
             $healthCheck = new HealthCheck();
             $result = $healthCheck->check();
             $statusCode = $result['healthy'] ? 200 : 503;
@@ -57,11 +59,9 @@ return static function (
         }
     );
 
-    
-
     $router->get(
         '/resource-types',
-        function (Request $request) use ($viewController): Response {
+        static function (Request $request) use ($viewController): Response {
             return $viewController->resourceTypes($request);
         },
         [$authMiddleware]
@@ -69,7 +69,7 @@ return static function (
 
     $router->get(
         '/locations',
-        function (Request $request) use ($viewController): Response {
+        static function (Request $request) use ($viewController): Response {
             return $viewController->locations($request);
         },
         [$authMiddleware]
@@ -77,7 +77,7 @@ return static function (
 
     $router->get(
         '/resources',
-        function (Request $request) use ($viewController): Response {
+        static function (Request $request) use ($viewController): Response {
             return $viewController->resources($request);
         },
         [$authMiddleware]
@@ -85,15 +85,26 @@ return static function (
 
     $router->get(
         '/resources/create',
-        function (Request $request) use ($viewController): Response {
+        static function (Request $request) use ($viewController): Response {
             return $viewController->createResource($request);
         },
         [$authMiddleware]
     );
 
     $router->get(
+        '/resources/{id}',
+        static function (
+            Request $request,
+            string $id
+        ) use ($viewController): Response {
+            return $viewController->showResource($request, $id);
+        },
+        [$authMiddleware]
+    );
+
+    $router->get(
         '/bookings',
-        function (Request $request) use ($viewController): Response {
+        static function (Request $request) use ($viewController): Response {
             return $viewController->bookings($request);
         },
         [$authMiddleware]
@@ -101,7 +112,7 @@ return static function (
 
     $router->get(
         '/approvals',
-        function (Request $request) use ($viewController): Response {
+        static function (Request $request) use ($viewController): Response {
             return $viewController->approvals($request);
         },
         [$authMiddleware]
@@ -109,46 +120,8 @@ return static function (
 
     $router->get(
         '/notifications',
-        function (Request $request) use ($viewController): Response {
+        static function (Request $request) use ($viewController): Response {
             return $viewController->notifications($request);
-        },
-        [$authMiddleware]
-    );
-
-    $router->get(
-        '/resources/{id}',
-        function (
-            Request $request,
-            string $id
-        ) use ($viewController): Response {
-            return $viewController->showResource(
-                $request,
-                $id
-            );
-        },
-        [$authMiddleware]
-    );
-
-    $router->get(
-        '/time-slots',
-        function (Request $request) use ($viewController): Response {
-            return $viewController->timeSlots($request);
-        },
-        [$authMiddleware]
-    );
-
-    $router->get(
-        '/admin/policies',
-        function (Request $request) use ($viewController): Response {
-            return $viewController->policies($request);
-        },
-        [$authMiddleware]
-    );
-
-    $router->get(
-        '/admin/audit-logs',
-        function (Request $request) use ($viewController): Response {
-            return $viewController->auditLogs($request);
         },
         [$authMiddleware]
     );
@@ -157,5 +130,53 @@ return static function (
         '/dashboard',
         [$dashboardController, 'page'],
         [$authMiddleware]
+    );
+
+    /*
+     * Administrator pages.
+     */
+    $adminMiddlewareStack = [
+        $authMiddleware,
+        $adminMiddleware,
+    ];
+
+    $router->get(
+        '/time-slots',
+        static function (Request $request) use ($viewController): Response {
+            return $viewController->timeSlots($request);
+        },
+        $adminMiddlewareStack
+    );
+
+    $router->get(
+        '/admin/policies',
+        static function (Request $request) use ($viewController): Response {
+            return $viewController->policies($request);
+        },
+        $adminMiddlewareStack
+    );
+
+    $router->get(
+        '/admin/audit-logs',
+        static function (Request $request) use ($viewController): Response {
+            return $viewController->auditLogs($request);
+        },
+        $adminMiddlewareStack
+    );
+
+    $router->get(
+        '/admin/users',
+        static function (Request $request) use ($viewController): Response {
+            return $viewController->users($request);
+        },
+        $adminMiddlewareStack
+    );
+
+    $router->get(
+        '/admin/roles',
+        static function (Request $request) use ($viewController): Response {
+            return $viewController->roles($request);
+        },
+        $adminMiddlewareStack
     );
 };

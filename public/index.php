@@ -36,6 +36,7 @@ use App\Events\UserCreated;
 use App\Events\UserUpdated;
 use App\Middleware\AuthMiddleware;
 use App\Middleware\CsrfMiddleware;
+use App\Middleware\AdminMiddleware;
 use App\Observers\AuditLogObserver;
 use App\Observers\BookingObserver;
 use App\Observers\EmailObserver;
@@ -149,6 +150,7 @@ $authController = new AuthController(
 
 $authMiddleware = new AuthMiddleware($authService);
 $csrfMiddleware = new CsrfMiddleware();
+$adminMiddleware = new AdminMiddleware($authorizationService);
 
 $policyEngine = new PolicyEngine();
 
@@ -517,7 +519,8 @@ $registerWebRoutes(
     $viewController,
     $dashboardController,
     $authMiddleware,
-    $csrfMiddleware
+    $csrfMiddleware,
+    $adminMiddleware
 );
 
 $registerApiRoutes = require dirname(__DIR__) . '/routes/api.php';

@@ -397,4 +397,42 @@ final class ViewController
 
         return rtrim($baseUrl, '/');
     }
+
+    /**
+     * Render administrator user management.
+     *
+     * @param Request $request Incoming request.
+     */
+    public function users(Request $request): Response
+    {
+        return Response::make(
+            $this->view->renderLayout('admin/users', [
+                'title' => 'User Management',
+                'baseUrl' => $this->resolveBaseUrl($request),
+                'csrfToken' => Csrf::token(),
+                'scripts' => ['assets/js/pages/admin/users.js'],
+            ]),
+            200,
+            ['Content-Type' => 'text/html; charset=UTF-8']
+        );
+    }
+
+    /**
+     * Render administrator role management.
+     *
+     * @param Request $request Incoming request.
+     */
+    public function roles(Request $request): Response
+    {
+        return Response::make(
+            $this->view->renderLayout('admin/roles', [
+                'title' => 'Role Management',
+                'baseUrl' => $this->resolveBaseUrl($request),
+                'csrfToken' => Csrf::token(),
+                'scripts' => ['assets/js/pages/admin/roles.js'],
+            ]),
+            200,
+            ['Content-Type' => 'text/html; charset=UTF-8']
+        );
+    }
 }
