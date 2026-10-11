@@ -20,6 +20,8 @@ use App\Core\Router;
 use App\Middleware\AuthMiddleware;
 use App\Middleware\CsrfMiddleware;
 
+use App\Controllers\ReportController;
+
 /**
  * Register API routes.
  *
@@ -40,6 +42,7 @@ use App\Middleware\CsrfMiddleware;
  * @param RoleController $roleController Role controller.
  * @param AuthMiddleware $authMiddleware Authentication middleware.
  * @param CsrfMiddleware $csrfMiddleware CSRF middleware.
+ * @param ReportController $reportController Report controller.
  */
 return static function (
     Router $router,
@@ -58,7 +61,8 @@ return static function (
     UserController $userController,
     RoleController $roleController,
     AuthMiddleware $authMiddleware,
-    CsrfMiddleware $csrfMiddleware
+    CsrfMiddleware $csrfMiddleware,
+    ReportController $reportController
 ): void {
     /*
     |--------------------------------------------------------------------------
@@ -622,6 +626,18 @@ return static function (
     $router->get(
         '/api/dashboard',
         [$dashboardController, 'index'],
+        [$authMiddleware]
+    );
+
+    /*
+    |--------------------------------------------------------------------------
+    | Reports
+    |--------------------------------------------------------------------------
+    */
+
+    $router->get(
+        '/api/reports',
+        [$reportController, 'index'],
         [$authMiddleware]
     );
 };

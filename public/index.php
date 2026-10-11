@@ -106,6 +106,11 @@ use App\Events\PolicyDeactivated;
 use App\Events\PolicyDeleted;
 use App\Events\PolicyUpdated;
 
+use App\Controllers\ReportController;
+use App\Policies\ReportPolicy;
+use App\Repositories\ReportRepository;
+use App\Services\ReportService;
+
 require dirname(__DIR__) . '/vendor/autoload.php';
 
 $app = Application::getInstance();
@@ -522,6 +527,22 @@ $dashboardController = new DashboardController(
 
 /*
 |--------------------------------------------------------------------------
+| Reports
+|--------------------------------------------------------------------------
+*/
+
+$reportRepository = new ReportRepository();
+$reportService = new ReportService($reportRepository);
+$reportPolicy = new ReportPolicy($authorizationService);
+
+$reportController = new ReportController(
+    $request,
+    $reportService,
+    $reportPolicy
+);
+
+/*
+|--------------------------------------------------------------------------
 | Routes
 |--------------------------------------------------------------------------
 */
@@ -556,7 +577,8 @@ $registerApiRoutes(
     $userController,
     $roleController,
     $authMiddleware,
-    $csrfMiddleware
+    $csrfMiddleware,
+    $reportController
 );
 
 $response = $router->dispatch($request);
