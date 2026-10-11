@@ -31,25 +31,25 @@ final class ReportService implements ServiceInterface
      */
     public function execute(array $input = []): Result
     {
+        $type = $input['type'] ?? null;
+
+        if (!is_string($type) || !in_array($type, self::REPORT_TYPES, true)) {
+            return Result::failure(
+                'A valid report type is required.',
+                'INVALID_REPORT_TYPE'
+            );
+        }
+
+        $filters = $input['filters'] ?? [];
+
+        if (!is_array($filters)) {
+            return Result::failure(
+                'Report filters must be an array.',
+                'INVALID_REPORT_FILTERS'
+            );
+        }
+
         try {
-            $type = $input['type'] ?? null;
-
-            if (!is_string($type) || !in_array($type, self::REPORT_TYPES, true)) {
-                return Result::failure(
-                    'A valid report type is required.',
-                    'INVALID_REPORT_TYPE'
-                );
-            }
-
-            $filters = $input['filters'] ?? [];
-
-            if (!is_array($filters)) {
-                return Result::failure(
-                    'Report filters must be an array.',
-                    'INVALID_REPORT_FILTERS'
-                );
-            }
-
             $criteria = new ReportSearchCriteria($filters);
 
             $data = match ($type) {
