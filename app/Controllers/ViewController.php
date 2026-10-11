@@ -403,6 +403,9 @@ final class ViewController
                     'apiUrl' => $baseUrl . '/api/reports',
                     'pageUrl' => $baseUrl . '/reports',
                     'csrfToken' => Csrf::token(),
+                    'scripts' => [
+                        'assets/js/pages/reports/reports.js',
+                    ],
                 ]
             ),
             200,
