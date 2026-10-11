@@ -176,4 +176,19 @@ final class BookingPolicy extends AbstractPolicy
     ): bool {
         return ResourceOwnership::isOwner($context);
     }
+
+    /**
+     * Determine whether the user may search across all bookings.
+     *
+     * @param int $userId Authenticated user ID.
+     * @return bool Whether the user has admin-wide booking visibility.
+     */
+    public function canViewAll(int $userId): bool
+    {
+        return $userId > 0
+            && $this->authorizationService->hasRole(
+                $userId,
+                RoleNames::ADMIN
+            );
+    }
 }

@@ -723,15 +723,21 @@ final class BookingService implements ServiceInterface
             );
         }
 
-        $canViewAll = $this->policyEngine->check(
-            $this->bookingPolicy,
-            [
-                'user_id' => $userId,
-                'action' => 'view',
-                'resource_type' => 'booking',
-                'attributes' => [],
-            ]
-        );
+        $canViewAll = $this->bookingPolicy->canViewAll($userId);
+
+        if (!$canViewAll) {
+            if (
+                array_key_exists('user_id', $filters)
+                && (int) $filters['user_id'] !== $userId
+            ) {
+                return Result::failure(
+                    'You may only search your own bookings.',
+                    'BOOKING_SCOPE_FORBIDDEN'
+                );
+            }
+
+            $filters['user_id'] = $userId;
+        }
 
         if (!$canViewAll) {
             if (
