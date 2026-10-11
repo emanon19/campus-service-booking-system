@@ -1,0 +1,173 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Core\Result;
+use App\Repositories\ReportRepository;
+use App\Support\ReportSearchCriteria;
+use InvalidArgumentException;
+use Throwable;
+
+final class ReportService implements ServiceInterface
+{
+    private const REPORT_TYPES = [
+        'bookings',
+        'resource_utilization',
+        'approvals',
+        'peak_hours',
+    ];
+
+    public function __construct(
+        private readonly ReportRepository $reportRepository
+    ) {
+    }
+
+    /**
+     * Execute a report use case.
+     *
+     * @param array<string, mixed> $input
+     */
+    public function execute(array $input = []): Result
+    {
+        try {
+            $type = $input['type'] ?? null;
+
+            if (!is_string($type) || !in_array($type, self::REPORT_TYPES, true)) {
+                return Result::failure(
+                    'INVALID_REPORT_TYPE',
+                    'A valid report type is required.'
+                );
+            }
+
+            $filters = $input['filters'] ?? [];
+
+            if (!is_array($filters)) {
+                return Result::failure(
+                    'INVALID_REPORT_FILTERS',
+                    'Report filters must be an array.'
+                );
+            }
+
+            $criteria = new ReportSearchCriteria($filters);
+
+            $data = match ($type) {
+                'bookings' => $this->getBookingReport($criteria),
+                'resource_utilization' => $this->getResourceUtilizationReport($criteria),
+                'approvals' => $this->getApprovalReport($criteria),
+                'peak_hours' => $this->getPeakHourReport($criteria),
+            };
+
+            return Result::success($data);
+        } catch (InvalidArgumentException $exception) {
+            return Result::failure(
+                'INVALID_REPORT_INPUT',
+                $exception->getMessage()
+            );
+        } catch (Throwable) {
+            return Result::failure(
+                'REPORT_GENERATION_FAILED',
+                'The report could not be generated.'
+            );
+        }
+    }
+
+    /**
+     * Retrieve booking summary and paginated details.
+     *
+     * @param ReportSearchCriteria $criteria
+     * @return array<string, mixed>
+     */
+    public function getBookingReport(ReportSearchCriteria $criteria): array
+    {
+        return $this->buildReport(
+            $this->reportRepository->getBookingSummary($criteria),
+            $this->reportRepository->getBookingDetails($criteria),
+            $this->reportRepository->countBookingDetails($criteria),
+            $criteria
+        );
+    }
+
+    /**
+     * Retrieve resource utilization summary and paginated details.
+     *
+     * @param ReportSearchCriteria $criteria
+     * @return array<string, mixed>
+     */
+    public function getResourceUtilizationReport(
+        ReportSearchCriteria $criteria
+    ): array {
+        return $this->buildReport(
+            $this->reportRepository->getResourceUtilizationSummary($criteria),
+            $this->reportRepository->getResourceUtilizationDetails($criteria),
+            $this->reportRepository->countResourceUtilizationDetails($criteria),
+            $criteria
+        );
+    }
+
+    /**
+     * Retrieve approval summary and paginated details.
+     *
+     * @param ReportSearchCriteria $criteria
+     * @return array<string, mixed>
+     */
+    public function getApprovalReport(ReportSearchCriteria $criteria): array
+    {
+        return $this->buildReport(
+            $this->reportRepository->getApprovalSummary($criteria),
+            $this->reportRepository->getApprovalDetails($criteria),
+            $this->reportRepository->countApprovalDetails($criteria),
+            $criteria
+        );
+    }
+
+    /**
+     * Retrieve peak-hour summary and paginated details.
+     *
+     * @param ReportSearchCriteria $criteria
+     * @return array<string, mixed>
+     */
+    public function getPeakHourReport(ReportSearchCriteria $criteria): array
+    {
+        return $this->buildReport(
+            $this->reportRepository->getPeakHourSummary($criteria),
+            $this->reportRepository->getPeakHourDetails($criteria),
+            $this->reportRepository->countPeakHourDetails($criteria),
+            $criteria
+        );
+    }
+
+    /**
+     * Build a consistent report response with pagination metadata.
+     *
+     * @param array<string, mixed> $summary
+     * @param array<int, array<string, mixed>> $items
+     * @param int $total
+     * @param ReportSearchCriteria $criteria
+     * @return array<string, mixed>
+     */
+    private function buildReport(
+        array $summary,
+        array $items,
+        int $total,
+        ReportSearchCriteria $criteria
+    ): array {
+        $page = $criteria->page();
+        $limit = $criteria->limit();
+        $totalPages = $total === 0 ? 0 : (int) ceil($total / $limit);
+
+        return [
+            'summary' => $summary,
+            'items' => $items,
+            'pagination' => [
+                'page' => $page,
+                'limit' => $limit,
+                'total' => $total,
+                'total_pages' => $totalPages,
+                'has_previous_page' => $page > 1,
+                'has_next_page' => $page < $totalPages,
+            ],
+        ];
+    }
+}
