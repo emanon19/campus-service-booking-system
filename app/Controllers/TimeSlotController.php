@@ -146,17 +146,11 @@ final class TimeSlotController extends Controller
         Request $request,
         string $id
     ): Response {
-        $input = $request->all();
-
         return Response::fromResult(
             $this->service->execute([
                 'operation' => 'delete',
                 'user_id' => $this->authenticatedUserId(),
                 'id' => $id,
-                'has_booking_reference' =>
-                    (bool) ($input['has_booking_reference'] ?? false),
-                'is_system_required' =>
-                    (bool) ($input['is_system_required'] ?? false),
             ])
         );
     }

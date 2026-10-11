@@ -76,9 +76,7 @@ final class TimeSlotService implements ServiceInterface
             ),
             'delete' => $this->delete(
                 $userId,
-                (int) ($input['id'] ?? 0),
-                (bool) ($input['has_booking_reference'] ?? false),
-                (bool) ($input['is_system_required'] ?? false)
+                (int) ($input['id'] ?? 0)
             ),
             'activate' => $this->activate(
                 $userId,
@@ -196,31 +194,28 @@ final class TimeSlotService implements ServiceInterface
     }
 
     /**
-     * Delete a time slot.
+     * Delete an unreferenced time slot.
      *
      * @param int $userId Authenticated user ID.
      * @param int $id Time slot ID.
-     * @param bool $hasBookingReference Whether the slot is referenced by a booking.
-     * @param bool $isSystemRequired Whether the slot is required by the system.
      */
-    public function delete(
-        int $userId,
-        int $id,
-        bool $hasBookingReference = false,
-        bool $isSystemRequired = false
-    ): void {
+    public function delete(int $userId, int $id): void
+    {
         $timeSlot = $this->findOrFail($id);
 
         $this->authorize(
             $userId,
             'delete',
             $id,
-            $timeSlot,
-            [
-                'has_booking_reference' => $hasBookingReference,
-                'is_system_required' => $isSystemRequired,
-            ]
+            $timeSlot
         );
+
+        if ($this->timeSlotRepository->hasBookingReference($id)) {
+            throw new ConflictException(
+                'A time slot referenced by a booking cannot be deleted.',
+                'TIME_SLOT_IN_USE'
+            );
+        }
 
         if (!$this->timeSlotRepository->delete($id)) {
             throw new ConflictException(

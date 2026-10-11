@@ -74,4 +74,16 @@ interface ResourceRepositoryInterface
      * @return Resource[]
      */
     public function findActive(): array;
+
+    /**
+     * Check whether a supervisor is assigned to a resource.
+     *
+     * @param int $resourceId Resource ID.
+     * @param int $supervisorId Supervisor user ID.
+     * @return bool True when the assignment exists.
+     */
+    public function isSupervisorAssigned(
+        int $resourceId,
+        int $supervisorId
+    ): bool;
 }

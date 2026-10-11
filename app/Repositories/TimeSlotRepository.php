@@ -235,6 +235,30 @@ final class TimeSlotRepository extends BaseRepository
     }
 
     /**
+     * Check whether a booking references a time slot.
+     *
+     * @param int $id Time slot ID.
+     * @return bool True when at least one booking references the slot.
+     */
+    public function hasBookingReference(int $id): bool
+    {
+        $result = $this->fetchColumn(
+            'SELECT EXISTS (
+                SELECT 1
+                FROM bookings
+                WHERE time_slot_id = :id
+            )',
+            ['id' => $id]
+        );
+
+        return in_array(
+            $result,
+            [true, 1, '1', 't', 'true'],
+            true
+        );
+    }
+
+    /**
      * Delete a time slot by primary key.
      *
      * @param int $id

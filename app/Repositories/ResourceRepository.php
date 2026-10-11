@@ -330,4 +330,35 @@ final class ResourceRepository extends BaseRepository implements ResourceReposit
                 : null
         );
     }
+
+    /**
+     * Check whether a supervisor is assigned to a resource.
+     *
+     * @param int $resourceId Resource ID.
+     * @param int $supervisorId Supervisor user ID.
+     * @return bool True when the assignment exists.
+     */
+    public function isSupervisorAssigned(
+        int $resourceId,
+        int $supervisorId
+    ): bool {
+        $result = $this->fetchColumn(
+            'SELECT EXISTS (
+                SELECT 1
+                FROM resource_supervisors
+                WHERE resource_id = :resource_id
+                AND supervisor_id = :supervisor_id
+            )',
+            [
+                'resource_id' => $resourceId,
+                'supervisor_id' => $supervisorId,
+            ]
+        );
+
+        return in_array(
+            $result,
+            [true, 1, '1', 't', 'true'],
+            true
+        );
+    }
 }

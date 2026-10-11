@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Policies;
 
+use App\Repositories\ResourceRepositoryInterface;
 use App\Security\PermissionNames;
 use App\Security\RoleNames;
 use App\Services\AuthorizationService;
@@ -11,7 +12,8 @@ use App\Services\AuthorizationService;
 final class ResourcePolicy extends AbstractPolicy
 {
     public function __construct(
-        private readonly AuthorizationService $authorizationService
+        private readonly AuthorizationService $authorizationService,
+        private readonly ResourceRepositoryInterface $resourceRepository
     ) {
     }
 
@@ -21,113 +23,72 @@ final class ResourcePolicy extends AbstractPolicy
      * @param AuthorizationContext $context Authorization context.
      * @return bool True when the action is authorized.
      */
-    public function can(
-        AuthorizationContext $context
-    ): bool {
-        if ($this->authorizationService->hasRole(
-            $context->userId(),
+    public function can(AuthorizationContext $context): bool
+    {
+        $userId = $context->userId();
+
+        $isAdmin = $this->authorizationService->hasRole(
+            $userId,
             RoleNames::ADMIN
-        )) {
-            return true;
-        }
+        );
 
         return match ($context->action()) {
-            'view' => $this->canView($context),
-            'create' => $this->canCreate($context),
-            'update' => $this->canUpdate($context),
-            'delete' => $this->canDelete($context),
+            'view' => $this->authorizationService->hasPermission(
+                $userId,
+                PermissionNames::RESOURCES_VIEW
+            ),
+            'create' => $this->authorizationService->hasPermission(
+                $userId,
+                PermissionNames::RESOURCES_CREATE
+            ),
+            'update' => $this->canManage(
+                $context,
+                PermissionNames::RESOURCES_UPDATE,
+                $isAdmin
+            ),
+            'delete' => $this->canManage(
+                $context,
+                PermissionNames::RESOURCES_DELETE,
+                $isAdmin
+            ),
             default => false,
         };
     }
 
     /**
-     * Determine whether the user may view resources.
+     * Check the action permission and, for non-admins, database-backed scope.
      */
-    private function canView(
-        AuthorizationContext $context
-    ): bool {
-        return $this->authorizationService->hasPermission(
-            $context->userId(),
-            PermissionNames::RESOURCES_VIEW
-        );
-    }
-
-    /**
-     * Determine whether the user may create resources.
-     */
-    private function canCreate(
-        AuthorizationContext $context
-    ): bool {
-        return $this->authorizationService->hasPermission(
-            $context->userId(),
-            PermissionNames::RESOURCES_CREATE
-        );
-    }
-
-    /**
-     * Determine whether the user may update a resource.
-     *
-     * A non-admin must have both the resource permission and the
-     * resource-management scope supplied by the caller.
-     */
-    private function canUpdate(
-        AuthorizationContext $context
+    private function canManage(
+        AuthorizationContext $context,
+        string $permission,
+        bool $isAdmin
     ): bool {
         if (!$this->authorizationService->hasPermission(
             $context->userId(),
-            PermissionNames::RESOURCES_UPDATE
+            $permission
         )) {
             return false;
         }
 
-        return $this->hasResourceScope($context);
-    }
+        if ($isAdmin) {
+            return true;
+        }
 
-    /**
-     * Determine whether the user may delete a resource.
-     *
-     * A non-admin must have both the resource permission and the
-     * resource-management scope supplied by the caller.
-     */
-    private function canDelete(
-        AuthorizationContext $context
-    ): bool {
-        if (!$this->authorizationService->hasPermission(
-            $context->userId(),
-            PermissionNames::RESOURCES_DELETE
-        )) {
+        $resourceId = $context->resourceId();
+
+        if (
+            (!is_int($resourceId) && !(
+                is_string($resourceId)
+                && ctype_digit($resourceId)
+            ))
+            || (int) $resourceId <= 0
+        ) {
             return false;
         }
 
-        return $this->hasResourceScope($context);
-    }
-
-    /**
-     * Determine whether the resource is within the user's management scope.
-     */
-    private function hasResourceScope(
-        AuthorizationContext $context
-    ): bool {
-        if (
-            $context->attribute('manager_id') !== null
-            && ResourceOwnership::isInScope(
-                $context,
-                'manager_id'
-            )
-        ) {
-            return true;
-        }
-
-        if (
-            $context->attribute('supervisor_id') !== null
-            && ResourceOwnership::isInScope(
-                $context,
-                'supervisor_id'
-            )
-        ) {
-            return true;
-        }
-
-        return false;
+        return $this->resourceRepository->isSupervisorAssigned(
+            (int) $resourceId,
+            $context->userId()
+        );
     }
 }

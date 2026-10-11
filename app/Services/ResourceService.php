@@ -698,16 +698,16 @@ final class ResourceService implements ServiceInterface
     }
 
     /**
-     * Extract authorization attributes.
+     * Do not trust caller-supplied authorization attributes.
+     *
+     * Resource scope is verified against resource_supervisors by ResourcePolicy.
      *
      * @param array<string, mixed> $input Service input.
-     * @return array<string, mixed> Authorization attributes.
+     * @return array<string, mixed> Empty authorization attributes.
      */
     private function authorizationAttributes(array $input): array
     {
-        $attributes = $input['attributes'] ?? [];
-
-        return is_array($attributes) ? $attributes : [];
+        return [];
     }
 
     /**
