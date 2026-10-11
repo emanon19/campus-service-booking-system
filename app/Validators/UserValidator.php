@@ -11,7 +11,7 @@ final class UserValidator extends AbstractValidator
     /**
      * Validate fields required to create a user.
      *
-     * @param array<string, mixed> $data
+     * @param array<string, mixed> $data User creation data.
      */
     public function validateCreate(array $data): void
     {
@@ -20,9 +20,9 @@ final class UserValidator extends AbstractValidator
     }
 
     /**
-     * Validate editable user profile fields.
+     * Validate only the editable fields supplied for an update.
      *
-     * @param array<string, mixed> $data
+     * @param array<string, mixed> $data Partial user profile data.
      */
     public function validateUpdate(array $data): void
     {
@@ -30,20 +30,30 @@ final class UserValidator extends AbstractValidator
         $this->validate($data);
     }
 
+    /**
+     * @param array<string, mixed> $data Input to validate.
+     */
     protected function validateData(array $data): void
     {
-        $allowed = $this->operation === 'create'
+        $isCreate = $this->operation === 'create';
+
+        $allowed = $isCreate
             ? ['username', 'email', 'full_name', 'phone', 'password', 'is_active']
             : ['username', 'email', 'full_name', 'phone'];
 
         foreach ($data as $field => $_value) {
-            if (!in_array($field, $allowed, true)) {
-                $this->addError($field, 'This field is not allowed.');
+            if (!is_string($field) || !in_array($field, $allowed, true)) {
+                $this->addError((string) $field, 'This field is not allowed.');
             }
         }
 
         foreach (['username', 'email', 'full_name'] as $field) {
-            $this->required($data, $field);
+            if ($isCreate) {
+                $this->required($data, $field);
+            } elseif (array_key_exists($field, $data) && !$this->hasValue($data, $field)) {
+                $this->addError($field, 'This field cannot be blank.');
+            }
+
             $this->string($data, $field, $field === 'email' ? 254 : 255);
         }
 
@@ -74,30 +84,28 @@ final class UserValidator extends AbstractValidator
             }
         }
 
-        if ($this->hasValue($data, 'phone')) {
+        if (array_key_exists('phone', $data) && $data['phone'] !== null && $data['phone'] !== '') {
             $this->string($data, 'phone', 30);
+        } elseif (array_key_exists('phone', $data) && !is_string($data['phone']) && $data['phone'] !== null) {
+            $this->addError('phone', 'This field must be a string or null.');
         }
 
-        if ($this->operation === 'create') {
-            $this->required($data, 'password');
+        if (!$isCreate) {
+            return;
+        }
 
-            if ($this->hasValue($data, 'password')) {
-                $this->string($data, 'password');
+        $this->required($data, 'password');
 
-                if (
-                    is_string($data['password'])
-                    && strlen($data['password']) < 8
-                ) {
-                    $this->addError(
-                        'password',
-                        'Password must contain at least 8 characters.'
-                    );
-                }
+        if ($this->hasValue($data, 'password')) {
+            $this->string($data, 'password');
+
+            if (is_string($data['password']) && strlen($data['password']) < 8) {
+                $this->addError('password', 'Password must contain at least 8 characters.');
             }
+        }
 
-            if (array_key_exists('is_active', $data)) {
-                $this->boolean($data, 'is_active');
-            }
+        if (array_key_exists('is_active', $data)) {
+            $this->boolean($data, 'is_active');
         }
     }
 }

@@ -374,10 +374,11 @@ $userService = new UserService(
     $userValidator,
     $policyEngine,
     $userPolicy,
-    $passwordHasher,
     new Transaction(),
+    $passwordHasher,
     $eventDispatcher
 );
+
 
 /*
 |--------------------------------------------------------------------------
