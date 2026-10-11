@@ -38,11 +38,25 @@
             'total_resources',
             'total_approvals',
             'total_records',
-            'total_peak_slots'
+            'total_peak_slots',
+            'occupied_peak_slots',
+            'active_peak_bookings'
         ],
-        approved: ['approved', 'approved_bookings', 'approved_approvals'],
-        pending: ['pending', 'pending_bookings', 'pending_approvals'],
-        rejected: ['rejected', 'rejected_bookings', 'rejected_approvals']
+        approved: [
+            'approved',
+            'approved_bookings',
+            'approved_approvals'
+        ],
+        pending: [
+            'pending',
+            'pending_bookings',
+            'pending_approvals'
+        ],
+        rejected: [
+            'rejected',
+            'rejected_bookings',
+            'rejected_approvals'
+        ]
     };
 
     /**
@@ -198,6 +212,7 @@
                 );
 
                 const total = toNonNegativeInteger(pagination.total);
+
                 $page.find(SELECTORS.resultCount).text(
                     total + (total === 1 ? ' result' : ' results')
                 );
@@ -229,6 +244,53 @@
     }
 
     /**
+     * Resolve a summary metric from supported top-level or nested fields.
+     *
+     * @param {Object} summary Report summary data.
+     * @param {string} key Metric key.
+     * @returns {*} Metric value, or null when unavailable.
+     */
+    function resolveMetric(summary, key) {
+        const fields = METRIC_FIELDS[key] || [key];
+
+        for (let index = 0; index < fields.length; index += 1) {
+            const field = fields[index];
+
+            if (hasScalarValue(summary, field)) {
+                return summary[field];
+            }
+        }
+
+        const nestedStatus = summary.by_status;
+
+        if (nestedStatus && typeof nestedStatus === 'object') {
+            for (let index = 0; index < fields.length; index += 1) {
+                const field = fields[index];
+
+                if (hasScalarValue(nestedStatus, field)) {
+                    return nestedStatus[field];
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Check whether an object contains a usable scalar value.
+     *
+     * @param {Object} source Object to inspect.
+     * @param {string} field Field name.
+     * @returns {boolean} Whether the field contains a scalar value.
+     */
+    function hasScalarValue(source, field) {
+        return Object.prototype.hasOwnProperty.call(source, field)
+            && source[field] !== null
+            && typeof source[field] !== 'undefined'
+            && typeof source[field] !== 'object';
+    }
+
+    /**
      * Render summary metrics.
      *
      * @param {jQuery} $page Reports page root.
@@ -238,19 +300,7 @@
         $page.find(SELECTORS.metric).each(function () {
             const $metric = $(this);
             const key = String($metric.attr('data-reports-metric') || '');
-            const fields = METRIC_FIELDS[key] || [key];
-            let value = null;
-
-            for (let index = 0; index < fields.length; index += 1) {
-                if (
-                    Object.prototype.hasOwnProperty.call(summary, fields[index])
-                    && summary[fields[index]] !== null
-                    && typeof summary[fields[index]] !== 'object'
-                ) {
-                    value = summary[fields[index]];
-                    break;
-                }
-            }
+            const value = resolveMetric(summary, key);
 
             $metric.text(value === null ? '—' : formatValue(value));
         });
@@ -326,11 +376,9 @@
                     .appendTo($values);
             });
 
-            if (columns.length > 0) {
-                $details.text(formatValue(item[columns[0]]));
-            } else {
-                $details.text('—');
-            }
+            $details.text(
+                columns.length > 0 ? formatValue(item[columns[0]]) : '—'
+            );
 
             $row.append($details, $values);
             $body.append($row);
@@ -362,14 +410,13 @@
             ? pagination.has_next_page
             : page < totalPages;
 
-        const $previous = $page.find(SELECTORS.previous);
-        const $next = $page.find(SELECTORS.next);
-
-        $previous.prop('disabled', !hasPrevious)
+        $page.find(SELECTORS.previous)
+            .prop('disabled', !hasPrevious)
             .closest('.page-item')
             .toggleClass('disabled', !hasPrevious);
 
-        $next.prop('disabled', !hasNext)
+        $page.find(SELECTORS.next)
+            .prop('disabled', !hasNext)
             .closest('.page-item')
             .toggleClass('disabled', !hasNext);
 
@@ -426,7 +473,7 @@
      * Read an error message from the API response.
      *
      * @param {*} response API response body.
-     * @param {string} fallback Default error message.
+     * @param {string} fallback Default message.
      * @returns {string} Error message.
      */
     function getErrorMessage(response, fallback) {
