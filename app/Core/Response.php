@@ -37,7 +37,7 @@ final class Response
     }
 
     /**
-     * Create a generic JSON response.
+     * Create a generic JSON response using the standard API contract.
      *
      * @param mixed $data Response data.
      * @param int $statusCode HTTP status code.
@@ -49,10 +49,21 @@ final class Response
         int $statusCode = 200,
         array $headers = []
     ): self {
-        $payload = [
-            'success' => $statusCode >= 200 && $statusCode < 300,
-            'data' => self::serializeData($data),
-        ];
+        if ($statusCode >= 200 && $statusCode < 300) {
+            $payload = [
+                'success' => true,
+                'data' => self::serializeData($data),
+            ];
+        } else {
+            $payload = ApiResponse::error(
+                'HTTP_ERROR',
+                'The request could not be completed.',
+                [
+                    'data' => self::serializeData($data),
+                    'status' => $statusCode,
+                ]
+            );
+        }
 
         return new self(
             self::encode($payload),

@@ -19,12 +19,16 @@ use App\Policies\AuthorizationContext;
 use App\Policies\BookingPolicy;
 use App\Policies\ResourcePolicy;
 use App\Policies\UserPolicy;
+use App\Policies\BookingLimitPolicy;
 use App\Repositories\PermissionRepository;
 use App\Repositories\RoleRepository;
 use App\Repositories\UserRepository;
 use App\Security\PasswordHasher;
 use App\Services\AuthService;
 use App\Services\AuthorizationService;
+
+use App\Repositories\BookingRepository;
+use App\Repositories\PolicyRepository;
 
 function authorizationSecurityAuditAssert(
     bool $condition,
@@ -112,8 +116,14 @@ $userPolicy = new UserPolicy(
     $authorizationService
 );
 
+$bookingLimitPolicy = new BookingLimitPolicy(
+    new PolicyRepository(),
+    new BookingRepository()
+);
+
 $bookingPolicy = new BookingPolicy(
-    $authorizationService
+    $authorizationService,
+    $bookingLimitPolicy
 );
 
 $resourcePolicy = new ResourcePolicy(

@@ -152,13 +152,10 @@
             options || {}
         );
 
-        settings.headers = Object.assign(
-            {
-                Accept: 'application/json',
-                'X-Requested-With': 'XMLHttpRequest',
-            },
-            settings.headers || {}
-        );
+        const headers = new Headers(settings.headers || {});
+
+        headers.set('Accept', 'application/json');
+        headers.set('X-Requested-With', 'XMLHttpRequest');
 
         if (!['GET', 'HEAD', 'OPTIONS'].includes(
             String(settings.method).toUpperCase()
@@ -166,9 +163,11 @@
             const token = getCsrfToken();
 
             if (token) {
-                settings.headers['X-CSRF-Token'] = token;
+                headers.set('X-CSRF-Token', token);
             }
         }
+
+        settings.headers = headers;
 
         let response;
 

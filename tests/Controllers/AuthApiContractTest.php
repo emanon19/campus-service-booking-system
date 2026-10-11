@@ -84,7 +84,7 @@ try {
     );
 
     check(
-        $payload['error']['code'] === 'UNAUTHENTICATED',
+        $payload['error']['code'] === 'AUTHENTICATION_REQUIRED',
         'Error response contains the correct error code.'
     );
 

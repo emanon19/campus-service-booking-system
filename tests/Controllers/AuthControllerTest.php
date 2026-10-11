@@ -99,8 +99,8 @@ check(
 );
 
 check(
-    $payload['error']['code'] === 'UNAUTHENTICATED',
-    'me() returns UNAUTHENTICATED error code.'
+    $payload['error']['code'] === 'AUTHENTICATION_REQUIRED',
+    'me() returns AUTHENTICATION_REQUIRED error code.'
 );
 
 /*
