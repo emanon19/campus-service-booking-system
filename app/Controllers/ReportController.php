@@ -96,7 +96,10 @@ final class ReportController extends Controller
         }
 
         $filters = $request->query();
-        unset($filters['type']);
+        unset(
+            $filters['type'],
+            $filters['_']
+        );
 
         return Response::fromResult(
             $this->service->execute([

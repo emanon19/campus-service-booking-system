@@ -3,25 +3,25 @@
 
     const SELECTORS = {
         page: '[data-reports-page]',
+        form: '[data-reports-filter-form]',
         type: '[data-reports-type]',
-        startDate: '[data-reports-start-date], [data-reports-start-date-filter]',
-        endDate: '[data-reports-end-date], [data-reports-end-date-filter]',
-        status: '[data-reports-status], [data-reports-status-filter]',
+        startDate: '[data-reports-start-date]',
+        endDate: '[data-reports-end-date]',
+        status: '[data-reports-status]',
         apply: '[data-reports-apply]',
         reset: '[data-reports-reset]',
         refresh: '[data-reports-refresh]',
         loading: '[data-reports-loading]',
         empty: '[data-reports-empty]',
         error: '[data-reports-error]',
-        tableHead: '[data-reports-table-head], [data-reports-results-head]',
-        tableBody: '[data-reports-table-body], [data-reports-results]',
-        previous: '[data-reports-previous], [data-reports-prev]',
-        next: '[data-reports-next]',
-        pageLabel: '[data-reports-page-label]',
-        total: '[data-report-metric="total"], [data-summary-total]',
-        approved: '[data-report-metric="approved"], [data-summary-approved]',
-        pending: '[data-report-metric="pending"], [data-summary-pending]',
-        rejected: '[data-report-metric="rejected"], [data-summary-rejected]'
+        tableHead: '[data-reports-table-head]',
+        tableBody: '[data-reports-table-body]',
+        previous: '[data-reports-page-prev]',
+        next: '[data-reports-page-next]',
+        paginationInfo: '[data-reports-pagination-info]',
+        resultCount: '[data-reports-result-count]',
+        summaryCaption: '[data-reports-summary-caption]',
+        metric: '[data-reports-metric]'
     };
 
     const REPORT_TYPES = [
@@ -31,8 +31,15 @@
         'peak_hours'
     ];
 
-    const METRICS = {
-        total: ['total', 'total_bookings', 'total_resources', 'total_approvals'],
+    const METRIC_FIELDS = {
+        total: [
+            'total',
+            'total_bookings',
+            'total_resources',
+            'total_approvals',
+            'total_records',
+            'total_peak_slots'
+        ],
         approved: ['approved', 'approved_bookings', 'approved_approvals'],
         pending: ['pending', 'pending_bookings', 'pending_approvals'],
         rejected: ['rejected', 'rejected_bookings', 'rejected_approvals']
@@ -44,41 +51,44 @@
      * @param {jQuery} $page Reports page root.
      */
     function initialize($page) {
-        const baseUrl = String($page.attr('data-api-url') || '').replace(/\/+$/, '');
-        const apiUrl = baseUrl.endsWith('/api/reports')
-            ? baseUrl
-            : baseUrl + '/api/reports';
+        const configuredUrl = String($page.attr('data-api-url') || '')
+            .replace(/\/+$/, '');
+
+        const apiUrl = configuredUrl.endsWith('/api/reports')
+            ? configuredUrl
+            : configuredUrl + '/api/reports';
 
         const state = {
             page: 1,
             limit: 20,
-            request: null
+            request: null,
+            requestId: 0
         };
 
-        if (!baseUrl) {
+        if (!configuredUrl) {
             showError($page, 'The reports API URL is not configured.');
             return;
         }
 
-        $page.on('click', SELECTORS.apply, function (event) {
+        $page.on('submit', SELECTORS.form, function (event) {
             event.preventDefault();
             state.page = 1;
-            loadReport();
-        });
-
-        $page.on('click', SELECTORS.refresh, function (event) {
-            event.preventDefault();
             loadReport();
         });
 
         $page.on('click', SELECTORS.reset, function (event) {
             event.preventDefault();
 
-            $page.find(SELECTORS.startDate).first().val('');
-            $page.find(SELECTORS.endDate).first().val('');
-            $page.find(SELECTORS.status).first().val('');
+            $page.find(SELECTORS.startDate).val('');
+            $page.find(SELECTORS.endDate).val('');
+            $page.find(SELECTORS.status).val('');
 
             state.page = 1;
+            loadReport();
+        });
+
+        $page.on('click', SELECTORS.refresh, function (event) {
+            event.preventDefault();
             loadReport();
         });
 
@@ -94,9 +104,7 @@
         $page.on('click', SELECTORS.next, function (event) {
             event.preventDefault();
 
-            const $button = $(this);
-
-            if (!$button.prop('disabled')) {
+            if (!$(this).prop('disabled')) {
                 state.page += 1;
                 loadReport();
             }
@@ -108,13 +116,21 @@
         });
 
         /**
-         * Request the selected report and its current page.
+         * Load the selected report from the API.
          */
         function loadReport() {
-            const type = String($page.find(SELECTORS.type).first().val() || '');
+            const type = String($page.find(SELECTORS.type).val() || '');
+            const startDate = String($page.find(SELECTORS.startDate).val() || '');
+            const endDate = String($page.find(SELECTORS.endDate).val() || '');
+            const status = String($page.find(SELECTORS.status).val() || '');
 
             if (!REPORT_TYPES.includes(type)) {
                 showError($page, 'Please select a valid report type.');
+                return;
+            }
+
+            if (startDate && endDate && startDate > endDate) {
+                showError($page, 'The start date must not be after the end date.');
                 return;
             }
 
@@ -123,18 +139,6 @@
                 page: state.page,
                 limit: state.limit
             };
-
-            const startDate = String(
-                $page.find(SELECTORS.startDate).first().val() || ''
-            ).trim();
-
-            const endDate = String(
-                $page.find(SELECTORS.endDate).first().val() || ''
-            ).trim();
-
-            const status = String(
-                $page.find(SELECTORS.status).first().val() || ''
-            ).trim();
 
             if (startDate) {
                 requestData.start_date = startDate;
@@ -148,112 +152,115 @@
                 requestData.status = status;
             }
 
-            if (startDate && endDate && startDate > endDate) {
-                showError($page, 'The start date must not be after the end date.');
-                return;
-            }
+            const requestId = ++state.requestId;
 
             if (state.request && state.request.readyState !== 4) {
                 state.request.abort();
             }
 
-            setLoading($page, true);
             clearError($page);
+            setLoading($page, true);
 
-            state.request = $.ajax({
+            const request = $.ajax({
                 url: apiUrl,
                 method: 'GET',
                 data: requestData,
                 dataType: 'json',
                 cache: false
-            })
-                .done(function (response) {
-                    if (!response || response.success !== true) {
-                        showError(
-                            $page,
-                            getErrorMessage(response, 'Unable to load the report.')
-                        );
-                        return;
-                    }
+            });
 
-                    const data = response.data || {};
+            state.request = request;
 
-                    renderSummary($page, data.summary || {});
-                    renderRows($page, data.items || []);
-                    renderPagination($page, data.pagination || {}, state);
-                })
-                .fail(function (xhr, textStatus) {
-                    if (textStatus === 'abort') {
-                        return;
-                    }
+            request.done(function (response) {
+                if (requestId !== state.requestId) {
+                    return;
+                }
 
+                if (!response || response.success !== true) {
                     showError(
                         $page,
-                        getErrorMessage(
-                            xhr.responseJSON,
-                            'Unable to load the report. Please try again.'
-                        )
+                        getErrorMessage(response, 'Unable to load the report.')
                     );
-                })
-                .always(function () {
-                    setLoading($page, false);
-                    state.request = null;
-                });
-        }
+                    return;
+                }
 
-        loadReport();
+                const data = response.data || {};
+                const summary = data.summary || {};
+                const items = Array.isArray(data.items) ? data.items : [];
+                const pagination = data.pagination || {};
+
+                renderSummary($page, summary);
+                renderRows($page, items);
+                renderPagination($page, pagination, state);
+
+                $page.find(SELECTORS.summaryCaption).text(
+                    'Report: ' + formatLabel(type)
+                );
+
+                const total = toNonNegativeInteger(pagination.total);
+                $page.find(SELECTORS.resultCount).text(
+                    total + (total === 1 ? ' result' : ' results')
+                );
+            });
+
+            request.fail(function (xhr, textStatus) {
+                if (textStatus === 'abort' || requestId !== state.requestId) {
+                    return;
+                }
+
+                showError(
+                    $page,
+                    getErrorMessage(
+                        xhr.responseJSON,
+                        'Unable to load the report. Please try again.'
+                    )
+                );
+            });
+
+            request.always(function () {
+                if (requestId !== state.requestId) {
+                    return;
+                }
+
+                setLoading($page, false);
+                state.request = null;
+            });
+        }
     }
 
     /**
-     * Update the report summary metrics.
+     * Render summary metrics.
      *
      * @param {jQuery} $page Reports page root.
-     * @param {Object} summary Report summary values.
+     * @param {Object} summary Report summary data.
      */
     function renderSummary($page, summary) {
-        Object.keys(METRICS).forEach(function (metric) {
-            const value = findMetric(summary, METRICS[metric]);
-            const selectors = {
-                total: SELECTORS.total,
-                approved: SELECTORS.approved,
-                pending: SELECTORS.pending,
-                rejected: SELECTORS.rejected
-            };
+        $page.find(SELECTORS.metric).each(function () {
+            const $metric = $(this);
+            const key = String($metric.attr('data-reports-metric') || '');
+            const fields = METRIC_FIELDS[key] || [key];
+            let value = null;
 
-            $page.find(selectors[metric]).text(
-                value === null ? '—' : formatValue(value)
-            );
+            for (let index = 0; index < fields.length; index += 1) {
+                if (
+                    Object.prototype.hasOwnProperty.call(summary, fields[index])
+                    && summary[fields[index]] !== null
+                    && typeof summary[fields[index]] !== 'object'
+                ) {
+                    value = summary[fields[index]];
+                    break;
+                }
+            }
+
+            $metric.text(value === null ? '—' : formatValue(value));
         });
     }
 
     /**
-     * Find the first matching summary field.
-     *
-     * @param {Object} summary Report summary.
-     * @param {string[]} candidates Candidate field names.
-     * @returns {*} Metric value or null.
-     */
-    function findMetric(summary, candidates) {
-        for (let index = 0; index < candidates.length; index += 1) {
-            const key = candidates[index];
-
-            if (
-                Object.prototype.hasOwnProperty.call(summary, key)
-                && summary[key] !== null
-                && typeof summary[key] !== 'object'
-            ) {
-                return summary[key];
-            }
-        }
-
-        return null;
-    }
-
-    /**
-     * Render report rows using the fields returned by the API.
+     * Render report rows with safely escaped text.
      *
      * @param {jQuery} $page Reports page root.
-     * @param {Array} items Report rows.
+     * @param {Array<Object>} items Report result rows.
      */
     function renderRows($page, items) {
         const $head = $page.find(SELECTORS.tableHead).first();
@@ -263,70 +270,117 @@
         $head.empty();
         $body.empty();
 
-        if (!Array.isArray(items) || items.length === 0) {
-            $empty.removeClass('d-none').show();
+        if (items.length === 0) {
+            $head.append(
+                $('<tr>').append(
+                    $('<th>', {
+                        scope: 'col',
+                        text: 'Report details'
+                    }),
+                    $('<th>', {
+                        scope: 'col',
+                        text: 'Values'
+                    })
+                )
+            );
+
+            $body.append(
+                $('<tr>').append(
+                    $('<td>', {
+                        colspan: 2,
+                        class: 'text-center text-muted py-4',
+                        text: 'No report records found.'
+                    })
+                )
+            );
+
+            $empty.removeClass('d-none').prop('hidden', false).show();
             return;
         }
 
-        $empty.addClass('d-none').hide();
+        $empty.addClass('d-none').prop('hidden', true).hide();
 
         const columns = Object.keys(items[0]);
 
-        const $headerRow = $('<tr>');
-
-        columns.forEach(function (column) {
-            $('<th>')
-                .attr('scope', 'col')
-                .text(formatLabel(column))
-                .appendTo($headerRow);
-        });
-
-        $head.append($headerRow);
+        $head.append(
+            $('<tr>').append(
+                $('<th>', { scope: 'col', text: 'Report details' }),
+                $('<th>', { scope: 'col', text: 'Values' })
+            )
+        );
 
         items.forEach(function (item) {
             const $row = $('<tr>');
+            const $details = $('<td>');
+            const $values = $('<td>');
 
             columns.forEach(function (column) {
-                $('<td>')
-                    .text(formatValue(item[column]))
-                    .appendTo($row);
+                $('<div>')
+                    .append(
+                        $('<span>', {
+                            class: 'fw-semibold',
+                            text: formatLabel(column) + ': '
+                        }),
+                        document.createTextNode(formatValue(item[column]))
+                    )
+                    .appendTo($values);
             });
 
+            if (columns.length > 0) {
+                $details.text(formatValue(item[columns[0]]));
+            } else {
+                $details.text('—');
+            }
+
+            $row.append($details, $values);
             $body.append($row);
         });
     }
 
     /**
-     * Render pagination controls.
+     * Render previous/next controls and pagination text.
      *
      * @param {jQuery} $page Reports page root.
-     * @param {Object} pagination Pagination metadata.
-     * @param {Object} state Current page state.
+     * @param {Object} pagination API pagination metadata.
+     * @param {Object} state Current request state.
      */
     function renderPagination($page, pagination, state) {
-        const page = Math.max(1, Number(pagination.page) || state.page);
-        const totalPages = Math.max(0, Number(pagination.total_pages) || 0);
-        const total = Math.max(0, Number(pagination.total) || 0);
+        const page = Math.max(
+            1,
+            toNonNegativeInteger(pagination.page) || state.page
+        );
+        const totalPages = toNonNegativeInteger(pagination.total_pages);
+        const total = toNonNegativeInteger(pagination.total);
 
         state.page = page;
 
-        const hasPrevious = pagination.has_previous_page === true || page > 1;
-        const hasNext = pagination.has_next_page === true
-            || (totalPages > 0 && page < totalPages);
+        const hasPrevious = typeof pagination.has_previous_page === 'boolean'
+            ? pagination.has_previous_page
+            : page > 1;
 
-        $page.find(SELECTORS.previous).prop('disabled', !hasPrevious);
-        $page.find(SELECTORS.next).prop('disabled', !hasNext);
+        const hasNext = typeof pagination.has_next_page === 'boolean'
+            ? pagination.has_next_page
+            : page < totalPages;
 
-        $page.find(SELECTORS.pageLabel).text(
-            total === 0
-                ? 'Page 1 of 1 · 0 results'
-                : 'Page ' + page + ' of ' + Math.max(1, totalPages)
-                    + ' · ' + total + ' results'
+        const $previous = $page.find(SELECTORS.previous);
+        const $next = $page.find(SELECTORS.next);
+
+        $previous.prop('disabled', !hasPrevious)
+            .closest('.page-item')
+            .toggleClass('disabled', !hasPrevious);
+
+        $next.prop('disabled', !hasNext)
+            .closest('.page-item')
+            .toggleClass('disabled', !hasNext);
+
+        $page.find(SELECTORS.paginationInfo).text(
+            'Page ' + page + ' of ' + Math.max(1, totalPages)
+                + ' · ' + total + (total === 1 ? ' result' : ' results')
         );
     }
 
     /**
-     * Toggle loading indicators and prevent duplicate submissions.
+     * Toggle the loading indicator and action buttons.
      *
      * @param {jQuery} $page Reports page root.
      * @param {boolean} loading Whether a request is running.
@@ -334,6 +388,7 @@
     function setLoading($page, loading) {
         $page.find(SELECTORS.loading)
             .toggleClass('d-none', !loading)
+            .prop('hidden', !loading)
             .toggle(loading);
 
         $page.find(SELECTORS.apply + ', ' + SELECTORS.refresh)
@@ -341,7 +396,7 @@
     }
 
     /**
-     * Display an error message safely.
+     * Display an API or validation error.
      *
      * @param {jQuery} $page Reports page root.
      * @param {string} message Error message.
@@ -350,11 +405,12 @@
         $page.find(SELECTORS.error)
             .text(message)
             .removeClass('d-none')
+            .prop('hidden', false)
             .show();
     }
 
     /**
-     * Clear the report error message.
+     * Clear the error alert.
      *
      * @param {jQuery} $page Reports page root.
      */
@@ -362,14 +418,15 @@
         $page.find(SELECTORS.error)
             .empty()
             .addClass('d-none')
+            .prop('hidden', true)
             .hide();
     }
 
     /**
-     * Extract a safe message from an API error response.
+     * Read an error message from the API response.
      *
-     * @param {*} response API response.
-     * @param {string} fallback Default message.
+     * @param {*} response API response body.
+     * @param {string} fallback Default error message.
      * @returns {string} Error message.
      */
     function getErrorMessage(response, fallback) {
@@ -386,10 +443,10 @@
     }
 
     /**
-     * Convert a field name into a readable table heading.
+     * Format a field name for display.
      *
      * @param {string} value Field name.
-     * @returns {string} Readable heading.
+     * @returns {string} Readable label.
      */
     function formatLabel(value) {
         return String(value)
@@ -400,9 +457,9 @@
     }
 
     /**
-     * Format a report value without interpreting it as HTML.
+     * Format a report value.
      *
-     * @param {*} value Report value.
+     * @param {*} value Value returned by the API.
      * @returns {string} Displayable value.
      */
     function formatValue(value) {
@@ -419,6 +476,20 @@
         }
 
         return String(value);
+    }
+
+    /**
+     * Convert a value to a non-negative integer.
+     *
+     * @param {*} value Candidate numeric value.
+     * @returns {number} Non-negative integer or zero.
+     */
+    function toNonNegativeInteger(value) {
+        const number = Number(value);
+
+        return Number.isFinite(number) && number >= 0
+            ? Math.floor(number)
+            : 0;
     }
 
     $(function () {
