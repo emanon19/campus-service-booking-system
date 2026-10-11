@@ -1,216 +1,326 @@
-(function () {
-    'use strict';
+'use strict';
+
+(function (window, $) {
+    if (!$) {
+        throw new Error('Dashboard requires jQuery.');
+    }
 
     const API_PATH = '/api/dashboard';
-    const REFRESH_LABEL = 'Refresh dashboard';
-
     let isRefreshing = false;
 
-    /**
-     * Resolve the application base URL.
-     *
-     * @returns {string} Base URL without a trailing slash.
-     */
+    const STATUS_CLASSES = {
+        approved: 'text-bg-success',
+        completed: 'text-bg-success',
+        pending: 'text-bg-warning',
+        rejected: 'text-bg-danger',
+        cancelled: 'text-bg-danger'
+    };
+
     function getBaseUrl() {
         const meta = document.querySelector('meta[name="app-base-url"]');
 
-        if (meta && meta.content) {
-            return meta.content.replace(/\/+$/, '');
-        }
-
-        const path = window.location.pathname;
-        const marker = '/public/';
-
-        const markerIndex = path.indexOf(marker);
-
-        if (markerIndex !== -1) {
-            return path.slice(0, markerIndex + marker.length - 1);
-        }
-
-        return '';
+        return meta && meta.content
+            ? meta.content.replace(/\/+$/, '')
+            : '';
     }
 
-    /**
-     * Create or find the dashboard refresh status element.
-     *
-     * @returns {HTMLElement|null} Status element.
-     */
-    function getStatusElement() {
-        const existing = document.querySelector('[data-dashboard-status]');
+    function setStatus(message, isError = false) {
+        const element = document.querySelector('[data-dashboard-status]');
 
-        if (existing) {
-            return existing;
-        }
-
-        const heading = document.querySelector('h1');
-
-        if (!heading) {
-            return null;
-        }
-
-        const status = document.createElement('p');
-        status.className = 'small text-body-secondary mt-2 mb-0';
-        status.setAttribute('data-dashboard-status', '');
-        status.setAttribute('role', 'status');
-        status.setAttribute('aria-live', 'polite');
-
-        heading.insertAdjacentElement('afterend', status);
-
-        return status;
-    }
-
-    /**
-     * Display a dashboard status message.
-     *
-     * @param {string} message Message to display.
-     * @param {boolean} isError Whether the message represents an error.
-     * @returns {void}
-     */
-    function setStatus(message, isError) {
-        const status = getStatusElement();
-
-        if (!status) {
+        if (!element) {
             return;
         }
 
-        status.textContent = message;
-        status.classList.toggle('text-danger', Boolean(isError));
-        status.classList.toggle('text-body-secondary', !isError);
+        element.textContent = message;
+        element.classList.toggle('text-danger', isError);
+        element.classList.toggle('text-body-secondary', !isError);
     }
 
-    /**
-     * Read and validate the dashboard API response.
-     *
-     * @param {Response} response Fetch response.
-     * @returns {Promise<object>} Valid API payload.
-     */
-    async function readPayload(response) {
-        const contentType = response.headers.get('content-type') || '';
+    function setMetric(key, value) {
+        document.querySelectorAll('[data-dashboard-metric]').forEach(function (element) {
+            if (element.getAttribute('data-dashboard-metric') === key) {
+                element.textContent = String(Math.max(0, Number(value) || 0));
 
-        if (!contentType.includes('application/json')) {
-            throw new Error(
-                response.redirected
-                    ? 'Your session may have expired. Please sign in again.'
-                    : 'The server returned an unexpected response.'
-            );
-        }
-
-        let payload;
-
-        try {
-            payload = await response.json();
-        } catch {
-            throw new Error('The server returned invalid JSON.');
-        }
-
-        if (!response.ok || payload.success !== true) {
-            const message = payload.error && payload.error.message;
-
-            throw new Error(
-                typeof message === 'string'
-                    ? message
-                    : 'Unable to refresh the dashboard.'
-            );
-        }
-
-        if (!payload.data || typeof payload.data !== 'object') {
-            throw new Error('The dashboard response has an invalid format.');
-        }
-
-        return payload.data;
+            }
+        });
     }
 
-    /**
-     * Refresh dashboard data and reload the server-rendered view.
-     *
-     * @param {HTMLButtonElement} button Refresh button.
-     * @returns {Promise<void>}
-     */
-    async function refreshDashboard(button) {
+    function setApprovalMetric(key, value) {
+        document.querySelectorAll('[data-dashboard-approval]').forEach(function (element) {
+            if (element.getAttribute('data-dashboard-approval') === key) {
+                element.textContent = String(Math.max(0, Number(value) || 0));
+            }
+        });
+    }
+
+    function formatDate(value) {
+        if (!value) {
+            return '—';
+        }
+
+        const date = new Date(String(value) + 'T00:00:00');
+
+        if (Number.isNaN(date.getTime())) {
+            return String(value);
+        }
+
+        return new Intl.DateTimeFormat(undefined, {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric'
+        }).format(date);
+    }
+
+    function formatTime(value) {
+        if (!value) {
+            return '';
+        }
+
+        const match = String(value).match(/^(\d{2}:\d{2})/);
+
+        return match ? match[1] : String(value);
+    }
+
+    function makeCell(value) {
+        const cell = document.createElement('td');
+        cell.textContent = value === null || value === undefined || value === ''
+            ? '—'
+            : String(value);
+
+        return cell;
+    }
+
+    function makeStatusCell(status) {
+        const cell = document.createElement('td');
+        const badge = document.createElement('span');
+        const normalizedStatus = String(status || 'unknown').toLowerCase();
+
+        badge.className = 'badge ' + (
+            STATUS_CLASSES[normalizedStatus] || 'text-bg-secondary'
+        );
+        badge.textContent = normalizedStatus.charAt(0).toUpperCase()
+            + normalizedStatus.slice(1);
+
+        cell.appendChild(badge);
+
+        return cell;
+    }
+
+    function renderBookingTable(name, bookings) {
+        const container = document.querySelector(
+            '[data-dashboard-table="' + name + '"]'
+        );
+
+        if (!container) {
+            return;
+        }
+
+        container.replaceChildren();
+
+        if (!Array.isArray(bookings) || bookings.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'text-center text-body-secondary py-4';
+            empty.setAttribute('data-dashboard-empty', '');
+            empty.textContent = 'No bookings to display.';
+            container.appendChild(empty);
+
+            return;
+        }
+
+        const responsive = document.createElement('div');
+        responsive.className = 'table-responsive';
+
+        const table = document.createElement('table');
+        table.className = 'table table-hover align-middle mb-0';
+
+        const thead = document.createElement('thead');
+        const headingRow = document.createElement('tr');
+
+        ['Resource', 'Date', 'Time', 'Status', 'Purpose'].forEach(function (label) {
+            const th = document.createElement('th');
+            th.scope = 'col';
+            th.textContent = label;
+            headingRow.appendChild(th);
+        });
+
+        thead.appendChild(headingRow);
+
+        const tbody = document.createElement('tbody');
+        tbody.setAttribute('data-dashboard-rows', '');
+
+        bookings.forEach(function (booking) {
+            if (!booking || typeof booking !== 'object') {
+                return;
+            }
+
+            const row = document.createElement('tr');
+
+            if (booking.booking_id !== undefined && booking.booking_id !== null) {
+                row.setAttribute('data-booking-id', String(booking.booking_id));
+            }
+
+            row.appendChild(makeCell(booking.resource_name || 'Unknown resource'));
+            row.appendChild(makeCell(formatDate(booking.slot_date)));
+
+            const start = formatTime(booking.start_time);
+            const end = formatTime(booking.end_time);
+            row.appendChild(makeCell(start && end ? start + ' – ' + end : start || end || '—'));
+            row.appendChild(makeStatusCell(booking.status));
+            row.appendChild(makeCell(booking.purpose));
+
+            tbody.appendChild(row);
+        });
+
+        table.appendChild(thead);
+        table.appendChild(tbody);
+        responsive.appendChild(table);
+        container.appendChild(responsive);
+    }
+
+    function updateDashboard(data) {
+        const metrics = data.metrics && typeof data.metrics === 'object'
+            ? data.metrics
+            : {};
+
+        const bookings = metrics.bookings_by_status
+            && typeof metrics.bookings_by_status === 'object'
+            ? metrics.bookings_by_status
+            : {};
+
+        const approvals = metrics.approvals_by_status
+            && typeof metrics.approvals_by_status === 'object'
+            ? metrics.approvals_by_status
+            : {};
+
+        const resources = metrics.resources
+            && typeof metrics.resources === 'object'
+            ? metrics.resources
+            : {};
+
+        const totalBookings = Object.values(bookings).reduce(function (sum, value) {
+            return sum + Math.max(0, Number(value) || 0);
+        }, 0);
+
+        setMetric('total', totalBookings);
+        setMetric('pending', bookings.pending);
+        setMetric('approved', bookings.approved);
+        setMetric('rejected', bookings.rejected);
+        setMetric('cancelled', bookings.cancelled);
+        setMetric('completed', bookings.completed);
+        setMetric('pending_approvals', metrics.pending_approvals);
+        setMetric('unread_notifications', metrics.unread_notifications);
+
+        document.querySelectorAll('[data-dashboard-unread-badge]').forEach(function (element) {
+            element.classList.toggle(
+                'd-none',
+                Number(metrics.unread_notifications) <= 0
+            );
+        });
+
+        setMetric('total_resources', resources.total);
+        setMetric('active_resources', resources.active);
+        setMetric('inactive_resources', resources.inactive);
+
+        setApprovalMetric('pending', approvals.pending);
+        setApprovalMetric('approved', approvals.approved);
+        setApprovalMetric('rejected', approvals.rejected);
+
+        renderBookingTable('upcoming', data.upcoming_bookings);
+        renderBookingTable('recent', data.recent_bookings);
+    }
+
+    function getErrorMessage(response) {
+        const helper = window.App
+            && window.App.Core
+            && window.App.Core.Response;
+
+        return helper && typeof helper.getErrorMessage === 'function'
+            ? helper.getErrorMessage(response)
+            : 'Unable to refresh the dashboard.';
+    }
+
+    function refreshDashboard(button) {
         if (isRefreshing) {
+            return;
+        }
+
+        const ajax = window.App && window.App.Core && window.App.Core.Ajax;
+        const responseHelper = window.App
+            && window.App.Core
+            && window.App.Core.Response;
+
+        if (!ajax || typeof ajax.get !== 'function' || !responseHelper) {
+            setStatus('Dashboard AJAX helpers are unavailable. Reload the page and try again.', true);
             return;
         }
 
         isRefreshing = true;
 
         const originalLabel = button.textContent;
-
         button.disabled = true;
         button.textContent = 'Refreshing…';
-        setStatus('Refreshing dashboard data…', false);
+        setStatus('Refreshing dashboard…');
 
-        try {
-            const response = await fetch(
-                getBaseUrl() + API_PATH,
-                {
-                    method: 'GET',
-                    credentials: 'same-origin',
-                    headers: {
-                        Accept: 'application/json',
-                        'X-Requested-With': 'XMLHttpRequest'
-                    },
-                    cache: 'no-store'
-                }
+        const request = ajax.get(getBaseUrl() + API_PATH, {}, {
+            cache: false
+        });
+
+        request.done(function (payload, textStatus, xhr) {
+            const normalized = responseHelper.normalize(
+                payload,
+                xhr && xhr.status ? xhr.status : 200
             );
 
-            await readPayload(response);
+            if (!normalized.success) {
+                setStatus(getErrorMessage(normalized), true);
+                return;
+            }
 
-            window.location.reload();
-        } catch (error) {
-            setStatus(
-                error instanceof Error
-                    ? error.message
-                    : 'Unable to refresh the dashboard.',
-                true
-            );
+            if (!normalized.data || typeof normalized.data !== 'object') {
+                setStatus('The dashboard response has an invalid format.', true);
+                return;
+            }
 
+            updateDashboard(normalized.data);
+            setStatus('Dashboard updated.');
+        });
+
+        request.fail(function (xhr, textStatus, errorThrown) {
+            let normalized;
+
+            if (xhr && xhr.responseJSON) {
+                normalized = responseHelper.normalize(
+                    xhr.responseJSON,
+                    xhr.status || 0
+                );
+            } else {
+                normalized = responseHelper.normalizeNetworkError(
+                    xhr,
+                    textStatus,
+                    errorThrown
+                );
+            }
+
+            setStatus(getErrorMessage(normalized), true);
+        });
+
+        request.always(function () {
             button.disabled = false;
-            button.textContent = originalLabel || REFRESH_LABEL;
+            button.textContent = originalLabel || 'Refresh dashboard';
             isRefreshing = false;
-        }
+        });
     }
 
-    /**
-     * Initialize dashboard refresh behavior.
-     *
-     * @returns {void}
-     */
     function init() {
-        const container = document.querySelector('.container-fluid');
+        const button = document.querySelector('[data-dashboard-refresh]');
 
-        if (!container || document.querySelector('[data-dashboard-refresh]')) {
+        if (!button) {
             return;
         }
 
-        const header = container.querySelector('h1');
-
-        if (!header) {
-            return;
-        }
-
-        const button = document.createElement('button');
-
-        button.type = 'button';
-        button.className = 'btn btn-outline-primary';
-        button.textContent = REFRESH_LABEL;
-        button.setAttribute('data-dashboard-refresh', '');
         button.addEventListener('click', function () {
             refreshDashboard(button);
         });
-
-        const headerGroup = header.closest('.d-flex');
-
-        if (headerGroup) {
-            const actions = headerGroup.querySelector('.d-flex.gap-2');
-
-            if (actions) {
-                actions.prepend(button);
-            } else {
-                headerGroup.appendChild(button);
-            }
-        } else {
-            header.insertAdjacentElement('afterend', button);
-        }
     }
 
     if (document.readyState === 'loading') {
@@ -218,4 +328,4 @@
     } else {
         init();
     }
-})();
+})(window, window.jQuery);
