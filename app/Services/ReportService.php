@@ -36,8 +36,8 @@ final class ReportService implements ServiceInterface
 
             if (!is_string($type) || !in_array($type, self::REPORT_TYPES, true)) {
                 return Result::failure(
-                    'INVALID_REPORT_TYPE',
-                    'A valid report type is required.'
+                    'A valid report type is required.',
+                    'INVALID_REPORT_TYPE'
                 );
             }
 
@@ -45,8 +45,8 @@ final class ReportService implements ServiceInterface
 
             if (!is_array($filters)) {
                 return Result::failure(
-                    'INVALID_REPORT_FILTERS',
-                    'Report filters must be an array.'
+                    'Report filters must be an array.',
+                    'INVALID_REPORT_FILTERS'
                 );
             }
 
@@ -62,13 +62,13 @@ final class ReportService implements ServiceInterface
             return Result::success($data);
         } catch (InvalidArgumentException $exception) {
             return Result::failure(
-                'INVALID_REPORT_INPUT',
-                $exception->getMessage()
+                $exception->getMessage(),
+                'INVALID_REPORT_INPUT'
             );
         } catch (Throwable) {
             return Result::failure(
-                'REPORT_GENERATION_FAILED',
-                'The report could not be generated.'
+                'The report could not be generated.',
+                'REPORT_GENERATION_FAILED'
             );
         }
     }
