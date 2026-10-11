@@ -411,4 +411,55 @@ final class UserRepository extends BaseRepository implements UserRepositoryInter
             updatedAt: (string) $row['updated_at'],
         );
     }
+
+    /**
+     * Find a user by email address and hydrate the user model.
+     *
+     * Includes the password hash for credential verification only.
+     *
+     * @param string $email User email address.
+     * @return User|null Matching user or null when not found.
+     */
+    public function findByEmail(string $email): ?User
+    {
+        $row = $this->fetchOne(
+            'SELECT
+                id,
+                username,
+                email,
+                password_hash,
+                full_name,
+                phone,
+                is_active,
+                created_at,
+                updated_at
+            FROM users
+            WHERE LOWER(email) = LOWER(:email)
+            LIMIT 1',
+            ['email' => trim($email)]
+        );
+
+        if ($row === null) {
+            return null;
+        }
+
+        return new User(
+            id: (int) $row['id'],
+            username: (string) $row['username'],
+            email: (string) $row['email'],
+            passwordHash: (string) $row['password_hash'],
+            fullName: (string) $row['full_name'],
+            phone: $row['phone'] !== null
+                ? (string) $row['phone']
+                : null,
+            isActive: in_array(
+                $row['is_active'],
+                [true, 1, '1', 't', 'true'],
+                true
+            ),
+            createdAt: (string) $row['created_at'],
+            updatedAt: (string) $row['updated_at'],
+        );
+    }
+
 }
