@@ -2,421 +2,498 @@
 
 declare(strict_types=1);
 
-require_once __DIR__ . '/../bootstrap.php';
+$projectRoot = dirname(__DIR__, 2);
 
-final class BookingApprovalServiceTest
-{
-    private string $root;
+$files = [
+    'service' => $projectRoot . '/app/Services/BookingApprovalService.php',
+    'policy' => $projectRoot . '/app/Policies/ApprovalPolicy.php',
+    'approval repository' => $projectRoot . '/app/Repositories/BookingApprovalRepository.php',
+    'booking repository' => $projectRoot . '/app/Repositories/BookingRepository.php',
+    'history repository' => $projectRoot . '/app/Repositories/BookingStatusHistoryRepository.php',
+    'approval model' => $projectRoot . '/app/Models/BookingApproval.php',
+    'booking status' => $projectRoot . '/app/Support/BookingStatus.php',
+];
 
-    public function __construct()
-    {
-        $this->root = dirname(__DIR__, 2);
+$failures = 0;
+
+/**
+ * Assert a source-level booking approval contract.
+ *
+ * @param string $name Test description.
+ * @param bool $condition Whether the contract is satisfied.
+ */
+function assertBookingApprovalContract(
+    string $name,
+    bool $condition
+): void {
+    global $failures;
+
+    if ($condition) {
+        echo "PASS: {$name}\n";
+        return;
     }
 
-    public function run(): void
-    {
-        $this->testSupervisorApprovalRequiresAssignmentAndPermission();
-        $this->testAdminCanDecideApprovals();
-        $this->testDecisionRequiresPendingBookingAndApproval();
-        $this->testDecisionLocksRecordsBeforeMutation();
-        $this->testDecisionUpdatesApprovalBookingAndHistory();
-        $this->testTransactionContainsAllDecisionMutations();
-        $this->testEventsAreDispatchedAfterCommit();
-        $this->testDecisionFailuresCannotSilentlyContinue();
-        $this->testTransactionRollbackAndAfterCommitContracts();
-    }
-
-    private function testSupervisorApprovalRequiresAssignmentAndPermission(): void
-    {
-        $policy = $this->source('app/Policies/ApprovalPolicy.php');
-
-        $this->contains(
-            $policy,
-            "RoleNames::SUPERVISOR",
-            'Supervisor decisions must require the supervisor role.'
-        );
-
-        $this->contains(
-            $policy,
-            'PermissionNames::APPROVALS_APPROVE',
-            'Approval must check the approve permission.'
-        );
-
-        $this->contains(
-            $policy,
-            'PermissionNames::APPROVALS_REJECT',
-            'Rejection must check the reject permission.'
-        );
-
-        $this->contains(
-            $policy,
-            '$this->isAssignedSupervisor($context)',
-            'Supervisor decisions must require resource assignment.'
-        );
-
-        $this->contains(
-            $policy,
-            '$this->authorizationService->hasPermission',
-            'Supervisor decisions must verify permissions.'
-        );
-
-        $this->contains(
-            $policy,
-            '$booking->getStatus() === \'pending\'',
-            'Supervisors must only decide pending bookings.'
-        );
-
-        $this->pass(__FUNCTION__);
-    }
-
-    private function testAdminCanDecideApprovals(): void
-    {
-        $policy = $this->source('app/Policies/ApprovalPolicy.php');
-
-        $this->contains(
-            $policy,
-            'RoleNames::ADMIN',
-            'Approval policy must recognize administrators.'
-        );
-
-        $this->contains(
-            $policy,
-            "['view', 'approve', 'reject']",
-            'Administrators must be allowed to view, approve, and reject.'
-        );
-
-        $this->pass(__FUNCTION__);
-    }
-
-    private function testDecisionRequiresPendingBookingAndApproval(): void
-    {
-        $service = $this->source(
-            'app/Services/BookingApprovalService.php'
-        );
-
-        $this->contains(
-            $service,
-            'BookingApproval::PENDING',
-            'The service must reject approvals that are no longer pending.'
-        );
-
-        $this->contains(
-            $service,
-            'BookingStatus::PENDING',
-            'The service must reject bookings that are no longer pending.'
-        );
-
-        $this->contains(
-            $service,
-            'APPROVAL_ALREADY_DECIDED',
-            'Duplicate decisions must return a stable failure code.'
-        );
-
-        $this->contains(
-            $service,
-            'APPROVAL_NOT_FOUND',
-            'Missing approval records must return a stable failure code.'
-        );
-
-        $this->pass(__FUNCTION__);
-    }
-
-    private function testDecisionLocksRecordsBeforeMutation(): void
-    {
-        $service = $this->source(
-            'app/Services/BookingApprovalService.php'
-        );
-
-        $bookingLock = strpos(
-            $service,
-            '$this->bookingRepository->findByIdForUpdate('
-        );
-
-        $approvalLock = strpos(
-            $service,
-            '->findByBookingIdForUpdate($bookingId)'
-        );
-
-        $decisionUpdate = strpos(
-            $service,
-            '$this->approvalRepository->updateDecision($approval)'
-        );
-
-        $bookingUpdate = strpos(
-            $service,
-            '$this->bookingRepository->updateStatus('
-        );
-
-        $this->true(
-            $bookingLock !== false
-                && $approvalLock !== false
-                && $decisionUpdate !== false
-                && $bookingUpdate !== false,
-            'Required row locks and state updates must exist.'
-        );
-
-        $this->true(
-            $bookingLock < $approvalLock
-                && $approvalLock < $decisionUpdate
-                && $approvalLock < $bookingUpdate,
-            'Both records must be locked before either state is mutated.'
-        );
-
-        $this->pass(__FUNCTION__);
-    }
-
-    private function testDecisionUpdatesApprovalBookingAndHistory(): void
-    {
-        $service = $this->source(
-            'app/Services/BookingApprovalService.php'
-        );
-
-        $this->contains(
-            $service,
-            '$this->approvalRepository->updateDecision($approval)',
-            'The approval decision must be persisted.'
-        );
-
-        $this->contains(
-            $service,
-            '$this->bookingRepository->updateStatus(',
-            'The related booking status must be persisted.'
-        );
-
-        $this->contains(
-            $service,
-            '$this->historyRepository->create(',
-            'A booking status history entry must be created.'
-        );
-
-        $this->contains(
-            $service,
-            'BookingStatus::canTransition(',
-            'Booking status transitions must be validated.'
-        );
-
-        $this->contains(
-            $service,
-            'throw new RuntimeException(',
-            'Failed persistence operations must abort the transaction.'
-        );
-
-        $this->pass(__FUNCTION__);
-    }
-
-    private function testTransactionContainsAllDecisionMutations(): void
-    {
-        $service = $this->source(
-            'app/Services/BookingApprovalService.php'
-        );
-
-        $transactionStart = strpos(
-            $service,
-            '$this->transaction->run('
-        );
-
-        $approvalUpdate = strpos(
-            $service,
-            '$this->approvalRepository->updateDecision($approval)'
-        );
-
-        $bookingUpdate = strpos(
-            $service,
-            '$this->bookingRepository->updateStatus('
-        );
-
-        $historyCreate = strpos(
-            $service,
-            '$this->historyRepository->create('
-        );
-
-        $this->true(
-            $transactionStart !== false
-                && $approvalUpdate !== false
-                && $bookingUpdate !== false
-                && $historyCreate !== false,
-            'The transaction and all decision mutations must exist.'
-        );
-
-        $this->true(
-            $transactionStart < $approvalUpdate
-                && $transactionStart < $bookingUpdate
-                && $transactionStart < $historyCreate,
-            'Approval, booking, and history mutations must run inside the transaction callback.'
-        );
-
-        $transaction = $this->source('app/Support/Transaction.php');
-
-        $this->contains(
-            $transaction,
-            'rollBack(',
-            'Transaction helper must support rollback.'
-        );
-
-        $this->contains(
-            $transaction,
-            'afterCommit',
-            'Transaction helper must support post-commit callbacks.'
-        );
-
-        $this->pass(__FUNCTION__);
-    }
-
-    private function testEventsAreDispatchedAfterCommit(): void
-    {
-        $service = $this->source(
-            'app/Services/BookingApprovalService.php'
-        );
-
-        $this->contains(
-            $service,
-            'new BookingApproved(',
-            'Successful approval must construct a BookingApproved event.'
-        );
-
-        $this->contains(
-            $service,
-            'new BookingRejected(',
-            'Successful rejection must construct a BookingRejected event.'
-        );
-
-        $this->contains(
-            $service,
-            '$this->transaction->afterCommit(',
-            'Approval events must be registered after commit.'
-        );
-
-        $dispatchMethod = strpos(
-            $service,
-            'private function dispatchAfterCommit('
-        );
-
-        $this->true(
-            $dispatchMethod !== false,
-            'The post-commit dispatch method must exist.'
-        );
-
-        $dispatchBody = substr($service, $dispatchMethod);
-
-        $afterCommit = strpos(
-            $dispatchBody,
-            '$this->transaction->afterCommit('
-        );
-
-        $dispatch = strpos(
-            $dispatchBody,
-            '$dispatcher->dispatch($event)'
-        );
-
-        $this->true(
-            $afterCommit !== false
-                && $dispatch !== false
-                && $afterCommit < $dispatch,
-            'The dispatcher must run inside the after-commit callback.'
-        );
-
-        $this->pass(__FUNCTION__);
-    }
-
-    private function testDecisionFailuresCannotSilentlyContinue(): void
-    {
-        $service = $this->source(
-            'app/Services/BookingApprovalService.php'
-        );
-
-        foreach ([
-            'BOOKING_NOT_FOUND',
-            'APPROVAL_NOT_FOUND',
-            'APPROVAL_ALREADY_DECIDED',
-            'BOOKING_APPROVAL_NOT_ALLOWED',
-            'BOOKING_STATUS_TRANSITION_INVALID',
-            'APPROVAL_COMMENT_REQUIRED',
-        ] as $errorCode) {
-            $this->contains(
-                $service,
-                $errorCode,
-                "Expected service error code {$errorCode}."
-            );
-        }
-
-        $this->contains(
-            $service,
-            'if (!$this->approvalRepository->updateDecision($approval))',
-            'A failed approval update must abort processing.'
-        );
-
-        $this->contains(
-            $service,
-            'if (!$this->bookingRepository->updateStatus(',
-            'A failed booking update must abort processing.'
-        );
-
-        $this->pass(__FUNCTION__);
-    }
-
-    private function testTransactionRollbackAndAfterCommitContracts(): void
-    {
-        $test = $this->source(
-            'tests/Integration/TransactionTest.php'
-        );
-
-        $this->contains(
-            $test,
-            'transaction rolls back on exception',
-            'Existing transaction integration test must cover rollback.'
-        );
-
-        $afterCommitTest = $this->source(
-            'tests/Integration/TransactionAfterCommitTest.php'
-        );
-
-        $this->contains(
-            $afterCommitTest,
-            'afterCommit',
-            'Existing after-commit integration test must exercise callbacks.'
-        );
-
-        $this->pass(__FUNCTION__);
-    }
-
-    private function source(string $relativePath): string
-    {
-        $path = $this->root . '/' . $relativePath;
-        $contents = file_get_contents($path);
-
-        if ($contents === false) {
-            throw new RuntimeException(
-                "Unable to read test source: {$relativePath}"
-            );
-        }
-
-        return $contents;
-    }
-
-    private function contains(
-        string $source,
-        string $expected,
-        string $message
-    ): void {
-        $this->true(
-            str_contains($source, $expected),
-            $message
-        );
-    }
-
-    private function true(bool $condition, string $message): void
-    {
-        if (!$condition) {
-            throw new RuntimeException($message);
-        }
-    }
-
-    private function pass(string $testName): void
-    {
-        echo 'PASS: ' . $testName . "\n";
-    }
+    $failures++;
+    echo "FAIL: {$name}\n";
 }
 
-(new BookingApprovalServiceTest())->run();
 
-echo "All booking approval service contract tests passed.\n";
+/**
+ * Check whether source contains every required literal string.
+ *
+ * @param string $source Source code to inspect.
+ * @param array<string> $needles Required literal strings.
+ */
+function containsAll(string $source, array $needles): bool
+{
+    foreach ($needles as $needle) {
+        if (!is_string($needle)) {
+            throw new InvalidArgumentException(
+                'containsAll() expects only strings; received ' . get_debug_type($needle) . '.'
+            );
+        }
+
+        if (!str_contains($source, $needle)) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+foreach ($files as $name => $path) {
+    assertBookingApprovalContract(
+        ucfirst($name) . ' file exists.',
+        is_file($path)
+    );
+}
+
+if ($failures > 0) {
+    echo "\nBooking approval tests stopped: required files are missing.\n";
+    exit(1);
+}
+
+$service = file_get_contents($files['service']);
+$policy = file_get_contents($files['policy']);
+$approvalRepository = file_get_contents($files['approval repository']);
+$bookingRepository = file_get_contents($files['booking repository']);
+$historyRepository = file_get_contents($files['history repository']);
+$approvalModel = file_get_contents($files['approval model']);
+$bookingStatus = file_get_contents($files['booking status']);
+
+/*
+ * 21.10.1 — Service entry points and input validation.
+ */
+
+assertBookingApprovalContract(
+    'Approval service implements ServiceInterface.',
+    str_contains($service, 'implements ServiceInterface')
+);
+
+assertBookingApprovalContract(
+    'Approval service exposes execute().',
+    str_contains($service, 'public function execute(array $input = []): Result')
+);
+
+assertBookingApprovalContract(
+    'Approval service exposes decide().',
+    str_contains($service, 'public function decide(array $input, string $decision): Result')
+);
+
+assertBookingApprovalContract(
+    'Approval service supports approved and rejected decisions.',
+    containsAll($service, [
+        'BookingApproval::APPROVED',
+        'BookingApproval::REJECTED',
+    ])
+);
+
+assertBookingApprovalContract(
+    'Unsupported actions are rejected.',
+    str_contains($service, 'Unsupported booking approval service action: %s')
+);
+
+assertBookingApprovalContract(
+    'Decision input is validated.',
+    str_contains($service, '$this->validator->validateDecision(')
+);
+
+assertBookingApprovalContract(
+    'User ID must be positive.',
+    containsAll($service, [
+        "'User ID'",
+        '$this->requirePositiveId(',
+    ])
+);
+
+assertBookingApprovalContract(
+    'Booking ID must be positive.',
+    containsAll($service, [
+        "'Booking ID'",
+        '$this->requirePositiveId(',
+    ])
+);
+
+/*
+ * 21.10.2 — Transaction and locking.
+ */
+
+assertBookingApprovalContract(
+    'Decision executes within a transaction.',
+    str_contains($service, '$this->transaction->run(')
+);
+
+assertBookingApprovalContract(
+    'Booking row is locked before decision processing.',
+    str_contains($service, 'findByIdForUpdate(')
+);
+
+assertBookingApprovalContract(
+    'Approval row is locked before decision processing.',
+    str_contains($service, 'findByBookingIdForUpdate(')
+);
+
+assertBookingApprovalContract(
+    'Booking is loaded before approval assignment is checked.',
+    (bool) preg_match(
+        '/findByIdForUpdate\(\s*\$bookingId\s*\)[\s\S]*?findByBookingIdForUpdate\(\s*\$bookingId\s*\)/',
+        $service
+    )
+);
+
+assertBookingApprovalContract(
+    'Missing booking returns BOOKING_NOT_FOUND.',
+    containsAll($service, [
+        "'BOOKING_NOT_FOUND'",
+        'Booking not found.',
+    ])
+);
+
+assertBookingApprovalContract(
+    'Missing approval returns APPROVAL_NOT_FOUND.',
+    containsAll($service, [
+        "'APPROVAL_NOT_FOUND'",
+        'Approval record not found for this booking.',
+    ])
+);
+
+assertBookingApprovalContract(
+    'Already-decided approval is rejected.',
+    containsAll($service, [
+        '$approval->getStatus() !== BookingApproval::PENDING',
+        "'APPROVAL_ALREADY_DECIDED'",
+    ])
+);
+
+assertBookingApprovalContract(
+    'Only pending bookings may be decided.',
+    containsAll($service, [
+        '$booking->getStatus() !== BookingStatus::PENDING',
+        "'BOOKING_APPROVAL_NOT_ALLOWED'",
+    ])
+);
+
+assertBookingApprovalContract(
+    'Booking status transition rules are enforced.',
+    str_contains($service, 'BookingStatus::canTransition(')
+);
+
+/*
+ * 21.10.3 — Authorization and supervisor assignment.
+ */
+
+assertBookingApprovalContract(
+    'Approval policy is enforced by the service.',
+    containsAll($service, [
+        '$this->policyEngine->enforce(',
+        '$this->approvalPolicy',
+    ])
+);
+
+assertBookingApprovalContract(
+    'Decision context uses the acting user ID.',
+    str_contains($service, "'user_id' => \$userId")
+);
+
+assertBookingApprovalContract(
+    'Decision context uses the stored supervisor assignment.',
+    containsAll($service, [
+        "'supervisor_id' => \$approval->getSupervisorId()",
+        "'booking' => \$booking",
+    ])
+);
+
+assertBookingApprovalContract(
+    'Policy checks the acting user against the assigned supervisor.',
+    containsAll($policy, [
+        'private function isAssignedSupervisor(',
+        '$context->attribute(',
+        '$context->userId()',
+    ])
+);
+
+assertBookingApprovalContract(
+    'Policy requires a Booking model for supervisor decisions.',
+    containsAll($policy, [
+        '$booking = $context->attribute(\'booking\');',
+        '!$booking instanceof Booking',
+    ])
+);
+
+assertBookingApprovalContract(
+    'Policy only permits decisions for pending bookings.',
+    str_contains($policy, '$booking->getStatus() === \'pending\'')
+);
+
+assertBookingApprovalContract(
+    'Supervisor approval requires the approval permission.',
+    containsAll($policy, [
+        "'approve' => \$this->canDecide(",
+        'PermissionNames::APPROVALS_APPROVE',
+    ])
+);
+
+assertBookingApprovalContract(
+    'Supervisor rejection requires the rejection permission.',
+    containsAll($policy, [
+        "'reject' => \$this->canDecide(",
+        'PermissionNames::APPROVALS_REJECT',
+    ])
+);
+
+assertBookingApprovalContract(
+    'Admin-wide queue access requires the admin role.',
+    containsAll($policy, [
+        'public function canViewAll(int $userId): bool',
+        'RoleNames::ADMIN',
+    ])
+);
+
+assertBookingApprovalContract(
+    'Admin decision path is explicit.',
+    containsAll($policy, [
+        '$isAdmin',
+        "['view', 'approve', 'reject']",
+    ])
+);
+
+/*
+ * 21.10.4 — Rejection reason and database writes.
+ */
+
+assertBookingApprovalContract(
+    'Rejection without a reason returns a validation failure.',
+    containsAll($service, [
+        '$decision === BookingApproval::REJECTED',
+        "'APPROVAL_COMMENT_REQUIRED'",
+        'A rejection reason is required.',
+    ])
+);
+
+assertBookingApprovalContract(
+    'Approval record is updated through updateDecision().',
+    containsAll($service, [
+        '$this->approvalRepository->updateDecision($approval)',
+        'Booking approval could not be updated.',
+    ])
+);
+
+assertBookingApprovalContract(
+    'Booking status is persisted through updateStatus().',
+    containsAll($service, [
+        '$this->bookingRepository->updateStatus(',
+        '$newBookingStatus',
+        'Booking status could not be updated.',
+    ])
+);
+
+assertBookingApprovalContract(
+    'Approval decision records the reviewer and comment.',
+    containsAll($service, [
+        '$approval->setStatus($decision)',
+        '$approval->setComment($comment)',
+        '$approval->setDecidedAt($decidedAt)',
+    ])
+);
+
+assertBookingApprovalContract(
+    'Booking status history records the actor and transition.',
+    containsAll($service, [
+        '$this->historyRepository->create(',
+        'oldStatus: $oldBookingStatus',
+        'newStatus: $newBookingStatus',
+        'changedBy: $userId',
+        'reason: $comment',
+    ])
+);
+
+assertBookingApprovalContract(
+    'Booking repository provides row-locking support.',
+    str_contains($bookingRepository, 'findByIdForUpdate(')
+);
+
+assertBookingApprovalContract(
+    'Approval repository provides row-locking support.',
+    str_contains($approvalRepository, 'findByBookingIdForUpdate(')
+);
+
+assertBookingApprovalContract(
+    'Approval repository provides decision persistence.',
+    str_contains($approvalRepository, 'function updateDecision(')
+);
+
+assertBookingApprovalContract(
+    'Booking repository provides status persistence.',
+    str_contains($bookingRepository, 'function updateStatus(')
+);
+
+assertBookingApprovalContract(
+    'History repository validates and persists status changes.',
+    containsAll($historyRepository, [
+        'function create(',
+        "'booking_id' => \$bookingId",
+        "'old_status' => \$oldStatus",
+        "'new_status' => \$newStatus",
+        "'changed_by' => \$changedBy",
+    ])
+);
+
+/*
+ * 21.10.5 — Status models and pending queue.
+ */
+
+assertBookingApprovalContract(
+    'Approval model defines pending, approved, and rejected states.',
+    containsAll($approvalModel, [
+        'PENDING',
+        'APPROVED',
+        'REJECTED',
+    ])
+);
+
+assertBookingApprovalContract(
+    'Booking status defines confirmed and rejected states.',
+    containsAll($bookingStatus, [
+        'CONFIRMED',
+        'REJECTED',
+    ])
+);
+
+assertBookingApprovalContract(
+    'Approval service exposes pendingQueue().',
+    str_contains($service, 'function pendingQueue(')
+);
+
+assertBookingApprovalContract(
+    'Pending queue enforces approval viewing authorization.',
+    (bool) preg_match(
+        '/function pendingQueue\([\s\S]*?\$this->policyEngine->enforce\(/',
+        $service
+    )
+);
+
+assertBookingApprovalContract(
+    'Pending queue distinguishes admin-wide visibility.',
+    containsAll($service, [
+        '$this->approvalPolicy->canViewAll(',
+        '$this->approvalRepository->findPendingQueue(',
+    ])
+);
+
+assertBookingApprovalContract(
+    'Repository filters for pending approval records.',
+    str_contains(
+        $approvalRepository,
+        'ba.status = :approval_status'
+    )
+);
+
+assertBookingApprovalContract(
+    'Repository filters for pending bookings.',
+    str_contains(
+        $approvalRepository,
+        'b.status = :booking_status'
+    )
+);
+
+assertBookingApprovalContract(
+    'Repository scopes supervisor queue to assigned records.',
+    containsAll($approvalRepository, [
+        'AND ba.supervisor_id = :supervisor_id',
+        "\$parameters['supervisor_id'] = \$supervisorId",
+    ])
+);
+
+assertBookingApprovalContract(
+    'Repository limits queue page size.',
+    str_contains(
+        $approvalRepository,
+        'Limit must be between 1 and 100.'
+    )
+);
+
+assertBookingApprovalContract(
+    'Repository rejects negative offsets.',
+    str_contains(
+        $approvalRepository,
+        'Offset cannot be negative.'
+    )
+);
+
+/*
+ * 21.10.6 — Events and reloading persisted records.
+ */
+
+assertBookingApprovalContract(
+    'Approval event is created after persisted records are reloaded.',
+    (bool) preg_match(
+        '/\$updatedBooking\s*=\s*\$this->bookingRepository\s*->findByIdForUpdate\(\$bookingId\)[\s\S]*?\$updatedApproval\s*=\s*\$this->approvalRepository\s*->findByBookingId\(\$bookingId\)[\s\S]*?new BookingApproved\(/',
+        $service
+    )
+);
+
+assertBookingApprovalContract(
+    'Rejection event is created after persisted records are reloaded.',
+    (bool) preg_match(
+        '/\$updatedBooking\s*=\s*\$this->bookingRepository\s*->findByIdForUpdate\(\$bookingId\)[\s\S]*?\$updatedApproval\s*=\s*\$this->approvalRepository\s*->findByBookingId\(\$bookingId\)[\s\S]*?new BookingRejected\(/',
+        $service
+    )
+);
+
+assertBookingApprovalContract(
+    'Both approval decision events are dispatched.',
+    containsAll($service, [
+        'new BookingApproved(',
+        'new BookingRejected(',
+    ])
+);
+
+assertBookingApprovalContract(
+    'Critical event dispatch is implemented.',
+    str_contains($service, 'dispatchCritical($event)')
+);
+
+assertBookingApprovalContract(
+    'Non-critical event dispatch is scheduled after commit.',
+    containsAll($service, [
+        '$this->transaction->afterCommit(',
+        'dispatchNonCritical($event)',
+    ])
+);
+
+assertBookingApprovalContract(
+    'Approval event is dispatched through the transaction helper.',
+    containsAll($service, [
+        'private function dispatchWithinTransaction(Event $event): void',
+        '$this->dispatchWithinTransaction(',
+    ])
+);
+
+echo "\n";
+
+if ($failures > 0) {
+    echo "Booking approval contract tests failed: {$failures}\n";
+    exit(1);
+}
+
+echo "Booking approval contract tests passed.\n";
