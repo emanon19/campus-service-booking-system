@@ -6,7 +6,6 @@ require dirname(__DIR__, 2) . '/vendor/autoload.php';
 
 use App\Support\SearchCriteria;
 use App\Support\SearchCriteriaBuilder;
-use InvalidArgumentException;
 
 /*
 |--------------------------------------------------------------------------
