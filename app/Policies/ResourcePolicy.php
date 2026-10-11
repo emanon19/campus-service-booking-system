@@ -21,7 +21,6 @@ final class ResourcePolicy extends AbstractPolicy
      * Determine whether the authenticated user may perform the action.
      *
      * @param AuthorizationContext $context Authorization context.
-     * @return bool True when the action is authorized.
      */
     public function can(AuthorizationContext $context): bool
     {
@@ -41,7 +40,7 @@ final class ResourcePolicy extends AbstractPolicy
                 $userId,
                 PermissionNames::RESOURCES_CREATE
             ),
-            'update' => $this->canManage(
+            'update', 'activate', 'deactivate' => $this->canManage(
                 $context,
                 PermissionNames::RESOURCES_UPDATE,
                 $isAdmin
@@ -56,15 +55,21 @@ final class ResourcePolicy extends AbstractPolicy
     }
 
     /**
-     * Check the action permission and, for non-admins, database-backed scope.
+     * Check permission and resource scope.
+     *
+     * @param AuthorizationContext $context Authorization context.
+     * @param string $permission Required permission.
+     * @param bool $isAdmin Whether the user has the administrator role.
      */
     private function canManage(
         AuthorizationContext $context,
         string $permission,
         bool $isAdmin
     ): bool {
+        $userId = $context->userId();
+
         if (!$this->authorizationService->hasPermission(
-            $context->userId(),
+            $userId,
             $permission
         )) {
             return false;
@@ -88,7 +93,7 @@ final class ResourcePolicy extends AbstractPolicy
 
         return $this->resourceRepository->isSupervisorAssigned(
             (int) $resourceId,
-            $context->userId()
+            $userId
         );
     }
 }

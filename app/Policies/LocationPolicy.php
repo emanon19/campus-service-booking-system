@@ -19,84 +19,31 @@ final class LocationPolicy extends AbstractPolicy
      * Determine whether the authenticated user may perform the action.
      *
      * @param AuthorizationContext $context Authorization context.
-     * @return bool True when the action is authorized.
      */
-    public function can(
-        AuthorizationContext $context
-    ): bool {
-        if ($this->authorizationService->hasRole(
-            $context->userId(),
+    public function can(AuthorizationContext $context): bool
+    {
+        $userId = $context->userId();
+
+        if (!$this->authorizationService->hasRole(
+            $userId,
             RoleNames::ADMIN
         )) {
-            return true;
+            return false;
         }
 
-        return match ($context->action()) {
-            'view' => $this->canView($context),
-            'create' => $this->canCreate($context),
-            'update' => $this->canUpdate($context),
-            'delete' => $this->canDelete($context),
-            default => false,
+        $permission = match ($context->action()) {
+            'view' => PermissionNames::LOCATIONS_VIEW,
+            'create' => PermissionNames::LOCATIONS_CREATE,
+            'update', 'activate', 'deactivate' =>
+                PermissionNames::LOCATIONS_UPDATE,
+            'delete' => PermissionNames::LOCATIONS_DELETE,
+            default => null,
         };
-    }
 
-    /**
-     * Determine whether the user may view locations.
-     *
-     * @param AuthorizationContext $context Authorization context.
-     * @return bool True when the permission is assigned.
-     */
-    private function canView(
-        AuthorizationContext $context
-    ): bool {
-        return $this->authorizationService->hasPermission(
-            $context->userId(),
-            PermissionNames::LOCATIONS_VIEW
-        );
-    }
-
-    /**
-     * Determine whether the user may create locations.
-     *
-     * @param AuthorizationContext $context Authorization context.
-     * @return bool True when the permission is assigned.
-     */
-    private function canCreate(
-        AuthorizationContext $context
-    ): bool {
-        return $this->authorizationService->hasPermission(
-            $context->userId(),
-            PermissionNames::LOCATIONS_CREATE
-        );
-    }
-
-    /**
-     * Determine whether the user may update locations.
-     *
-     * @param AuthorizationContext $context Authorization context.
-     * @return bool True when the permission is assigned.
-     */
-    private function canUpdate(
-        AuthorizationContext $context
-    ): bool {
-        return $this->authorizationService->hasPermission(
-            $context->userId(),
-            PermissionNames::LOCATIONS_UPDATE
-        );
-    }
-
-    /**
-     * Determine whether the user may delete locations.
-     *
-     * @param AuthorizationContext $context Authorization context.
-     * @return bool True when the permission is assigned.
-     */
-    private function canDelete(
-        AuthorizationContext $context
-    ): bool {
-        return $this->authorizationService->hasPermission(
-            $context->userId(),
-            PermissionNames::LOCATIONS_DELETE
-        );
+        return $permission !== null
+            && $this->authorizationService->hasPermission(
+                $userId,
+                $permission
+            );
     }
 }
