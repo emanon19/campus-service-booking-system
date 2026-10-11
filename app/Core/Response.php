@@ -29,11 +29,7 @@ final class Response
         int $statusCode = 200,
         array $headers = []
     ): self {
-        return new self(
-            $content,
-            $statusCode,
-            $headers
-        );
+        return new self($content, $statusCode, $headers);
     }
 
     /**
@@ -170,10 +166,7 @@ final class Response
 
     public static function noContent(): self
     {
-        return new self(
-            '',
-            204
-        );
+        return new self('', 204);
     }
 
     public static function redirect(
@@ -183,9 +176,7 @@ final class Response
         return new self(
             '',
             $statusCode,
-            [
-                'Location' => $url,
-            ]
+            ['Location' => $url]
         );
     }
 
@@ -236,10 +227,7 @@ final class Response
             http_response_code($this->statusCode);
 
             foreach ($this->headers as $name => $value) {
-                header(
-                    $name . ': ' . $value,
-                    true
-                );
+                header($name . ': ' . $value, true);
             }
         }
 
@@ -267,15 +255,11 @@ final class Response
         }
 
         if ($data instanceof \JsonSerializable) {
-            return self::serializeData(
-                $data->jsonSerialize()
-            );
+            return self::serializeData($data->jsonSerialize());
         }
 
         if (is_object($data) && method_exists($data, 'toArray')) {
-            return self::serializeData(
-                $data->toArray()
-            );
+            return self::serializeData($data->toArray());
         }
 
         return $data;
@@ -306,9 +290,7 @@ final class Response
     private static function jsonHeaders(array $headers): array
     {
         return array_merge(
-            [
-                'Content-Type' => 'application/json; charset=UTF-8',
-            ],
+            ['Content-Type' => 'application/json; charset=UTF-8'],
             $headers
         );
     }
@@ -319,9 +301,8 @@ final class Response
      * @param Result $result Application result.
      * @return array<string, mixed> Error details.
      */
-    private static function buildErrorDetails(
-        Result $result
-    ): array {
+    private static function buildErrorDetails(Result $result): array
+    {
         $details = $result->errors();
 
         if ($result->data() !== null) {
@@ -362,7 +343,9 @@ final class Response
             'RESOURCE_NOT_FOUND',
             'BOOKING_NOT_FOUND',
             'APPROVAL_NOT_FOUND',
-            'NOTIFICATION_NOT_FOUND' => 404,
+            'NOTIFICATION_NOT_FOUND',
+            'USER_NOT_FOUND',
+            'ROLE_NOT_FOUND' => 404,
 
             'METHOD_NOT_ALLOWED' => 405,
 
@@ -378,7 +361,10 @@ final class Response
             'POLICY_VIOLATION',
             'BOOKING_POLICY_VIOLATION',
             'PEAK_HOUR_LIMIT_EXCEEDED',
-            'NOTIFICATION_ALREADY_READ' => 409,
+            'NOTIFICATION_ALREADY_READ',
+            'USERNAME_ALREADY_EXISTS',
+            'EMAIL_ALREADY_EXISTS',
+            'USER_ALREADY_EXISTS' => 409,
 
             'VALIDATION_ERROR',
             'INVALID_DATE',

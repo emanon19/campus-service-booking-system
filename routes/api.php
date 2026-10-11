@@ -2,25 +2,23 @@
 
 declare(strict_types=1);
 
+use App\Controllers\AuditLogController;
 use App\Controllers\AuthController;
+use App\Controllers\AvailabilityController;
+use App\Controllers\BookingApprovalController;
+use App\Controllers\BookingController;
+use App\Controllers\DashboardController;
 use App\Controllers\LocationController;
+use App\Controllers\NotificationController;
 use App\Controllers\PolicyController;
 use App\Controllers\ResourceController;
 use App\Controllers\ResourceTypeController;
+use App\Controllers\RoleController;
 use App\Controllers\TimeSlotController;
+use App\Controllers\UserController;
 use App\Core\Router;
 use App\Middleware\AuthMiddleware;
 use App\Middleware\CsrfMiddleware;
-use App\Controllers\AvailabilityController;
-use App\Controllers\BookingController;
-
-use App\Controllers\BookingApprovalController;
-
-use App\Controllers\NotificationController;
-
-use App\Controllers\AuditLogController;
-
-use App\Controllers\DashboardController;
 
 /**
  * Register API routes.
@@ -36,8 +34,10 @@ use App\Controllers\DashboardController;
  * @param BookingController $bookingController Booking controller.
  * @param BookingApprovalController $bookingApprovalController Booking approval controller.
  * @param NotificationController $notificationController Notification controller.
- * @param AuditLogController $auditLogController Audit Log controller.
+ * @param AuditLogController $auditLogController Audit log controller.
  * @param DashboardController $dashboardController Dashboard controller.
+ * @param UserController $userController User controller.
+ * @param RoleController $roleController Role controller.
  * @param AuthMiddleware $authMiddleware Authentication middleware.
  * @param CsrfMiddleware $csrfMiddleware CSRF middleware.
  */
@@ -55,9 +55,17 @@ return static function (
     NotificationController $notificationController,
     AuditLogController $auditLogController,
     DashboardController $dashboardController,
+    UserController $userController,
+    RoleController $roleController,
     AuthMiddleware $authMiddleware,
     CsrfMiddleware $csrfMiddleware
 ): void {
+    /*
+    |--------------------------------------------------------------------------
+    | Authentication
+    |--------------------------------------------------------------------------
+    */
+
     $router->post(
         '/api/auth/login',
         [$authController, 'login'],
@@ -75,8 +83,103 @@ return static function (
 
     $router->get(
         '/api/auth/me',
-        [$authController, 'me']
+        [$authController, 'me'],
+        [$authMiddleware]
     );
+
+    /*
+    |--------------------------------------------------------------------------
+    | Users
+    |--------------------------------------------------------------------------
+    */
+
+    $router->get(
+        '/api/users',
+        [$userController, 'index'],
+        [$authMiddleware]
+    );
+
+    $router->post(
+        '/api/users',
+        [$userController, 'store'],
+        [
+            $authMiddleware,
+            $csrfMiddleware,
+        ]
+    );
+
+    $router->get(
+        '/api/users/{id}',
+        [$userController, 'show'],
+        [$authMiddleware]
+    );
+
+    $router->put(
+        '/api/users/{id}',
+        [$userController, 'update'],
+        [
+            $authMiddleware,
+            $csrfMiddleware,
+        ]
+    );
+
+    $router->patch(
+        '/api/users/{id}',
+        [$userController, 'update'],
+        [
+            $authMiddleware,
+            $csrfMiddleware,
+        ]
+    );
+
+    $router->patch(
+        '/api/users/{id}/activate',
+        [$userController, 'activate'],
+        [
+            $authMiddleware,
+            $csrfMiddleware,
+        ]
+    );
+
+    $router->patch(
+        '/api/users/{id}/deactivate',
+        [$userController, 'deactivate'],
+        [
+            $authMiddleware,
+            $csrfMiddleware,
+        ]
+    );
+
+    /*
+    |--------------------------------------------------------------------------
+    | Roles
+    |--------------------------------------------------------------------------
+    */
+
+    $router->get(
+        '/api/roles',
+        [$roleController, 'index'],
+        [$authMiddleware]
+    );
+
+    // Register the static route before /api/roles/{id}.
+    $router->get(
+        '/api/roles/mine',
+        [$roleController, 'mine'],
+        [$authMiddleware]
+    );
+
+    $router->get(
+        '/api/roles/{id}',
+        [$roleController, 'show'],
+        [$authMiddleware]
+    );
+
+    /*
+    |--------------------------------------------------------------------------
+    | Resource types
+    |--------------------------------------------------------------------------
+    */
 
     $router->get(
         '/api/resource-types',
@@ -126,6 +229,12 @@ return static function (
         ]
     );
 
+    /*
+    |--------------------------------------------------------------------------
+    | Locations
+    |--------------------------------------------------------------------------
+    */
+
     $router->get(
         '/api/locations',
         [$locationController, 'index'],
@@ -173,6 +282,12 @@ return static function (
             $csrfMiddleware,
         ]
     );
+
+    /*
+    |--------------------------------------------------------------------------
+    | Resources
+    |--------------------------------------------------------------------------
+    */
 
     $router->get(
         '/api/resources',
@@ -231,6 +346,12 @@ return static function (
         ]
     );
 
+    /*
+    |--------------------------------------------------------------------------
+    | Time slots
+    |--------------------------------------------------------------------------
+    */
+
     $router->get(
         '/api/time-slots',
         [$timeSlotController, 'index'],
@@ -288,13 +409,25 @@ return static function (
         ]
     );
 
+    /*
+    |--------------------------------------------------------------------------
+    | Availability
+    |--------------------------------------------------------------------------
+    */
+
     $router->get(
         '/api/availability',
         [$availabilityController, 'check'],
         [$authMiddleware]
     );
 
-        $router->get(
+    /*
+    |--------------------------------------------------------------------------
+    | Bookings
+    |--------------------------------------------------------------------------
+    */
+
+    $router->get(
         '/api/bookings',
         [$bookingController, 'index'],
         [$authMiddleware]
@@ -339,6 +472,11 @@ return static function (
         ]
     );
 
+    /*
+    |--------------------------------------------------------------------------
+    | Approvals
+    |--------------------------------------------------------------------------
+    */
 
     $router->get(
         '/api/approvals',
@@ -363,6 +501,12 @@ return static function (
             $csrfMiddleware,
         ]
     );
+
+    /*
+    |--------------------------------------------------------------------------
+    | Policies
+    |--------------------------------------------------------------------------
+    */
 
     $router->get(
         '/api/policies',
@@ -427,6 +571,12 @@ return static function (
         ]
     );
 
+    /*
+    |--------------------------------------------------------------------------
+    | Notifications
+    |--------------------------------------------------------------------------
+    */
+
     $router->get(
         '/api/notifications',
         [$notificationController, 'index'],
@@ -456,6 +606,12 @@ return static function (
             $csrfMiddleware,
         ]
     );
+
+    /*
+    |--------------------------------------------------------------------------
+    | Administration and dashboard
+    |--------------------------------------------------------------------------
+    */
 
     $router->get(
         '/api/admin/audit-logs',

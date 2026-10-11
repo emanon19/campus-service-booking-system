@@ -13,7 +13,9 @@ use App\Controllers\NotificationController;
 use App\Controllers\PolicyController;
 use App\Controllers\ResourceController;
 use App\Controllers\ResourceTypeController;
+use App\Controllers\RoleController;
 use App\Controllers\TimeSlotController;
+use App\Controllers\UserController;
 use App\Controllers\ViewController;
 use App\Core\Application;
 use App\Core\ExceptionHandler;
@@ -80,6 +82,7 @@ use App\Services\NotificationService;
 use App\Services\PolicyService;
 use App\Services\ResourceService;
 use App\Services\ResourceTypeService;
+use App\Services\RoleService;
 use App\Services\TimeSlotService;
 use App\Services\UserService;
 use App\Support\Config;
@@ -171,65 +174,18 @@ $auditLogObserver = new AuditLogObserver(
     $auditLogService
 );
 
-$eventDispatcher->listen(
-    BookingCreated::class,
-    $auditLogObserver
-);
-
-$eventDispatcher->listen(
-    BookingUpdated::class,
-    $auditLogObserver
-);
-
-$eventDispatcher->listen(
-    BookingCancelled::class,
-    $auditLogObserver
-);
-
-$eventDispatcher->listen(
-    BookingApproved::class,
-    $auditLogObserver
-);
-
-$eventDispatcher->listen(
-    BookingRejected::class,
-    $auditLogObserver
-);
-
-$eventDispatcher->listen(
-    ResourceCreated::class,
-    $auditLogObserver
-);
-
-$eventDispatcher->listen(
-    ResourceUpdated::class,
-    $auditLogObserver
-);
-
-$eventDispatcher->listen(
-    ResourceActivated::class,
-    $auditLogObserver
-);
-
-$eventDispatcher->listen(
-    ResourceDeactivated::class,
-    $auditLogObserver
-);
-
-$eventDispatcher->listen(
-    ResourceDeleted::class,
-    $auditLogObserver
-);
-
-$eventDispatcher->listen(
-    UserCreated::class,
-    $auditLogObserver
-);
-
-$eventDispatcher->listen(
-    UserUpdated::class,
-    $auditLogObserver
-);
+$eventDispatcher->listen(BookingCreated::class, $auditLogObserver);
+$eventDispatcher->listen(BookingUpdated::class, $auditLogObserver);
+$eventDispatcher->listen(BookingCancelled::class, $auditLogObserver);
+$eventDispatcher->listen(BookingApproved::class, $auditLogObserver);
+$eventDispatcher->listen(BookingRejected::class, $auditLogObserver);
+$eventDispatcher->listen(ResourceCreated::class, $auditLogObserver);
+$eventDispatcher->listen(ResourceUpdated::class, $auditLogObserver);
+$eventDispatcher->listen(ResourceActivated::class, $auditLogObserver);
+$eventDispatcher->listen(ResourceDeactivated::class, $auditLogObserver);
+$eventDispatcher->listen(ResourceDeleted::class, $auditLogObserver);
+$eventDispatcher->listen(UserCreated::class, $auditLogObserver);
+$eventDispatcher->listen(UserUpdated::class, $auditLogObserver);
 
 /*
 |--------------------------------------------------------------------------
@@ -359,7 +315,7 @@ $availabilityController = new AvailabilityController(
 
 /*
 |--------------------------------------------------------------------------
-| Users
+| Users and roles
 |--------------------------------------------------------------------------
 */
 
@@ -379,6 +335,20 @@ $userService = new UserService(
     $eventDispatcher
 );
 
+$userController = new UserController(
+    $request,
+    $userService
+);
+
+$roleService = new RoleService(
+    $roleRepository,
+    $authorizationService
+);
+
+$roleController = new RoleController(
+    $request,
+    $roleService
+);
 
 /*
 |--------------------------------------------------------------------------
@@ -435,60 +405,19 @@ $notificationObserver = new NotificationObserver(
     $resourceSupervisorRepository
 );
 
-$eventDispatcher->listen(
-    BookingCreated::class,
-    $emailObserver
-);
+$eventDispatcher->listen(BookingCreated::class, $emailObserver);
+$eventDispatcher->listen(BookingApproved::class, $emailObserver);
+$eventDispatcher->listen(BookingRejected::class, $emailObserver);
+$eventDispatcher->listen(BookingCancelled::class, $emailObserver);
 
-$eventDispatcher->listen(
-    BookingApproved::class,
-    $emailObserver
-);
+$eventDispatcher->listen(BookingCreated::class, $notificationObserver);
+$eventDispatcher->listen(BookingApproved::class, $notificationObserver);
+$eventDispatcher->listen(BookingRejected::class, $notificationObserver);
+$eventDispatcher->listen(BookingCancelled::class, $notificationObserver);
 
-$eventDispatcher->listen(
-    BookingRejected::class,
-    $emailObserver
-);
-
-$eventDispatcher->listen(
-    BookingCancelled::class,
-    $emailObserver
-);
-
-$eventDispatcher->listen(
-    BookingCreated::class,
-    $notificationObserver
-);
-
-$eventDispatcher->listen(
-    BookingApproved::class,
-    $notificationObserver
-);
-
-$eventDispatcher->listen(
-    BookingRejected::class,
-    $notificationObserver
-);
-
-$eventDispatcher->listen(
-    BookingCancelled::class,
-    $notificationObserver
-);
-
-$eventDispatcher->listen(
-    BookingCreated::class,
-    $bookingObserver
-);
-
-$eventDispatcher->listen(
-    BookingUpdated::class,
-    $bookingObserver
-);
-
-$eventDispatcher->listen(
-    BookingCancelled::class,
-    $bookingObserver
-);
+$eventDispatcher->listen(BookingCreated::class, $bookingObserver);
+$eventDispatcher->listen(BookingUpdated::class, $bookingObserver);
+$eventDispatcher->listen(BookingCancelled::class, $bookingObserver);
 
 $bookingService = new BookingService(
     $bookingRepository,
@@ -607,6 +536,8 @@ $registerApiRoutes(
     $notificationController,
     $auditLogController,
     $dashboardController,
+    $userController,
+    $roleController,
     $authMiddleware,
     $csrfMiddleware
 );
