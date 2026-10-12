@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Core;
 
 use App\Support\ApiResponse;
+use App\Support\ExportArtifact;
+use RuntimeException;
 
 final class Response
 {
@@ -13,6 +15,10 @@ final class Response
     private int $statusCode;
 
     private array $headers;
+
+    private ?string $downloadPath = null;
+
+    private bool $deleteDownloadAfterSend = false;
 
     public function __construct(
         mixed $content = '',
@@ -33,12 +39,11 @@ final class Response
     }
 
     /**
-     * Create a generic JSON response using the standard API contract.
+     * Create a JSON response using the standard API contract.
      *
      * @param mixed $data Response data.
      * @param int $statusCode HTTP status code.
      * @param array<string, string> $headers Additional response headers.
-     * @return self JSON response instance.
      */
     public static function json(
         mixed $data = null,
@@ -74,7 +79,6 @@ final class Response
      * @param mixed $data Response data.
      * @param int $statusCode HTTP status code.
      * @param array<string, string> $headers Additional response headers.
-     * @return self JSON response instance.
      */
     public static function success(
         mixed $data = null,
@@ -100,7 +104,6 @@ final class Response
      * @param array<string, mixed> $details Additional error details.
      * @param int $statusCode HTTP status code.
      * @param array<string, string> $headers Additional response headers.
-     * @return self JSON response instance.
      */
     public static function error(
         string $code,
@@ -128,7 +131,6 @@ final class Response
      * @param Result $result Application result.
      * @param int $statusCode HTTP status code for successful results.
      * @param array<string, string> $headers Additional response headers.
-     * @return self Response instance.
      */
     public static function fromResult(
         Result $result,
@@ -138,12 +140,8 @@ final class Response
         if ($result->isSuccess()) {
             $payload = [
                 'success' => true,
-                'data' => self::serializeData(
-                    $result->data()
-                ),
-                'meta' => self::serializeData(
-                    $result->meta()
-                ),
+                'data' => self::serializeData($result->data()),
+                'meta' => self::serializeData($result->meta()),
             ];
 
             return new self(
@@ -157,11 +155,55 @@ final class Response
             $result->errorCode() ?? 'APPLICATION_ERROR',
             $result->message(),
             self::buildErrorDetails($result),
-            self::resolveErrorStatusCode(
-                $result->errorCode()
-            ),
+            self::resolveErrorStatusCode($result->errorCode()),
             $headers
         );
+    }
+
+    /**
+     * Create a file-download response.
+     *
+     * The file is streamed rather than loaded into memory. By default,
+     * the temporary file is deleted after delivery or a delivery failure.
+     *
+     * @param ExportArtifact $artifact Validated export artifact.
+     * @param bool $deleteAfterSend Whether to delete the file after sending.
+     */
+    public static function download(
+        ExportArtifact $artifact,
+        bool $deleteAfterSend = true
+    ): self {
+        $path = $artifact->path();
+
+        if (!is_file($path) || !is_readable($path)) {
+            if ($deleteAfterSend && is_file($path)) {
+                @unlink($path);
+            }
+
+            throw new RuntimeException(
+                'The export file is unavailable.'
+            );
+        }
+
+        $response = new self(
+            '',
+            200,
+            [
+                'Content-Type' => $artifact->contentType(),
+                'Content-Disposition' => self::attachmentDisposition(
+                    $artifact->filename()
+                ),
+                'Content-Length' => (string) $artifact->sizeBytes(),
+                'Cache-Control' => 'private, no-store, no-cache, must-revalidate',
+                'Pragma' => 'no-cache',
+                'X-Content-Type-Options' => 'nosniff',
+            ]
+        );
+
+        $response->downloadPath = $path;
+        $response->deleteDownloadAfterSend = $deleteAfterSend;
+
+        return $response;
     }
 
     public static function noContent(): self
@@ -173,11 +215,7 @@ final class Response
         string $url,
         int $statusCode = 302
     ): self {
-        return new self(
-            '',
-            $statusCode,
-            ['Location' => $url]
-        );
+        return new self('', $statusCode, ['Location' => $url]);
     }
 
     public function content(): mixed
@@ -195,10 +233,8 @@ final class Response
         return $this->headers;
     }
 
-    public function header(
-        string $name,
-        string $value
-    ): self {
+    public function header(string $name, string $value): self
+    {
         $this->headers[$name] = $value;
 
         return $this;
@@ -206,10 +242,7 @@ final class Response
 
     public function withHeaders(array $headers): self
     {
-        $this->headers = array_merge(
-            $this->headers,
-            $headers
-        );
+        $this->headers = array_merge($this->headers, $headers);
 
         return $this;
     }
@@ -223,17 +256,99 @@ final class Response
 
     public function send(): void
     {
-        if (!headers_sent()) {
-            http_response_code($this->statusCode);
+        if ($this->statusCode === 204) {
+            $this->sendHeaders();
 
-            foreach ($this->headers as $name => $value) {
-                header($name . ': ' . $value, true);
+            return;
+        }
+
+        if ($this->downloadPath !== null) {
+            $this->sendDownload();
+
+            return;
+        }
+
+        $this->sendHeaders();
+
+        echo (string) $this->content;
+    }
+
+    private function sendDownload(): void
+    {
+        $path = $this->downloadPath;
+
+        if ($path === null) {
+            throw new RuntimeException(
+                'The export file is unavailable.'
+            );
+        }
+
+        $handle = @fopen($path, 'rb');
+
+        if ($handle === false) {
+            $this->cleanupDownload();
+
+            throw new RuntimeException(
+                'The export file could not be opened.'
+            );
+        }
+
+        try {
+            $this->sendHeaders();
+
+            if (fpassthru($handle) === false) {
+                throw new RuntimeException(
+                    'The export file could not be delivered.'
+                );
             }
+        } finally {
+            fclose($handle);
+            $this->cleanupDownload();
+        }
+    }
+
+    private function sendHeaders(): void
+    {
+        if (headers_sent()) {
+            return;
         }
 
-        if ($this->statusCode !== 204) {
-            echo (string) $this->content;
+        http_response_code($this->statusCode);
+
+        foreach ($this->headers as $name => $value) {
+            header($name . ': ' . $value, true);
         }
+    }
+
+    private function cleanupDownload(): void
+    {
+        if (
+            $this->deleteDownloadAfterSend
+            && $this->downloadPath !== null
+            && is_file($this->downloadPath)
+        ) {
+            @unlink($this->downloadPath);
+        }
+    }
+
+    private static function attachmentDisposition(
+        string $filename
+    ): string {
+        $fallback = preg_replace(
+            '/[^A-Za-z0-9._-]/',
+            '_',
+            $filename
+        );
+
+        if (!is_string($fallback) || $fallback === '') {
+            $fallback = 'download';
+        }
+
+        return sprintf(
+            'attachment; filename="%s"; filename*=UTF-8\'\'%s',
+            $fallback,
+            rawurlencode($filename)
+        );
     }
 
     /**
@@ -269,7 +384,6 @@ final class Response
      * Encode an API payload as JSON.
      *
      * @param array<string, mixed> $payload API response payload.
-     * @return string JSON-encoded payload.
      */
     private static function encode(array $payload): string
     {
@@ -285,7 +399,7 @@ final class Response
      * Build JSON response headers.
      *
      * @param array<string, string> $headers Additional headers.
-     * @return array<string, string> JSON response headers.
+     * @return array<string, string>
      */
     private static function jsonHeaders(array $headers): array
     {
@@ -299,7 +413,7 @@ final class Response
      * Build error details from an application result.
      *
      * @param Result $result Application result.
-     * @return array<string, mixed> Error details.
+     * @return array<string, mixed>
      */
     private static function buildErrorDetails(Result $result): array
     {
@@ -320,7 +434,6 @@ final class Response
      * Resolve an HTTP status code from an application error code.
      *
      * @param string|null $errorCode Application error code.
-     * @return int HTTP status code.
      */
     private static function resolveErrorStatusCode(
         ?string $errorCode
