@@ -9,6 +9,7 @@ use PDO;
 
 final class ReportRepository extends BaseRepository
 {
+    use UserActivityReportQueries;
     protected string $table = 'bookings';
 
     private const BOOKING_STATUSES = [

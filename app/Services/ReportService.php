@@ -15,6 +15,7 @@ final class ReportService implements ServiceInterface
     private const REPORT_TYPES = [
         'bookings',
         'resource_utilization',
+        'user_activity',
         'approvals',
         'peak_hours',
     ];
@@ -55,6 +56,7 @@ final class ReportService implements ServiceInterface
             $data = match ($type) {
                 'bookings' => $this->getBookingReport($criteria),
                 'resource_utilization' => $this->getResourceUtilizationReport($criteria),
+                'user_activity' => $this->getUserActivityReport($criteria),
                 'approvals' => $this->getApprovalReport($criteria),
                 'peak_hours' => $this->getPeakHourReport($criteria),
             };
@@ -112,6 +114,23 @@ final class ReportService implements ServiceInterface
             $this->reportRepository->getResourceUtilizationSummary($criteria),
             $this->reportRepository->getResourceUtilizationDetails($criteria),
             $this->reportRepository->countResourceUtilizationDetails($criteria),
+            $criteria
+        );
+    }
+
+    /**
+     * Retrieve user activity summary and paginated audit-log details.
+     *
+     * @param ReportSearchCriteria $criteria
+     * @return array<string, mixed>
+     */
+    public function getUserActivityReport(
+        ReportSearchCriteria $criteria
+    ): array {
+        return $this->buildReport(
+            $this->reportRepository->getUserActivitySummary($criteria),
+            $this->reportRepository->getUserActivityDetails($criteria),
+            $this->reportRepository->countUserActivityDetails($criteria),
             $criteria
         );
     }

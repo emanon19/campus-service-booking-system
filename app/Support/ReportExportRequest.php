@@ -11,6 +11,7 @@ final class ReportExportRequest
     public const SUPPORTED_REPORT_TYPES = [
         'bookings',
         'resource_utilization',
+        'user_activity',
         'approvals',
         'peak_hours',
     ];
@@ -33,15 +34,11 @@ final class ReportExportRequest
         array $filters = []
     ) {
         if (!in_array($this->type, self::SUPPORTED_REPORT_TYPES, true)) {
-            throw new InvalidArgumentException(
-                'Unsupported report type.'
-            );
+            throw new InvalidArgumentException('Unsupported report type.');
         }
 
         if (!in_array($this->format, self::SUPPORTED_FORMATS, true)) {
-            throw new InvalidArgumentException(
-                'Unsupported export format.'
-            );
+            throw new InvalidArgumentException('Unsupported export format.');
         }
 
         $this->criteria = new ReportSearchCriteria($filters);
@@ -70,11 +67,7 @@ final class ReportExportRequest
             );
         }
 
-        unset(
-            $query['type'],
-            $query['format'],
-            $query['_']
-        );
+        unset($query['type'], $query['format'], $query['_']);
 
         return new self(
             trim($type),

@@ -241,6 +241,7 @@ final class ExportService
         return match ($type) {
             'bookings' => 'Bookings Report',
             'resource_utilization' => 'Resource Utilization Report',
+            'user_activity' => 'User Activity Report',
             'approvals' => 'Approvals Report',
             'peak_hours' => 'Peak Hours Report',
             default => 'Campus Booking Report',
