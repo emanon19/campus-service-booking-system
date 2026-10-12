@@ -19,9 +19,8 @@ final class AuthorizationService
     /**
      * Check whether a user has a specific role.
      *
-     * @param int $userId
-     * @param string $roleName
-     * @return bool
+     * @param int $userId User identifier.
+     * @param string $roleName Role name to check.
      */
     public function hasRole(
         int $userId,
@@ -31,14 +30,13 @@ final class AuthorizationService
             return false;
         }
 
-        if ($roleName === '') {
-            throw new InvalidArgumentException(
-                'Role name cannot be empty.'
-            );
-        }
+        $roleName = $this->normalizeName($roleName, 'Role');
 
         foreach ($this->roleRepository->findByUserId($userId) as $role) {
-            if ($role->getName() === $roleName) {
+            if (
+                $this->normalizeName($role->getName(), 'Stored role')
+                === $roleName
+            ) {
                 return true;
             }
         }
@@ -47,34 +45,29 @@ final class AuthorizationService
     }
 
     /**
-     * Check whether a user has at least one of the specified roles.
+     * Check whether a user has at least one specified role.
      *
-     * @param int $userId
-     * @param array<int, string> $roleNames
-     * @return bool
+     * @param int $userId User identifier.
+     * @param array<int, string> $roleNames Role names to check.
      */
     public function hasAnyRole(
         int $userId,
         array $roleNames
     ): bool {
-        if ($userId <= 0) {
+        if ($userId <= 0 || $roleNames === []) {
             return false;
         }
 
-        if ($roleNames === []) {
-            return false;
-        }
-
-        foreach ($roleNames as $roleName) {
-            if (!is_string($roleName) || $roleName === '') {
-                throw new InvalidArgumentException(
-                    'Role names must be non-empty strings.'
-                );
-            }
-        }
+        $normalizedNames = $this->normalizeNames($roleNames, 'Role');
 
         foreach ($this->roleRepository->findByUserId($userId) as $role) {
-            if (in_array($role->getName(), $roleNames, true)) {
+            if (
+                in_array(
+                    $this->normalizeName($role->getName(), 'Stored role'),
+                    $normalizedNames,
+                    true
+                )
+            ) {
                 return true;
             }
         }
@@ -85,9 +78,8 @@ final class AuthorizationService
     /**
      * Check whether a user has a specific permission.
      *
-     * @param int $userId
-     * @param string $permissionName
-     * @return bool
+     * @param int $userId User identifier.
+     * @param string $permissionName Permission name to check.
      */
     public function hasPermission(
         int $userId,
@@ -97,11 +89,10 @@ final class AuthorizationService
             return false;
         }
 
-        if ($permissionName === '') {
-            throw new InvalidArgumentException(
-                'Permission name cannot be empty.'
-            );
-        }
+        $permissionName = $this->normalizeName(
+            $permissionName,
+            'Permission'
+        );
 
         return $this->permissionRepository->userHasPermission(
             $userId,
@@ -110,33 +101,25 @@ final class AuthorizationService
     }
 
     /**
-     * Check whether a user has at least one of the specified permissions.
+     * Check whether a user has at least one specified permission.
      *
-     * @param int $userId
-     * @param array<int, string> $permissionNames
-     * @return bool
+     * @param int $userId User identifier.
+     * @param array<int, string> $permissionNames Permission names to check.
      */
     public function hasAnyPermission(
         int $userId,
         array $permissionNames
     ): bool {
-        if ($userId <= 0) {
+        if ($userId <= 0 || $permissionNames === []) {
             return false;
         }
 
-        if ($permissionNames === []) {
-            return false;
-        }
+        $normalizedNames = $this->normalizeNames(
+            $permissionNames,
+            'Permission'
+        );
 
-        foreach ($permissionNames as $permissionName) {
-            if (!is_string($permissionName) || $permissionName === '') {
-                throw new InvalidArgumentException(
-                    'Permission names must be non-empty strings.'
-                );
-            }
-        }
-
-        foreach ($permissionNames as $permissionName) {
+        foreach ($normalizedNames as $permissionName) {
             if (
                 $this->permissionRepository->userHasPermission(
                     $userId,
@@ -153,10 +136,9 @@ final class AuthorizationService
     /**
      * Check whether a user is authorized by role or permission.
      *
-     * @param int $userId
-     * @param string|null $roleName
-     * @param string|null $permissionName
-     * @return bool
+     * @param int $userId User identifier.
+     * @param string|null $roleName Optional role requirement.
+     * @param string|null $permissionName Optional permission requirement.
      */
     public function can(
         int $userId,
@@ -169,18 +151,6 @@ final class AuthorizationService
 
         if ($roleName === null && $permissionName === null) {
             return false;
-        }
-
-        if ($roleName !== null && $roleName === '') {
-            throw new InvalidArgumentException(
-                'Role name cannot be empty.'
-            );
-        }
-
-        if ($permissionName !== null && $permissionName === '') {
-            throw new InvalidArgumentException(
-                'Permission name cannot be empty.'
-            );
         }
 
         if (
@@ -198,5 +168,43 @@ final class AuthorizationService
         }
 
         return false;
+    }
+
+    private function normalizeName(
+        string $name,
+        string $type
+    ): string {
+        $normalized = strtolower(trim($name));
+
+        if ($normalized === '') {
+            throw new InvalidArgumentException(
+                $type . ' name cannot be empty.'
+            );
+        }
+
+        return $normalized;
+    }
+
+    /**
+     * @param array<int, string> $names Names to normalize.
+     * @return array<int, string>
+     */
+    private function normalizeNames(
+        array $names,
+        string $type
+    ): array {
+        $normalized = [];
+
+        foreach ($names as $name) {
+            if (!is_string($name)) {
+                throw new InvalidArgumentException(
+                    $type . ' names must be non-empty strings.'
+                );
+            }
+
+            $normalized[] = $this->normalizeName($name, $type);
+        }
+
+        return array_values(array_unique($normalized));
     }
 }
