@@ -55,6 +55,12 @@ $escape = static fn (string $value): string => htmlspecialchars(
 
                     <?php if ($isAuthenticated): ?>
                         <li class="nav-item">
+                            <a class="nav-link" href="<?= $escape($baseUrl . '/dashboard') ?>">
+                                Dashboard
+                            </a>
+                        </li>
+
+                        <li class="nav-item">
                             <a class="nav-link" href="<?= $escape($baseUrl . '/resources') ?>">
                                 Resources
                             </a>
@@ -75,25 +81,26 @@ $escape = static fn (string $value): string => htmlspecialchars(
                 </ul>
 
                 <?php if ($isAuthenticated): ?>
-                    <div class="d-flex align-items-center gap-2">
+                    <div class="navbar-actions">
                         <div class="dropdown notification-dropdown">
                             <button
-                                class="btn btn-light position-relative notification-dropdown-toggle"
+                                class="btn btn-light notification-dropdown-toggle"
                                 id="notificationDropdownToggle"
                                 type="button"
                                 data-bs-toggle="dropdown"
                                 data-bs-auto-close="outside"
                                 aria-expanded="false"
+                                aria-controls="notificationDropdownContent"
                                 aria-label="Notifications"
                             >
-                                <span aria-hidden="true">&#128276;</span>
-                                <span class="ms-1 d-none d-sm-inline">Notifications</span>
-
+                                <span class="notification-bell" aria-hidden="true">🔔</span>
+                                <span class="notification-toggle-label">Notifications</span>
                                 <span
                                     id="notificationUnreadBadge"
-                                    class="badge rounded-pill bg-danger notification-unread-badge"
+                                    class="badge rounded-pill notification-unread-badge d-none"
                                     hidden
                                     aria-live="polite"
+                                    aria-label="0 unread notifications"
                                 >0</span>
                             </button>
 
@@ -102,49 +109,42 @@ $escape = static fn (string $value): string => htmlspecialchars(
                                 aria-labelledby="notificationDropdownToggle"
                             >
                                 <div class="notification-dropdown-header">
-                                    <div>
-                                        <strong>Notifications</strong>
-                                        <div class="small text-muted">Your latest updates</div>
-                                    </div>
-
-                                    <a
-                                        class="small"
-                                        href="<?= $escape($baseUrl . '/notifications') ?>"
-                                    >
-                                        View all
-                                    </a>
+                                    <strong class="notification-dropdown-title">Notifications</strong>
                                 </div>
 
                                 <div
                                     id="notificationDropdownContent"
                                     class="notification-dropdown-content"
                                     aria-live="polite"
+                                    aria-busy="false"
                                 >
-                                    <div class="notification-state">
-                                        <span
-                                            class="spinner-border spinner-border-sm"
-                                            role="status"
-                                        ></span>
-                                        <span>Loading notifications…</span>
-                                    </div>
+                                    <p class="notification-dropdown__status">
+                                        Open notifications to load your updates.
+                                    </p>
                                 </div>
 
                                 <div class="notification-dropdown-footer">
                                     <button
+                                        class="btn btn-link"
                                         type="button"
-                                        class="btn btn-sm btn-link text-decoration-none"
                                         data-notifications-mark-all
                                     >
                                         Mark all as read
                                     </button>
+
+                                    <a href="<?= $escape($baseUrl . '/notifications') ?>">
+                                        View all
+                                    </a>
                                 </div>
                             </div>
                         </div>
                     </div>
                 <?php else: ?>
-                    <a class="btn btn-primary" href="<?= $escape($baseUrl . '/login') ?>">
-                        Sign in
-                    </a>
+                    <div class="navbar-actions">
+                        <a class="btn btn-primary" href="<?= $escape($baseUrl . '/login') ?>">
+                            Sign in
+                        </a>
+                    </div>
                 <?php endif; ?>
             </div>
         </div>

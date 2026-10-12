@@ -1,4 +1,4 @@
-/* Navigation actions use a predictable hit area and remain visible on desktop/mobile. */
+/* Navigation layout */
 .navbar .navbar-nav {
     align-items: center;
     gap: .2rem;
@@ -9,6 +9,42 @@
     align-items: center;
 }
 
+.navbar .nav-link {
+    display: inline-flex;
+    min-height: 2.75rem;
+    align-items: center;
+    padding: .6rem .8rem;
+    border-radius: var(--app-radius-pill);
+    color: var(--app-text-muted);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.navbar .nav-link:hover,
+.navbar .nav-link:focus-visible {
+    color: var(--app-primary-hover);
+    background: var(--app-primary-soft, #f6e9e2);
+}
+
+.navbar .navbar-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: .55rem;
+    color: var(--app-text);
+    font-family: var(--app-display-font-family);
+    font-size: 1.3rem;
+    letter-spacing: -.025em;
+    white-space: nowrap;
+}
+
+.navbar-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: .65rem;
+}
+
+/* Notification trigger */
 .navbar #notificationDropdownToggle {
     position: relative;
     display: inline-flex;
@@ -16,61 +52,76 @@
     min-height: 2.75rem;
     align-items: center;
     justify-content: center;
-    gap: .45rem;
-    padding: .55rem .7rem;
-    color: var(--app-text-muted);
-    background: transparent;
-    border: 1px solid transparent;
+    gap: .5rem;
+    padding: .55rem .9rem;
+    color: var(--app-text);
+    background: var(--app-surface);
+    border: 1px solid var(--app-border);
     border-radius: var(--app-radius-pill);
-    text-decoration: none;
-    line-height: 1;
+    line-height: 1.2;
+    white-space: nowrap;
 }
 
 .navbar #notificationDropdownToggle:hover,
 .navbar #notificationDropdownToggle:focus-visible,
 .navbar #notificationDropdownToggle[aria-expanded="true"] {
     color: var(--app-primary-hover);
-    background: var(--app-primary-soft);
+    background: var(--app-primary-soft, #f6e9e2);
     border-color: #ead4c8;
 }
 
-.navbar #notificationDropdownToggle > svg,
-.navbar #notificationDropdownToggle > i,
-.navbar #notificationDropdownToggle .icon {
+.notification-bell {
+    display: inline-flex;
     width: 1.2rem;
     height: 1.2rem;
     flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    font-family: sans-serif;
+    font-size: 1rem;
+    line-height: 1;
+}
+
+.notification-toggle-label {
+    display: inline;
 }
 
 .navbar #notificationUnreadBadge {
     position: absolute;
-    top: .1rem;
-    right: .05rem;
+    top: -.3rem;
+    right: -.25rem;
     display: inline-flex;
-    min-width: 1.2rem;
-    min-height: 1.2rem;
+    min-width: 1.25rem;
+    min-height: 1.25rem;
     align-items: center;
     justify-content: center;
     padding: .15rem .32rem;
+    color: #fffaf6;
+    background: var(--app-primary);
     border: 2px solid var(--app-surface);
+    border-radius: var(--app-radius-pill);
     font-family: var(--app-mono-font-family);
-    font-size: .65rem;
+    font-size: .68rem;
     line-height: 1;
 }
 
-/* The wrapper anchors the Bootstrap menu; it must not be the popup itself. */
+.navbar #notificationUnreadBadge[hidden] {
+    display: none !important;
+}
+
+/* The wrapper anchors the Bootstrap dropdown. */
 .navbar .notification-dropdown {
     position: relative;
 }
 
-/* Let Bootstrap control menu visibility and placement. */
+/* Let Bootstrap manage menu visibility and placement. */
 .navbar .notification-dropdown-menu {
     z-index: 1080;
-    width: min(23rem, calc(100vw - 2rem));
+    width: min(24rem, calc(100vw - 2rem));
     max-width: calc(100vw - 2rem);
     max-height: min(70vh, 34rem);
     overflow: hidden;
-    margin-top: .5rem;
+    margin-top: .55rem;
     padding: 0;
     color: var(--app-text);
     background: var(--app-surface);
@@ -79,11 +130,12 @@
     box-shadow: 0 16px 42px rgb(61 45 32 / 14%);
 }
 
-.navbar .dropdown-toggle::after {
-    vertical-align: .15em;
+/* Keep the notification list as the scrolling region. */
+.navbar #notificationDropdownContent {
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
-/* Do not override Bootstrap's desktop display:none for the navbar toggler. */
 .navbar .navbar-toggler {
     min-width: 2.75rem;
     min-height: 2.75rem;
@@ -98,35 +150,63 @@
 }
 
 @media (max-width: 991.98px) {
+    .navbar .navbar-collapse {
+        padding-bottom: .75rem;
+    }
+
     .navbar .navbar-nav {
         align-items: stretch;
-        gap: .25rem;
+        gap: .2rem;
         padding-top: .6rem;
     }
 
     .navbar .nav-item {
-        justify-content: flex-start;
+        display: block;
+    }
+
+    .navbar .nav-link {
+        width: 100%;
     }
 
     .navbar .navbar-toggler {
         display: inline-flex;
     }
 
+    .navbar-actions {
+        justify-content: flex-start;
+        flex-wrap: wrap;
+        margin-top: .75rem;
+    }
+
     .navbar .notification-dropdown-menu {
-        width: min(23rem, calc(100vw - 2rem));
+        width: min(24rem, calc(100vw - 2rem));
+        max-width: calc(100vw - 2rem);
     }
 }
 
 @media (max-width: 575.98px) {
+    .navbar .container-fluid {
+        gap: .5rem;
+    }
+
+    .navbar .navbar-brand {
+        font-size: 1.15rem;
+    }
+
     .navbar .notification-dropdown-menu {
-        position: fixed !important;
-        top: 4.25rem;
-        right: .75rem !important;
-        left: auto !important;
-        width: calc(100vw - 1.5rem);
-        max-width: 26rem;
-        max-height: calc(100vh - 5rem);
-        margin: 0;
-        transform: none !important;
+        width: min(24rem, calc(100vw - 1.5rem));
+        max-width: calc(100vw - 1.5rem);
+        max-height: calc(100vh - 7rem);
+    }
+
+    .navbar .notification-toggle-label {
+        display: inline;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .navbar .nav-link,
+    .navbar #notificationDropdownToggle {
+        transition: none;
     }
 }
