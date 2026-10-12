@@ -11,6 +11,10 @@
         apply: '[data-reports-apply]',
         reset: '[data-reports-reset]',
         refresh: '[data-reports-refresh]',
+        exportExcel: '[data-reports-export-excel]',
+        exportPdf: '[data-reports-export-pdf]',
+        exportSpinner: '[data-reports-export-spinner]',
+        exportSuccess: '[data-reports-export-success]',
         loading: '[data-reports-loading]',
         empty: '[data-reports-empty]',
         error: '[data-reports-error]',
@@ -30,6 +34,21 @@
         'approvals',
         'peak_hours'
     ];
+
+    const EXPORT_FORMATS = {
+        excel: {
+            endpoint: '/export/excel',
+            extension: 'xlsx',
+            contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            label: 'Excel'
+        },
+        pdf: {
+            endpoint: '/export/pdf',
+            extension: 'pdf',
+            contentType: 'application/pdf',
+            label: 'PDF'
+        }
+    };
 
     const METRIC_FIELDS = {
         total: [
@@ -76,7 +95,10 @@
             page: 1,
             limit: 20,
             request: null,
-            requestId: 0
+            requestId: 0,
+            exportRequest: null,
+            exportRequestId: 0,
+            exportingFormat: null
         };
 
         if (!configuredUrl) {
@@ -93,6 +115,7 @@
         $page.on('click', SELECTORS.reset, function (event) {
             event.preventDefault();
 
+            $page.find(SELECTORS.type).val('bookings');
             $page.find(SELECTORS.startDate).val('');
             $page.find(SELECTORS.endDate).val('');
             $page.find(SELECTORS.status).val('');
@@ -104,6 +127,16 @@
         $page.on('click', SELECTORS.refresh, function (event) {
             event.preventDefault();
             loadReport();
+        });
+
+        $page.on('click', SELECTORS.exportExcel, function (event) {
+            event.preventDefault();
+            exportReport('excel');
+        });
+
+        $page.on('click', SELECTORS.exportPdf, function (event) {
+            event.preventDefault();
+            exportReport('pdf');
         });
 
         $page.on('click', SELECTORS.previous, function (event) {
@@ -130,41 +163,83 @@
         });
 
         /**
-         * Load the selected report from the API.
+         * Read the currently selected report filters.
+         *
+         * @returns {Object} Report type and active filters.
          */
-        function loadReport() {
-            const type = String($page.find(SELECTORS.type).val() || '');
-            const startDate = String($page.find(SELECTORS.startDate).val() || '');
-            const endDate = String($page.find(SELECTORS.endDate).val() || '');
-            const status = String($page.find(SELECTORS.status).val() || '');
-
-            if (!REPORT_TYPES.includes(type)) {
-                showError($page, 'Please select a valid report type.');
-                return;
-            }
-
-            if (startDate && endDate && startDate > endDate) {
-                showError($page, 'The start date must not be after the end date.');
-                return;
-            }
-
-            const requestData = {
-                type: type,
-                page: state.page,
-                limit: state.limit
+        function readFilters() {
+            const filters = {
+                type: String($page.find(SELECTORS.type).val() || '')
             };
 
+            const startDate = String(
+                $page.find(SELECTORS.startDate).val() || ''
+            );
+
+            const endDate = String(
+                $page.find(SELECTORS.endDate).val() || ''
+            );
+
+            const status = String(
+                $page.find(SELECTORS.status).val() || ''
+            );
+
             if (startDate) {
-                requestData.start_date = startDate;
+                filters.start_date = startDate;
             }
 
             if (endDate) {
-                requestData.end_date = endDate;
+                filters.end_date = endDate;
             }
 
             if (status) {
-                requestData.status = status;
+                filters.status = status;
             }
+
+            return filters;
+        }
+
+        /**
+         * Validate the current report type and date range.
+         *
+         * @param {Object} filters Selected report filters.
+         * @returns {boolean} Whether the filters are valid.
+         */
+        function validateFilters(filters) {
+            if (!REPORT_TYPES.includes(filters.type)) {
+                showError($page, 'Please select a valid report type.');
+                return false;
+            }
+
+            if (
+                filters.start_date
+                && filters.end_date
+                && filters.start_date > filters.end_date
+            ) {
+                showError(
+                    $page,
+                    'The start date must not be after the end date.'
+                );
+                return false;
+            }
+
+            return true;
+        }
+
+        /**
+         * Load the selected report from the API.
+         */
+        function loadReport() {
+            const filters = readFilters();
+
+            if (!validateFilters(filters)) {
+                return;
+            }
+
+            const requestData = Object.assign({}, filters, {
+                page: state.page,
+                limit: state.limit
+            });
 
             const requestId = ++state.requestId;
 
@@ -173,6 +248,7 @@
             }
 
             clearError($page);
+            clearExportSuccess($page);
             setLoading($page, true);
 
             const request = $.ajax({
@@ -193,7 +269,10 @@
                 if (!response || response.success !== true) {
                     showError(
                         $page,
-                        getErrorMessage(response, 'Unable to load the report.')
+                        getErrorMessage(
+                            response,
+                            'Unable to load the report.'
+                        )
                     );
                     return;
                 }
@@ -208,7 +287,7 @@
                 renderPagination($page, pagination, state);
 
                 $page.find(SELECTORS.summaryCaption).text(
-                    'Report: ' + formatLabel(type)
+                    'Report: ' + formatLabel(filters.type)
                 );
 
                 const total = toNonNegativeInteger(pagination.total);
@@ -239,6 +318,165 @@
 
                 setLoading($page, false);
                 state.request = null;
+            });
+        }
+
+        /**
+         * Request and download a complete Excel or PDF report.
+         *
+         * @param {'excel'|'pdf'} format Export format.
+         */
+        function exportReport(format) {
+            const exportConfig = EXPORT_FORMATS[format];
+
+            if (
+                !exportConfig
+                || state.exportRequest
+                || state.exportingFormat !== null
+            ) {
+                return;
+            }
+
+            const filters = readFilters();
+
+            if (!validateFilters(filters)) {
+                return;
+            }
+
+            const requestId = ++state.exportRequestId;
+            const endpoint = apiUrl + exportConfig.endpoint;
+
+            clearError($page);
+            clearExportSuccess($page);
+            setExportLoading($page, format);
+
+            const request = $.ajax({
+                url: endpoint,
+                method: 'GET',
+                data: filters,
+                cache: false,
+                xhrFields: {
+                    responseType: 'blob'
+                }
+            });
+
+            state.exportRequest = request;
+            state.exportingFormat = format;
+
+            request.done(function (blob, textStatus, xhr) {
+                if (requestId !== state.exportRequestId) {
+                    return;
+                }
+
+                const contentType = String(
+                    xhr.getResponseHeader('Content-Type') || ''
+                ).toLowerCase();
+
+                if (
+                    contentType.includes('application/json')
+                    || contentType.includes('text/json')
+                ) {
+                    readBlobText(blob).then(function (body) {
+                        if (requestId !== state.exportRequestId) {
+                            return;
+                        }
+
+                        showError(
+                            $page,
+                            getErrorMessage(
+                                parseJson(body),
+                                'The server returned an error instead of an export file.'
+                            )
+                        );
+                    });
+
+                    return;
+                }
+
+                if (
+                    !blob
+                    || typeof blob.size !== 'number'
+                    || blob.size === 0
+                ) {
+                    showError(
+                        $page,
+                        'The server returned an empty export file.'
+                    );
+                    return;
+                }
+
+                if (
+                    contentType
+                    && !contentType.includes(exportConfig.contentType)
+                    && !contentType.includes('application/octet-stream')
+                ) {
+                    showError(
+                        $page,
+                        'The server returned an unexpected file format.'
+                    );
+                    return;
+                }
+
+                const filename = getDownloadFilename(
+                    xhr.getResponseHeader('Content-Disposition'),
+                    filters.type,
+                    exportConfig
+                );
+
+                try {
+                    downloadBlob(blob, filename);
+
+                    showExportSuccess(
+                        $page,
+                        exportConfig.label + ' report download started.'
+                    );
+                } catch (error) {
+                    showError(
+                        $page,
+                        'The export was generated but could not be downloaded in this browser.'
+                    );
+                }
+            });
+
+            request.fail(function (xhr, textStatus) {
+                if (textStatus === 'abort' || requestId !== state.exportRequestId) {
+                    return;
+                }
+
+                const fallback = 'Unable to export the report. Please try again.';
+
+                if (xhr.response && typeof xhr.response.text === 'function') {
+                    readBlobText(xhr.response).then(function (body) {
+                        if (requestId !== state.exportRequestId) {
+                            return;
+                        }
+
+                        showError(
+                            $page,
+                            getErrorMessage(
+                                parseJson(body),
+                                getErrorMessage(xhr.responseJSON, fallback)
+                            )
+                        );
+                    });
+
+                    return;
+                }
+
+                showError(
+                    $page,
+                    getErrorMessage(xhr.responseJSON, fallback)
+                );
+            });
+
+            request.always(function () {
+                if (requestId !== state.exportRequestId) {
+                    return;
+                }
+
+                state.exportRequest = null;
+                state.exportingFormat = null;
+                setExportLoading($page, null);
             });
         }
     }
@@ -397,6 +635,7 @@
             1,
             toNonNegativeInteger(pagination.page) || state.page
         );
+
         const totalPages = toNonNegativeInteger(pagination.total_pages);
         const total = toNonNegativeInteger(pagination.total);
 
@@ -427,10 +666,10 @@
     }
 
     /**
-     * Toggle the loading indicator and action buttons.
+     * Toggle the report loading indicator and filter action buttons.
      *
      * @param {jQuery} $page Reports page root.
-     * @param {boolean} loading Whether a request is running.
+     * @param {boolean} loading Whether a report request is running.
      */
     function setLoading($page, loading) {
         $page.find(SELECTORS.loading)
@@ -440,6 +679,32 @@
 
         $page.find(SELECTORS.apply + ', ' + SELECTORS.refresh)
             .prop('disabled', loading);
+    }
+
+    /**
+     * Toggle export buttons and the matching format spinner.
+     *
+     * @param {jQuery} $page Reports page root.
+     * @param {string|null} format Format currently being exported.
+     */
+    function setExportLoading($page, format) {
+        const loading = format !== null;
+
+        $page.find(SELECTORS.exportExcel + ', ' + SELECTORS.exportPdf)
+            .prop('disabled', loading);
+
+        $page.find(SELECTORS.exportSpinner).each(function () {
+            const $spinner = $(this);
+            const spinnerFormat = String(
+                $spinner.attr('data-reports-export-spinner') || ''
+            );
+
+            const visible = loading && spinnerFormat === format;
+
+            $spinner
+                .toggleClass('d-none', !visible)
+                .prop('hidden', !visible);
+        });
     }
 
     /**
@@ -470,6 +735,33 @@
     }
 
     /**
+     * Display a successful export status.
+     *
+     * @param {jQuery} $page Reports page root.
+     * @param {string} message Status message.
+     */
+    function showExportSuccess($page, message) {
+        $page.find(SELECTORS.exportSuccess)
+            .text(message)
+            .removeClass('d-none')
+            .prop('hidden', false)
+            .show();
+    }
+
+    /**
+     * Clear the export success alert.
+     *
+     * @param {jQuery} $page Reports page root.
+     */
+    function clearExportSuccess($page) {
+        $page.find(SELECTORS.exportSuccess)
+            .empty()
+            .addClass('d-none')
+            .prop('hidden', true)
+            .hide();
+    }
+
+    /**
      * Read an error message from the API response.
      *
      * @param {*} response API response body.
@@ -487,6 +779,123 @@
         }
 
         return fallback;
+    }
+
+    /**
+     * Read text from a Blob without assuming its content is JSON.
+     *
+     * @param {*} blob Response body.
+     * @returns {Promise<string>} Blob text or an empty string.
+     */
+    function readBlobText(blob) {
+        if (blob && typeof blob.text === 'function') {
+            return blob.text().catch(function () {
+                return '';
+            });
+        }
+
+        return Promise.resolve('');
+    }
+
+    /**
+     * Parse a JSON string safely.
+     *
+     * @param {string} value JSON response text.
+     * @returns {*} Parsed value, or null if invalid.
+     */
+    function parseJson(value) {
+        if (!value) {
+            return null;
+        }
+
+        try {
+            return JSON.parse(value);
+        } catch (error) {
+            return null;
+        }
+    }
+
+    /**
+     * Resolve a safe filename from Content-Disposition.
+     *
+     * @param {string|null} disposition Response Content-Disposition header.
+     * @param {string} reportType Report type used for the fallback name.
+     * @param {Object} config Export format configuration.
+     * @returns {string} Download filename.
+     */
+    function getDownloadFilename(disposition, reportType, config) {
+        const header = String(disposition || '');
+        let filename = '';
+
+        const encodedMatch = header.match(
+            /filename\*\s*=\s*UTF-8''([^;]+)/i
+        );
+
+        if (encodedMatch) {
+            try {
+                filename = decodeURIComponent(
+                    encodedMatch[1].trim().replace(/^["']|["']$/g, '')
+                );
+            } catch (error) {
+                filename = '';
+            }
+        }
+
+        if (!filename) {
+            const regularMatch = header.match(
+                /filename\s*=\s*(?:"([^"]+)"|([^;]+))/i
+            );
+
+            if (regularMatch) {
+                filename = (regularMatch[1] || regularMatch[2] || '').trim();
+            }
+        }
+
+        filename = filename
+            .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_')
+            .replace(/^\.+/, '')
+            .trim();
+
+        const expectedExtension = '.' + config.extension;
+
+        if (
+            !filename
+            || !filename.toLowerCase().endsWith(expectedExtension)
+        ) {
+            filename = String(reportType || 'report')
+                .replace(/[^a-zA-Z0-9_-]/g, '_')
+                + '-report'
+                + expectedExtension;
+        }
+
+        return filename;
+    }
+
+    /**
+     * Trigger a browser download from a binary Blob.
+     *
+     * @param {Blob} blob Binary export response.
+     * @param {string} filename Download filename.
+     */
+    function downloadBlob(blob, filename) {
+        const objectUrl = window.URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+
+        anchor.href = objectUrl;
+        anchor.download = filename;
+        anchor.style.display = 'none';
+
+        document.body.appendChild(anchor);
+
+        try {
+            anchor.click();
+        } finally {
+            anchor.remove();
+
+            window.setTimeout(function () {
+                window.URL.revokeObjectURL(objectUrl);
+            }, 1000);
+        }
     }
 
     /**

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 $baseUrl = rtrim((string) ($baseUrl ?? ''), '/');
+
 $reportTypes = [
     'bookings' => 'Booking Reports',
     'resource_utilization' => 'Resource Utilization',
@@ -30,14 +31,50 @@ $escape = static fn (mixed $value): string => htmlspecialchars(
             </p>
         </div>
 
-        <button
-            type="button"
-            class="btn btn-outline-secondary"
-            data-reports-reset
-        >
-            Reset filters
-        </button>
+        <div class="d-flex flex-wrap gap-2">
+            <button
+                type="button"
+                class="btn btn-outline-success"
+                data-reports-export-excel
+            >
+                <span data-reports-export-label>Export Excel</span>
+                <span
+                    class="spinner-border spinner-border-sm ms-1 d-none"
+                    aria-hidden="true"
+                    data-reports-export-spinner="excel"
+                ></span>
+            </button>
+
+            <button
+                type="button"
+                class="btn btn-outline-danger"
+                data-reports-export-pdf
+            >
+                <span data-reports-export-label>Export PDF</span>
+                <span
+                    class="spinner-border spinner-border-sm ms-1 d-none"
+                    aria-hidden="true"
+                    data-reports-export-spinner="pdf"
+                ></span>
+            </button>
+
+            <button
+                type="button"
+                class="btn btn-outline-secondary"
+                data-reports-reset
+            >
+                Reset filters
+            </button>
+        </div>
     </div>
+
+    <div
+        class="alert alert-success d-none"
+        role="status"
+        aria-live="polite"
+        data-reports-export-success
+        hidden
+    ></div>
 
     <div
         class="alert alert-danger d-none"
