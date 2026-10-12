@@ -23,7 +23,7 @@ final class UserRepository extends BaseRepository implements UserRepositoryInter
     ';
 
     /**
-     * Retrieve users using pagination and optional filters.
+     * Retrieve users with their assigned roles, pagination and optional filters.
      *
      * @param array<string, mixed> $filters Supported filters: search, is_active.
      * @return array{items: array<int, array<string, mixed>>, total: int, page: int, per_page: int}
@@ -45,11 +45,34 @@ final class UserRepository extends BaseRepository implements UserRepositoryInter
         );
 
         $items = $this->fetchAll(
-            'SELECT ' . self::PUBLIC_COLUMNS . '
-             FROM users'
+            'SELECT
+                u.id,
+                u.username,
+                u.email,
+                u.full_name,
+                u.phone,
+                u.is_active,
+                u.created_at,
+                u.updated_at,
+                COALESCE(
+                    (
+                        SELECT json_agg(
+                            json_build_object(
+                                \'id\', r.id,
+                                \'name\', r.name
+                            )
+                            ORDER BY r.name
+                        )
+                        FROM user_roles ur
+                        INNER JOIN roles r ON r.id = ur.role_id
+                        WHERE ur.user_id = u.id
+                    ),
+                    \'[]\'::json
+                ) AS roles
+            FROM users u'
                 . $where .
-            ' ORDER BY id ASC
-              LIMIT :limit OFFSET :offset',
+            ' ORDER BY u.id ASC
+            LIMIT :limit OFFSET :offset',
             [
                 ...$parameters,
                 'limit' => $perPage,
@@ -59,13 +82,43 @@ final class UserRepository extends BaseRepository implements UserRepositoryInter
 
         return [
             'items' => array_map(
-                fn (array $user): array => $this->publicUser($user),
+                function (array $user): array {
+                    $user = $this->publicUser($user);
+                    $user['roles'] = $this->decodeRoles($user['roles'] ?? null);
+
+                    return $user;
+                },
                 $items
             ),
             'total' => $total,
             'page' => $page,
             'per_page' => $perPage,
         ];
+    }
+
+    /**
+     * Decode PostgreSQL JSON role data into an array for the API response.
+     *
+     * @param mixed $roles Raw JSON returned by PostgreSQL.
+     * @return array<int, array{id: int|string, name: string}>
+     */
+    private function decodeRoles(mixed $roles): array
+    {
+        if (is_array($roles)) {
+            return $roles;
+        }
+
+        if (!is_string($roles) || trim($roles) === '') {
+            return [];
+        }
+
+        try {
+            $decoded = json_decode($roles, true, 512, JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            return [];
+        }
+
+        return is_array($decoded) ? $decoded : [];
     }
 
     /**
