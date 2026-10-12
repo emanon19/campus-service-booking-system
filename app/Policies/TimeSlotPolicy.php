@@ -25,6 +25,23 @@ final class TimeSlotPolicy extends AbstractPolicy
     {
         $userId = $context->userId();
 
+        if ($userId <= 0) {
+            return false;
+        }
+
+        if (in_array($context->action(), ['list', 'view'], true)) {
+            return $this->authorizationService->hasRole(
+                $userId,
+                RoleNames::USER
+            ) || $this->authorizationService->hasRole(
+                $userId,
+                RoleNames::SUPERVISOR
+            ) || $this->authorizationService->hasRole(
+                $userId,
+                RoleNames::ADMIN
+            );
+        }
+
         if (!$this->authorizationService->hasRole(
             $userId,
             RoleNames::ADMIN
