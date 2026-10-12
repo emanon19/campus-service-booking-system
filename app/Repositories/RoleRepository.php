@@ -112,4 +112,24 @@ final class RoleRepository extends BaseRepository
             createdAt: (string) $row['created_at']
         );
     }
+
+    /**
+     * Assign a role to a user.
+     *
+     * @param int $userId User ID.
+     * @param int $roleId Role ID.
+     */
+    public function assignToUser(int $userId, int $roleId): void
+    {
+        $sql = <<<'SQL'
+            INSERT INTO user_roles (user_id, role_id)
+            VALUES (:user_id, :role_id)
+            ON CONFLICT (user_id, role_id) DO NOTHING
+        SQL;
+
+        $this->execute($sql, [
+            'user_id' => $userId,
+            'role_id' => $roleId,
+        ]);
+    }
 }

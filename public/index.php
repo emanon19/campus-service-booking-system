@@ -357,6 +357,7 @@ $userService = new UserService(
     $userPolicy,
     new Transaction(),
     $passwordHasher,
+    $roleRepository,
     $eventDispatcher
 );
 

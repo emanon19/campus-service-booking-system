@@ -3,6 +3,9 @@
 declare(strict_types=1);
 
 namespace App\Services;
+use App\Repositories\RoleRepository;
+use App\Security\RoleNames;
+use RuntimeException;
 
 use App\Core\Result;
 use App\Events\Event;
@@ -27,6 +30,7 @@ final class UserService implements ServiceInterface
         private readonly UserPolicy $userPolicy,
         private readonly Transaction $transaction,
         private readonly PasswordHasher $passwordHasher,
+        private readonly RoleRepository $roleRepository,
         private readonly ?EventDispatcher $eventDispatcher = null
     ) {
     }
@@ -58,7 +62,7 @@ final class UserService implements ServiceInterface
     }
 
     /**
-     * Create a user and audit the mutation in the same transaction.
+     * Create a user, assign the default role, and audit the mutation atomically.
      *
      * @param array<string, mixed> $input
      */
@@ -97,6 +101,14 @@ final class UserService implements ServiceInterface
             return Result::failure('Email address is already in use.', 'EMAIL_ALREADY_EXISTS');
         }
 
+        $defaultRole = $this->roleRepository->findByName(RoleNames::USER);
+
+        if ($defaultRole === null) {
+            throw new RuntimeException(
+                'Cannot create user: the default USER role is missing.'
+            );
+        }
+
         $userData = [
             'username' => $username,
             'email' => $email,
@@ -106,7 +118,11 @@ final class UserService implements ServiceInterface
             'is_active' => $data['is_active'] ?? true,
         ];
 
-        return $this->transaction->run(function () use ($actorId, $userData): Result {
+        return $this->transaction->run(function () use (
+            $actorId,
+            $userData,
+            $defaultRole
+        ): Result {
             try {
                 $created = $this->userRepository->create($userData);
             } catch (ConflictException) {
@@ -115,6 +131,19 @@ final class UserService implements ServiceInterface
                     'USER_ALREADY_EXISTS'
                 );
             }
+
+            $userId = (int) ($created['id'] ?? 0);
+
+            if ($userId <= 0) {
+                throw new RuntimeException(
+                    'Cannot assign the default role: the created user ID is missing.'
+                );
+            }
+
+            $this->roleRepository->assignToUser(
+                $userId,
+                $defaultRole->getId()
+            );
 
             $this->dispatchWithinTransaction(new UserCreated($created, $actorId));
 
