@@ -65,7 +65,17 @@ final class ReportService implements ServiceInterface
                 $exception->getMessage(),
                 'INVALID_REPORT_INPUT'
             );
-        } catch (Throwable) {
+        } catch (Throwable $exception) {
+            error_log(sprintf(
+                '[ReportService] %s: %s in %s:%d%s%s',
+                $exception::class,
+                $exception->getMessage(),
+                $exception->getFile(),
+                $exception->getLine(),
+                PHP_EOL,
+                $exception->getTraceAsString()
+            ));
+
             return Result::failure(
                 'The report could not be generated.',
                 'REPORT_GENERATION_FAILED'
