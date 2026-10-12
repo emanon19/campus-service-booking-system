@@ -53,7 +53,7 @@ declare(strict_types=1);
 
                 <div class="d-flex align-items-center gap-2">
                     <span
-                        class="badge text-bg-success"
+                        class="badge text-bg-success status-badge"
                     >
                         Online
                     </span>
