@@ -31,7 +31,7 @@ assertReportAjax(
 $requiredFeatures = [
     '$.ajax(' => 'Uses jQuery AJAX',
     "method: 'GET'" => 'Uses GET requests',
-    "url: apiUrl" => 'Calls the reports API URL',
+    'url: apiUrl' => 'Calls the reports API URL',
     'start_date' => 'Supports start-date filtering',
     'end_date' => 'Supports end-date filtering',
     'requestData.status' => 'Supports status filtering',
@@ -41,8 +41,15 @@ $requiredFeatures = [
     'setLoading(' => 'Handles loading state',
     'showError(' => 'Handles errors',
     'data-reports-empty' => 'Handles empty results',
-    "state.request.abort()" => 'Cancels an outstanding request',
-    '.text(' => 'Uses text rendering to avoid HTML injection'
+    'state.request.abort()' => 'Cancels an outstanding request',
+    '.text(' => 'Uses text rendering to avoid HTML injection',
+    'summary.by_status' => 'Supports nested booking-status summary metrics',
+    'approved' => 'Supports approved summary metrics',
+    'pending' => 'Supports pending summary metrics',
+    'rejected' => 'Supports rejected summary metrics',
+    'has_previous_page' => 'Supports API previous-page metadata',
+    'has_next_page' => 'Supports API next-page metadata',
+    'requestId !== state.requestId' => 'Ignores stale AJAX responses'
 ];
 
 foreach ($requiredFeatures as $needle => $description) {
