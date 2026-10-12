@@ -31,6 +31,7 @@
     const REPORT_TYPES = [
         'bookings',
         'resource_utilization',
+        'user_activity',
         'approvals',
         'peak_hours'
     ];
@@ -59,23 +60,21 @@
             'total_records',
             'total_peak_slots',
             'occupied_peak_slots',
-            'active_peak_bookings'
+            'active_peak_bookings',
+            'total_activities'
         ],
         approved: [
             'approved',
             'approved_bookings',
-            'approved_approvals'
+            'approved_approvals',
+            'unique_users'
         ],
         pending: [
             'pending',
             'pending_bookings',
-            'pending_approvals'
+            'pending_approvals',
+            'unique_actions'
         ],
-        rejected: [
-            'rejected',
-            'rejected_bookings',
-            'rejected_approvals'
-        ]
     };
 
     /**
@@ -120,6 +119,8 @@
             $page.find(SELECTORS.endDate).val('');
             $page.find(SELECTORS.status).val('');
 
+            updateFilterAvailability();
+
             state.page = 1;
             loadReport();
         });
@@ -159,8 +160,25 @@
 
         $page.on('change', SELECTORS.type, function () {
             state.page = 1;
+            updateFilterAvailability();
             loadReport();
         });
+
+        updateFilterAvailability();
+
+        /**
+         * Enable only filters supported by the selected report type.
+         */
+        function updateFilterAvailability() {
+            const userActivity = $page.find(SELECTORS.type).val() === 'user_activity';
+            const $status = $page.find(SELECTORS.status);
+
+            $status.prop('disabled', userActivity);
+
+            if (userActivity) {
+                $status.val('');
+            }
+        }
 
         /**
          * Read the currently selected report filters.
@@ -282,7 +300,7 @@
                 const items = Array.isArray(data.items) ? data.items : [];
                 const pagination = data.pagination || {};
 
-                renderSummary($page, summary);
+                renderSummary($page, summary, filters.type);
                 renderRows($page, items);
                 renderPagination($page, pagination, state);
 
@@ -529,18 +547,49 @@
     }
 
     /**
-     * Render summary metrics.
+     * Render summary metrics for the selected report type.
      *
      * @param {jQuery} $page Reports page root.
      * @param {Object} summary Report summary data.
+     * @param {string} type Selected report type.
      */
-    function renderSummary($page, summary) {
+    function renderSummary($page, summary, type) {
+        const userActivity = type === 'user_activity';
+
+        const labels = userActivity
+            ? {
+                total: 'Total activities',
+                approved: 'Unique users',
+                pending: 'Unique actions'
+            }
+            : {
+                total: 'Total records',
+                approved: 'Approved',
+                pending: 'Pending',
+                rejected: 'Rejected'
+            };
+
         $page.find(SELECTORS.metric).each(function () {
             const $metric = $(this);
             const key = String($metric.attr('data-reports-metric') || '');
             const value = resolveMetric(summary, key);
 
             $metric.text(value === null ? '—' : formatValue(value));
+        });
+
+        $page.find('[data-reports-summary-card]').each(function () {
+            const $card = $(this);
+            const key = String(
+                $card.attr('data-reports-summary-card') || ''
+            );
+
+            $card.toggle(!(userActivity && key === 'rejected'));
+
+            const label = labels[key];
+
+            if (label) {
+                $card.find('[data-reports-metric-label]').text(label);
+            }
         });
     }
 

@@ -7,6 +7,7 @@ $baseUrl = rtrim((string) ($baseUrl ?? ''), '/');
 $reportTypes = [
     'bookings' => 'Booking Reports',
     'resource_utilization' => 'Resource Utilization',
+    'user_activity' => 'User Activity',
     'approvals' => 'Approval Reports',
     'peak_hours' => 'Peak-Hour Reports',
 ];
@@ -27,7 +28,7 @@ $escape = static fn (mixed $value): string => htmlspecialchars(
         <div>
             <h1 class="h3 mb-1">Reports</h1>
             <p class="text-muted mb-0">
-                Review booking activity, resource utilization, approvals, and peak-hour usage.
+                Review bookings, resource utilization, user activity, approvals, and peak-hour usage.
             </p>
         </div>
 
@@ -198,10 +199,16 @@ $escape = static fn (mixed $value): string => htmlspecialchars(
             ?>
 
             <?php foreach ($summaryCards as $card): ?>
-                <div class="col-12 col-sm-6 col-xl-3">
+                <div
+                    class="col-12 col-sm-6 col-xl-3"
+                    data-reports-summary-card="<?= $escape($card['key']) ?>"
+                >
                     <div class="card h-100 shadow-sm">
                         <div class="card-body">
-                            <p class="text-muted small mb-2">
+                            <p
+                                class="text-muted small mb-2"
+                                data-reports-metric-label="<?= $escape($card['key']) ?>"
+                            >
                                 <?= $escape($card['label']) ?>
                             </p>
                             <p
