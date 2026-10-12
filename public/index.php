@@ -111,6 +111,12 @@ use App\Policies\ReportPolicy;
 use App\Repositories\ReportRepository;
 use App\Services\ReportService;
 
+use App\Services\ExcelReportExporter;
+use App\Services\ExportService;
+use App\Services\PdfReportExporter;
+use App\Services\ReportExporterFactory;
+use App\Support\ExportStorage;
+
 require dirname(__DIR__) . '/vendor/autoload.php';
 
 $app = Application::getInstance();
@@ -535,10 +541,26 @@ $reportRepository = new ReportRepository();
 $reportService = new ReportService($reportRepository);
 $reportPolicy = new ReportPolicy($authorizationService);
 
+$exportStorage = new ExportStorage(
+    dirname(__DIR__) . '/storage/exports'
+);
+
+$reportExporterFactory = new ReportExporterFactory([
+    new ExcelReportExporter(),
+    new PdfReportExporter(),
+]);
+
+$exportService = new ExportService(
+    $reportService,
+    $reportExporterFactory,
+    $exportStorage
+);
+
 $reportController = new ReportController(
     $request,
     $reportService,
-    $reportPolicy
+    $reportPolicy,
+    exportService: $exportService
 );
 
 /*

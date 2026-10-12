@@ -640,4 +640,16 @@ return static function (
         [$reportController, 'index'],
         [$authMiddleware]
     );
+
+    $router->get(
+        '/api/reports/export/excel',
+        [$reportController, 'exportExcel'],
+        [$authMiddleware]
+    );
+
+    $router->get(
+        '/api/reports/export/pdf',
+        [$reportController, 'exportPdf'],
+        [$authMiddleware]
+    );
 };

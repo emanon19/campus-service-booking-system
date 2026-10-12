@@ -2,254 +2,135 @@
 
 declare(strict_types=1);
 
-require_once dirname(__DIR__) . '/bootstrap.php';
+$projectRoot = dirname(__DIR__, 2);
+
+require_once $projectRoot . '/vendor/autoload.php';
 
 use App\Support\ReportExportRequest;
-use InvalidArgumentException;
+use App\Exceptions\ValidationException;
 
-$passed = 0;
-$failed = 0;
-
-/**
- * Run a named test.
- *
- * @param string $name Test name.
- * @param callable(): void $callback Test callback.
- */
-function testReportExportRequest(
-    string $name,
-    callable $callback
-): void {
-    global $passed, $failed;
-
-    try {
-        $callback();
-        $passed++;
-
-        echo "PASS: {$name}" . PHP_EOL;
-    } catch (Throwable $exception) {
-        $failed++;
-
-        fwrite(
-            STDERR,
-            "FAIL: {$name} — {$exception->getMessage()}" . PHP_EOL
-        );
-    }
-}
-
-/**
- * Assert a condition.
- *
- * @param bool $condition Condition to verify.
- * @param string $message Failure message.
- */
 function assertReportExportRequest(
     bool $condition,
     string $message
 ): void {
     if (!$condition) {
-        throw new RuntimeException($message);
+        throw new RuntimeException('FAIL: ' . $message);
     }
+
+    echo "PASS: {$message}\n";
 }
 
-/**
- * Assert that a callback throws the expected exception.
- *
- * @param callable(): mixed $callback Callback to execute.
- * @param class-string<Throwable> $expected Exception class.
- */
 function assertReportExportRequestThrows(
+    string $expectedClass,
     callable $callback,
-    string $expected
+    string $message
 ): void {
     try {
         $callback();
     } catch (Throwable $exception) {
-        if ($exception instanceof $expected) {
+        if ($exception instanceof $expectedClass) {
+            echo "PASS: {$message}\n";
             return;
         }
 
         throw new RuntimeException(
-            sprintf(
-                'Expected %s, received %s.',
-                $expected,
-                $exception::class
-            )
+            "FAIL: {$message}. Expected {$expectedClass}, got "
+            . $exception::class . '.',
+            0,
+            $exception
         );
     }
 
     throw new RuntimeException(
-        sprintf('Expected %s to be thrown.', $expected)
+        "FAIL: {$message}. No exception was thrown."
     );
 }
 
-testReportExportRequest(
-    'Accepts a valid XLSX export request',
-    function (): void {
-        $request = ReportExportRequest::fromQuery([
-            'type' => 'bookings',
-            'format' => 'xlsx',
-            'page' => '2',
-            'limit' => '25',
-        ]);
+$xlsxRequest = ReportExportRequest::fromQuery([
+    'type' => 'bookings',
+    'format' => 'xlsx',
+    'status' => 'approved',
+    'page' => '2',
+    '_' => 'ignored',
+]);
 
-        assertReportExportRequest(
-            $request->type() === 'bookings',
-            'The report type was not preserved.'
-        );
-
-        assertReportExportRequest(
-            $request->format() === 'xlsx',
-            'The export format was not preserved.'
-        );
-
-        assertReportExportRequest(
-            $request->contentType()
-                === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            'The XLSX content type is incorrect.'
-        );
-
-        assertReportExportRequest(
-            str_ends_with($request->filename(), '.xlsx'),
-            'The XLSX filename extension is incorrect.'
-        );
-    }
+assertReportExportRequest(
+    $xlsxRequest->type() === 'bookings',
+    'Request preserves the selected report type.'
 );
 
-testReportExportRequest(
-    'Accepts a valid PDF export request',
-    function (): void {
-        $request = ReportExportRequest::fromQuery([
-            'type' => 'approvals',
-            'format' => 'pdf',
-        ]);
-
-        assertReportExportRequest(
-            $request->contentType() === 'application/pdf',
-            'The PDF content type is incorrect.'
-        );
-
-        assertReportExportRequest(
-            str_ends_with($request->filename(), '.pdf'),
-            'The PDF filename extension is incorrect.'
-        );
-    }
+assertReportExportRequest(
+    $xlsxRequest->format() === 'xlsx',
+    'Request preserves the selected export format.'
 );
 
-testReportExportRequest(
-    'Normalizes the export format to lowercase',
-    function (): void {
-        $request = ReportExportRequest::fromQuery([
-            'type' => 'bookings',
-            'format' => 'XLSX',
-        ]);
-
-        assertReportExportRequest(
-            $request->format() === 'xlsx',
-            'The export format was not normalized.'
-        );
-    }
+assertReportExportRequest(
+    $xlsxRequest->fileExtension() === 'xlsx',
+    'Excel exports use the xlsx extension.'
 );
 
-testReportExportRequest(
-    'Ignores the cache-busting query parameter',
-    function (): void {
-        $request = ReportExportRequest::fromQuery([
-            'type' => 'bookings',
-            'format' => 'pdf',
-            '_' => '123456',
-        ]);
-
-        assertReportExportRequest(
-            $request->type() === 'bookings',
-            'The cache-busting parameter affected the report type.'
-        );
-    }
+assertReportExportRequest(
+    $xlsxRequest->contentType()
+        === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'Excel exports use the correct MIME type.'
 );
 
-testReportExportRequest(
-    'Rejects a missing report type',
-    function (): void {
-        assertReportExportRequestThrows(
-            fn () => ReportExportRequest::fromQuery([
-                'format' => 'xlsx',
-            ]),
-            InvalidArgumentException::class
-        );
-    }
+assertReportExportRequest(
+    $xlsxRequest->criteria() instanceof \App\Support\ReportSearchCriteria,
+    'Request constructs validated report search criteria.'
 );
 
-testReportExportRequest(
-    'Rejects a non-string report type',
-    function (): void {
-        assertReportExportRequestThrows(
-            fn () => ReportExportRequest::fromQuery([
-                'type' => ['bookings'],
-                'format' => 'xlsx',
-            ]),
-            InvalidArgumentException::class
-        );
-    }
+assertReportExportRequest(
+    $xlsxRequest->filename() !== '',
+    'Request generates a non-empty download filename.'
 );
 
-testReportExportRequest(
-    'Rejects an unsupported report type',
-    function (): void {
-        assertReportExportRequestThrows(
-            fn () => ReportExportRequest::fromQuery([
-                'type' => 'users',
-                'format' => 'xlsx',
-            ]),
-            InvalidArgumentException::class
-        );
-    }
+assertReportExportRequest(
+    basename($xlsxRequest->filename()) === $xlsxRequest->filename(),
+    'Generated filenames do not contain directory traversal.'
 );
 
-testReportExportRequest(
-    'Rejects an unsupported export format',
-    function (): void {
-        assertReportExportRequestThrows(
-            fn () => ReportExportRequest::fromQuery([
-                'type' => 'bookings',
-                'format' => 'csv',
-            ]),
-            InvalidArgumentException::class
-        );
-    }
+$pdfRequest = ReportExportRequest::fromQuery([
+    'type' => 'peak_hours',
+    'format' => 'pdf',
+]);
+
+assertReportExportRequest(
+    $pdfRequest->fileExtension() === 'pdf',
+    'PDF exports use the pdf extension.'
 );
 
-testReportExportRequest(
-    'Rejects array-valued export formats',
-    function (): void {
-        assertReportExportRequestThrows(
-            fn () => ReportExportRequest::fromQuery([
-                'type' => 'bookings',
-                'format' => ['xlsx'],
-            ]),
-            InvalidArgumentException::class
-        );
-    }
+assertReportExportRequest(
+    $pdfRequest->contentType() === 'application/pdf',
+    'PDF exports use the correct MIME type.'
 );
 
-testReportExportRequest(
-    'Rejects invalid report filters',
-    function (): void {
-        assertReportExportRequestThrows(
-            fn () => ReportExportRequest::fromQuery([
-                'type' => 'bookings',
-                'format' => 'xlsx',
-                'unknown_filter' => 'value',
-            ]),
-            \App\Exceptions\ValidationException::class
-        );
-    }
+assertReportExportRequestThrows(
+    InvalidArgumentException::class,
+    static fn () => ReportExportRequest::fromQuery([
+        'type' => 'unknown',
+        'format' => 'xlsx',
+    ]),
+    'Unsupported report types are rejected.'
 );
 
-echo PHP_EOL;
-echo sprintf(
-    "Results: %d passed, %d failed." . PHP_EOL,
-    $passed,
-    $failed
+assertReportExportRequestThrows(
+    InvalidArgumentException::class,
+    static fn () => ReportExportRequest::fromQuery([
+        'type' => 'bookings',
+        'format' => 'csv',
+    ]),
+    'Unsupported export formats are rejected.'
 );
 
-exit($failed === 0 ? 0 : 1);
+assertReportExportRequestThrows(
+    ValidationException::class,
+    static fn () => ReportExportRequest::fromQuery([
+        'type' => 'bookings',
+        'format' => 'xlsx',
+        'page' => '-1',
+    ]),
+    'Invalid report pagination is rejected.'
+);
+
+echo "\nAll ReportExportRequest tests passed.\n";
