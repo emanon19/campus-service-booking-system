@@ -30,6 +30,8 @@ use App\Services\AuthorizationService;
 use App\Repositories\BookingRepository;
 use App\Repositories\PolicyRepository;
 
+use App\Repositories\ResourceRepository;
+
 function authorizationSecurityAuditAssert(
     bool $condition,
     string $message
@@ -127,7 +129,8 @@ $bookingPolicy = new BookingPolicy(
 );
 
 $resourcePolicy = new ResourcePolicy(
-    $authorizationService
+    $authorizationService,
+    new ResourceRepository()
 );
 
 $adminPolicy = new AdminPolicy(

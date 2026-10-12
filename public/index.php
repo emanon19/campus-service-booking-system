@@ -601,7 +601,8 @@ $registerApiRoutes(
     $roleController,
     $authMiddleware,
     $csrfMiddleware,
-    $reportController
+    $reportController,
+    $authorizationService
 );
 
 $response = $router->dispatch($request);

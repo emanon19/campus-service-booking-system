@@ -17,6 +17,11 @@ use App\Repositories\RoleRepository;
 use App\Repositories\UserRepository;
 use App\Services\AuthorizationService;
 
+use App\Policies\BookingLimitPolicy;
+use App\Repositories\BookingRepository;
+use App\Repositories\PolicyRepository;
+use App\Repositories\ResourceRepository;
+
 function authorizationPrivilegeEscalationAssert(
     bool $condition,
     string $message
@@ -61,21 +66,24 @@ $authorizationService = new AuthorizationService(
     $permissionRepository
 );
 
-$userPolicy = new UserPolicy(
-    $authorizationService
+$userPolicy = new UserPolicy($authorizationService);
+
+$bookingLimitPolicy = new BookingLimitPolicy(
+    new PolicyRepository(),
+    new BookingRepository()
 );
 
 $bookingPolicy = new BookingPolicy(
-    $authorizationService
+    $authorizationService,
+    $bookingLimitPolicy
 );
 
 $resourcePolicy = new ResourcePolicy(
-    $authorizationService
+    $authorizationService,
+    new ResourceRepository()
 );
 
-$adminPolicy = new AdminPolicy(
-    $authorizationService
-);
+$adminPolicy = new AdminPolicy($authorizationService);
 
 $previousUserId = Session::get(
     'auth.user_id'
