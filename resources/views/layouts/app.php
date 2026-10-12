@@ -47,6 +47,7 @@ $escape = static fn (string $value): string => htmlspecialchars(
     >
     <link rel="stylesheet" href="<?= $escape($baseUrl . '/assets/css/app.css') ?>">
     <link rel="stylesheet" href="<?= $escape($baseUrl . '/assets/css/components.css') ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/assets/css/theme.css">
     <link rel="stylesheet" href="<?= $escape($baseUrl . '/assets/css/notifications.css') ?>">
 
     <?php foreach ($styles as $style): ?>

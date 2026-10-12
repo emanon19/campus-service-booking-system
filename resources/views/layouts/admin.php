@@ -1,75 +1,163 @@
-<!doctype html>
+<?php
 
+declare(strict_types=1);
+
+/** @var string $title */
+/** @var string $baseUrl */
+/** @var string $content */
+/** @var array<int, string> $styles */
+/** @var array<int, string> $scripts */
+
+$baseUrl = rtrim((string) ($baseUrl ?? ''), '/');
+$title = (string) ($title ?? 'Administration');
+$content = (string) ($content ?? '');
+$styles = is_array($styles ?? null) ? $styles : [];
+$scripts = is_array($scripts ?? null) ? $scripts : [];
+
+$escape = static fn (string $value): string => htmlspecialchars(
+    $value,
+    ENT_QUOTES,
+    'UTF-8'
+);
+?>
+
+<!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="utf-8">
+    <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="csrf-token" content="<?= htmlspecialchars($csrfToken ?? '', ENT_QUOTES, 'UTF-8') ?>">
-    <title><?= htmlspecialchars($title ?? 'Administration', ENT_QUOTES, 'UTF-8') ?></title>
-    <link
-        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
-        rel="stylesheet"
-    >
-    <link
-        href="<?= htmlspecialchars(rtrim($baseUrl ?? '', '/') . '/assets/css/app.css', ENT_QUOTES, 'UTF-8') ?>"
-        rel="stylesheet"
-    >
-</head>
-<body>
-    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
-        <div class="container-fluid">
-            <a class="navbar-brand" href="<?= htmlspecialchars(rtrim($baseUrl ?? '', '/') . '/dashboard', ENT_QUOTES, 'UTF-8') ?>">
-                Campus Booking
-            </a>
+    <meta name="theme-color" content="#faf7f2">
 
-        <button
-            class="navbar-toggler"
-            type="button"
-            data-bs-toggle="collapse"
-            data-bs-target="#adminNavigation"
-            aria-controls="adminNavigation"
-            aria-expanded="false"
-            aria-label="Toggle navigation"
+    <title><?= $escape($title) ?> · Campus Booking</title>
+
+    <link
+        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css"
+        rel="stylesheet"
+    >
+
+    <link
+        rel="stylesheet"
+        href="<?= $escape($baseUrl) ?>/assets/css/app.css"
+    >
+
+    <link
+        rel="stylesheet"
+        href="<?= $escape($baseUrl) ?>/assets/css/components.css"
+    >
+
+    <link
+        rel="stylesheet"
+        href="<?= $escape($baseUrl) ?>/assets/css/theme.css"
+    >
+
+    <?php foreach ($styles as $style): ?>
+        <link
+            rel="stylesheet"
+            href="<?= $escape($baseUrl . '/' . ltrim($style, '/')) ?>"
         >
-            <span class="navbar-toggler-icon"></span>
-        </button>
+    <?php endforeach; ?>
+</head>
 
-        <div class="collapse navbar-collapse" id="adminNavigation">
-            <ul class="navbar-nav me-auto">
-                <li class="nav-item">
-                    <a class="nav-link" href="<?= htmlspecialchars(rtrim($baseUrl ?? '', '/') . '/admin/users', ENT_QUOTES, 'UTF-8') ?>">Users</a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link" href="<?= htmlspecialchars(rtrim($baseUrl ?? '', '/') . '/admin/roles', ENT_QUOTES, 'UTF-8') ?>">Roles</a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link" href="<?= htmlspecialchars(rtrim($baseUrl ?? '', '/') . '/admin/policies', ENT_QUOTES, 'UTF-8') ?>">Policies</a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link" href="<?= htmlspecialchars(rtrim($baseUrl ?? '', '/') . '/admin/audit-logs', ENT_QUOTES, 'UTF-8') ?>">Audit Logs</a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link" href="<?= htmlspecialchars(rtrim($baseUrl ?? '', '/') . '/time-slots', ENT_QUOTES, 'UTF-8') ?>">Time Slots</a>
-                </li>
-            </ul>
+<body>
+    <header class="app-header">
+        <nav class="navbar navbar-expand-lg border-bottom" aria-label="Administration navigation">
+            <div class="container-fluid app-content">
+                <a class="navbar-brand fw-semibold" href="<?= $escape($baseUrl . '/dashboard') ?>">
+                    Campus Booking
+                    <span class="badge rounded-pill text-bg-light">Admin</span>
+                </a>
 
-            <a
-                class="btn btn-outline-light btn-sm"
-                href="<?= htmlspecialchars(rtrim($baseUrl ?? '', '/') . '/dashboard', ENT_QUOTES, 'UTF-8') ?>"
-            >Dashboard</a>
+                <button
+                    class="navbar-toggler"
+                    type="button"
+                    data-bs-toggle="collapse"
+                    data-bs-target="#adminNavigation"
+                    aria-controls="adminNavigation"
+                    aria-expanded="false"
+                    aria-label="Toggle administration navigation"
+                >
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+
+                <div class="collapse navbar-collapse" id="adminNavigation">
+                    <ul class="navbar-nav me-auto">
+                        <li class="nav-item">
+                            <a class="nav-link" href="<?= $escape($baseUrl . '/dashboard') ?>">
+                                Dashboard
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="<?= $escape($baseUrl . '/admin/users') ?>">
+                                Users
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="<?= $escape($baseUrl . '/admin/roles') ?>">
+                                Roles
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="<?= $escape($baseUrl . '/admin/policies') ?>">
+                                Policies
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="<?= $escape($baseUrl . '/admin/audit-logs') ?>">
+                                Audit logs
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="<?= $escape($baseUrl . '/time-slots') ?>">
+                                Time slots
+                            </a>
+                        </li>
+                    </ul>
+
+                    <a class="btn btn-outline-secondary" href="<?= $escape($baseUrl . '/') ?>">
+                        Back to site
+                    </a>
+                </div>
+            </div>
+        </nav>
+    </header>
+
+    <main class="container-fluid app-content py-4">
+        <?= $content ?>
+    </main>
+
+    <footer class="app-footer border-top mt-auto py-3">
+        <div class="app-content small">
+            Campus Service Booking System
         </div>
-    </div>
-</nav>
+    </footer>
 
-<main class="container-fluid py-3">
-    <?= $content ?? '' ?>
-</main>
+    <script>
+        window.App = window.App || {};
+        window.App.Config = window.App.Config || {};
+        window.App.Config.baseUrl =
+            <?= json_encode($baseUrl, JSON_THROW_ON_ERROR) ?>;
+    </script>
 
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script
+        src="<?= $escape($baseUrl) ?>/assets/js/vendor/jquery-4.0.0.min.js"
+    ></script>
 
-<?php foreach (($scripts ?? []) as $script): ?>
-    <script src="<?= htmlspecialchars(rtrim($baseUrl ?? '', '/') . '/' . ltrim($script, '/'), ENT_QUOTES, 'UTF-8') ?>"></script>
-<?php endforeach; ?>
+    <script
+        src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"
+    ></script>
 
+    <script src="<?= $escape($baseUrl) ?>/assets/js/app.js"></script>
+
+    <script src="<?= $escape($baseUrl) ?>/assets/js/core/csrf.js"></script>
+
+    <script src="<?= $escape($baseUrl) ?>/assets/js/core/ajax.js"></script>
+
+    <script src="<?= $escape($baseUrl) ?>/assets/js/core/response.js"></script>
+
+    <?php foreach ($scripts as $script): ?>
+        <script
+            src="<?= $escape($baseUrl . '/' . ltrim($script, '/')) ?>"
+        ></script>
+    <?php endforeach; ?>
 </body>
 </html>
