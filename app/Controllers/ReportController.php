@@ -6,7 +6,6 @@ namespace App\Controllers;
 
 use App\Core\Request;
 use App\Core\Response;
-use App\Core\Result;
 use App\Core\Session;
 use App\Policies\AuthorizationContext;
 use App\Policies\ReportPolicy;
@@ -22,6 +21,7 @@ final class ReportController extends Controller
     private const REPORT_TYPES = [
         'bookings',
         'resource_utilization',
+        'user_activity',
         'approvals',
         'peak_hours',
     ];

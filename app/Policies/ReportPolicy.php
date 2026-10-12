@@ -12,6 +12,7 @@ final class ReportPolicy extends AbstractPolicy
     private const REPORT_TYPES = [
         'bookings',
         'resource_utilization',
+        'user_activity',
         'approvals',
         'peak_hours',
     ];
@@ -23,9 +24,6 @@ final class ReportPolicy extends AbstractPolicy
 
     /**
      * Determine whether the user may view or export a report.
-     *
-     * Expected attributes:
-     * - report_type: One of the supported report types.
      *
      * @param AuthorizationContext $context Authorization context.
      * @return bool Whether the operation is authorized.
