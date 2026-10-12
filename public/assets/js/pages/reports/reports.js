@@ -66,15 +66,62 @@
         approved: [
             'approved',
             'approved_bookings',
-            'approved_approvals',
-            'unique_users'
+            'approved_approvals'
         ],
         pending: [
             'pending',
             'pending_bookings',
-            'pending_approvals',
-            'unique_actions'
+            'pending_approvals'
         ],
+        rejected: [
+            'rejected',
+            'rejected_bookings',
+            'rejected_approvals'
+        ]
+    };
+
+    const REPORT_SUMMARY_CONFIG = {
+        resource_utilization: {
+            labels: {
+                total: 'Total resources',
+                approved: 'Resources with bookings',
+                pending: 'Resources without bookings',
+                rejected: 'Occupied slots'
+            },
+            fields: {
+                total: ['total_resources'],
+                approved: ['resources_with_bookings'],
+                pending: ['resources_without_bookings'],
+                rejected: ['occupied_slots']
+            }
+        },
+        user_activity: {
+            labels: {
+                total: 'Total activities',
+                approved: 'Unique users',
+                pending: 'Unique actions'
+            },
+            fields: {
+                total: ['total_activities'],
+                approved: ['distinct_users'],
+                pending: ['distinct_actions']
+            },
+            hidden: ['rejected']
+        },
+        peak_hours: {
+            labels: {
+                total: 'Total peak slots',
+                approved: 'Occupied peak slots',
+                pending: 'Active peak bookings',
+                rejected: 'Users over weekly limit'
+            },
+            fields: {
+                total: ['total_peak_slots'],
+                approved: ['occupied_peak_slots'],
+                pending: ['active_peak_bookings'],
+                rejected: ['users_over_limit']
+            }
+        }
     };
 
     /**
@@ -500,14 +547,18 @@
     }
 
     /**
-     * Resolve a summary metric from supported top-level or nested fields.
+     * Resolve a summary metric from report-specific or standard fields.
      *
      * @param {Object} summary Report summary data.
      * @param {string} key Metric key.
+     * @param {string} type Report type.
      * @returns {*} Metric value, or null when unavailable.
      */
-    function resolveMetric(summary, key) {
-        const fields = METRIC_FIELDS[key] || [key];
+    function resolveMetric(summary, key, type) {
+        const reportConfig = REPORT_SUMMARY_CONFIG[type] || {};
+        const fields = reportConfig.fields && reportConfig.fields[key]
+            ? reportConfig.fields[key]
+            : METRIC_FIELDS[key] || [key];
 
         for (let index = 0; index < fields.length; index += 1) {
             const field = fields[index];
@@ -519,7 +570,19 @@
 
         const nestedStatus = summary.by_status;
 
-        if (nestedStatus && typeof nestedStatus === 'object') {
+        if (Array.isArray(nestedStatus)) {
+            for (let index = 0; index < nestedStatus.length; index += 1) {
+                const entry = nestedStatus[index];
+
+                if (
+                    entry
+                    && String(entry.group_id || '').toLowerCase() === key
+                    && hasScalarValue(entry, 'total_records')
+                ) {
+                    return entry.total_records;
+                }
+            }
+        } else if (nestedStatus && typeof nestedStatus === 'object') {
             for (let index = 0; index < fields.length; index += 1) {
                 const field = fields[index];
 
@@ -554,25 +617,19 @@
      * @param {string} type Selected report type.
      */
     function renderSummary($page, summary, type) {
-        const userActivity = type === 'user_activity';
-
-        const labels = userActivity
-            ? {
-                total: 'Total activities',
-                approved: 'Unique users',
-                pending: 'Unique actions'
-            }
-            : {
-                total: 'Total records',
-                approved: 'Approved',
-                pending: 'Pending',
-                rejected: 'Rejected'
-            };
+        const reportConfig = REPORT_SUMMARY_CONFIG[type] || {};
+        const labels = reportConfig.labels || {
+            total: 'Total records',
+            approved: 'Approved',
+            pending: 'Pending',
+            rejected: 'Rejected'
+        };
+        const hidden = reportConfig.hidden || [];
 
         $page.find(SELECTORS.metric).each(function () {
             const $metric = $(this);
             const key = String($metric.attr('data-reports-metric') || '');
-            const value = resolveMetric(summary, key);
+            const value = resolveMetric(summary, key, type);
 
             $metric.text(value === null ? '—' : formatValue(value));
         });
@@ -583,7 +640,7 @@
                 $card.attr('data-reports-summary-card') || ''
             );
 
-            $card.toggle(!(userActivity && key === 'rejected'));
+            $card.toggle(!hidden.includes(key));
 
             const label = labels[key];
 
