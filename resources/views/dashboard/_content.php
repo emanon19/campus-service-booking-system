@@ -603,6 +603,7 @@ $bookingCardDefinitions = $bookingCardDefinitions[$dashboardRole];
                         ['label' => 'Users', 'url' => '/admin/users'],
                         ['label' => 'Roles', 'url' => '/admin/roles'],
                         ['label' => 'Audit logs', 'url' => '/admin/audit-logs'],
+                        ['label' => 'Reports', 'url' => '/reports'],
                     ] as $link): ?>
                         <a class="dashboard-admin-link" href="<?= $e($baseUrl . $link['url']) ?>">
                             <span><?= $e($link['label']) ?></span>
