@@ -48,3 +48,27 @@ code, pre, .font-monospace, .data-mono { font-family: var(--app-mono-font-family
 hr { border-color: var(--app-border); opacity: 1; }
 @media (max-width: 575.98px) { body { font-size: var(--app-body-font-size-mobile); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
+
+
+/* Consistent resource and time-slot action buttons */
+.resource-action-button {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    box-sizing: border-box;
+    width: 124px;
+    min-width: 124px;
+    height: 40px;
+    padding: 0 12px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    border-radius: 8px;
+    vertical-align: middle;
+}
+
+.resource-action-button:focus-visible {
+    outline: 3px solid rgba(13, 110, 253, 0.3);
+    outline-offset: 2px;
+}

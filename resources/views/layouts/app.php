@@ -16,7 +16,9 @@ declare(strict_types=1);
 $title = $title ?? 'Campus Service Booking System';
 $content = $content ?? '';
 $baseUrl = rtrim((string) ($baseUrl ?? ''), '/');
-$csrfToken = $csrfToken ?? null;
+$csrfToken = is_string($csrfToken ?? null) && $csrfToken !== ''
+    ? $csrfToken
+    : \App\Core\Csrf::token();
 $styles = $styles ?? [];
 $scripts = $scripts ?? [];
 
@@ -92,6 +94,7 @@ $escape = static fn (string $value): string => htmlspecialchars(
     <script src="<?= $escape($baseUrl . '/' . ltrim((string) $script, '/')) ?>"></script>
 <?php endforeach; ?>
 
+<script src="<?= $escape($baseUrl . '/assets/js/components/logout.js') ?>"></script>
 <script src="<?= $escape($baseUrl . '/assets/js/app.js') ?>"></script>
 </body>
 </html>
