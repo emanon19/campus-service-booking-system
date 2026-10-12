@@ -293,7 +293,7 @@
                                 ? `
                                     <button
                                         type="button"
-                                        class="btn btn-outline-warning"
+                                        class="btn btn-outline-warning resource-action-button"
                                         data-time-slot-action="deactivate"
                                         data-time-slot-id="${id}"
                                     >
@@ -303,7 +303,7 @@
                                 : `
                                     <button
                                         type="button"
-                                        class="btn btn-outline-success"
+                                        class="btn btn-outline-success resource-action-button"
                                         data-time-slot-action="activate"
                                         data-time-slot-id="${id}"
                                     >
