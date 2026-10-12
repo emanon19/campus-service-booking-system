@@ -106,7 +106,7 @@ final class LocationService implements ServiceInterface
             $this->policy,
             [
                 'user_id' => $userId,
-                'action' => 'view',
+                'action' => 'list',
                 'resource_type' => 'location',
             ]
         );

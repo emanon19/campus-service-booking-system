@@ -24,6 +24,23 @@ final class LocationPolicy extends AbstractPolicy
     {
         $userId = $context->userId();
 
+        if ($userId <= 0) {
+            return false;
+        }
+
+        if ($context->action() === 'list') {
+            return $this->authorizationService->hasRole(
+                $userId,
+                RoleNames::USER
+            ) || $this->authorizationService->hasRole(
+                $userId,
+                RoleNames::SUPERVISOR
+            ) || $this->authorizationService->hasRole(
+                $userId,
+                RoleNames::ADMIN
+            );
+        }
+
         if (!$this->authorizationService->hasRole(
             $userId,
             RoleNames::ADMIN
