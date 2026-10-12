@@ -1,28 +1,132 @@
-/* Warm editorial theme. Body: Newsreader; display: Fraunces; technical labels: JetBrains Mono. */
-@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT,WONK@9..144,400,20,1;9..144,500,20,1;9..144,600,20,1&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&display=swap');
-:root { --app-font-family: "Newsreader", Georgia, serif; --app-display-font-family: "Fraunces", Georgia, serif; --app-mono-font-family: "JetBrains Mono", monospace; --app-page-bg: #faf7f2; --app-surface: #fffdf9; --app-text: #302e2b; --app-text-muted: #79736c; --app-border: #e8e0d6; --app-border-subtle: #f0e9e0; --app-primary: #b9664d; --app-primary-hover: #9f503a; --app-primary-soft: #f6e9e2; --app-success-text: #35664a; --app-success-bg: #e9f3eb; --app-warning-text: #8b5c22; --app-warning-bg: #fbf0d9; --app-danger-text: #a33f36; --app-danger-bg: #fae9e5; --app-danger: #b64237; --app-focus-ring: 0 0 0 3px rgb(185 102 77 / 22%); --app-danger-focus-ring: 0 0 0 3px rgb(182 66 55 / 18%); --app-notification-hover-bg: #f7f1e9; --app-notification-unread-bg: #fbf0e9; --app-notification-unread-hover-bg: #f6e7dc; }
-body { background: radial-gradient(ellipse at 10% 0%, rgb(242 224 207 / 25%), transparent 32rem), var(--app-page-bg); }
-.navbar { color: var(--app-text); background: rgb(255 253 249 / 94%); border-bottom: 1px solid var(--app-border-subtle); backdrop-filter: blur(12px); }
-.navbar-brand { color: var(--app-text); font-family: var(--app-display-font-family); font-size: 1.35rem; font-weight: 600; letter-spacing: -.035em; } .navbar-brand:hover { color: var(--app-primary); }
-.navbar .nav-link { padding: .55rem .8rem; color: var(--app-text-muted); border-radius: var(--app-radius-pill); transition: background-color var(--app-transition), color var(--app-transition); }
-.navbar .nav-link:hover, .navbar .nav-link:focus, .navbar .nav-link.active { color: var(--app-primary-hover); background: var(--app-primary-soft); }
-.app-main { padding-top: clamp(1.5rem, 3vw, 2.75rem); padding-bottom: 3rem; } .app-main > .container, .app-main > .container-fluid { max-width: var(--app-content-max-width); }
-.page-title, .bookings-page-header h1, .locations-page h1, .resource-types-page h1 { margin-bottom: .45rem; font-family: var(--app-display-font-family); font-weight: 500; letter-spacing: -.035em; }
-.page-subtitle, .page-description { max-width: 68ch; color: var(--app-text-muted); }
-.metric-card, .dashboard-metric, .stat-card { position: relative; height: 100%; overflow: hidden; background: var(--app-surface); border: 1px solid var(--app-border-subtle); border-radius: var(--app-radius-lg); box-shadow: var(--app-shadow-sm); }
-.metric-card::before, .dashboard-metric::before, .stat-card::before { position: absolute; inset: 0 auto 0 0; width: 3px; background: #d7a18c; content: ""; }
-.metric-card .metric-value, .dashboard-metric .metric-value, .stat-card .metric-value { font-family: var(--app-display-font-family); font-size: clamp(1.8rem, 3vw, 2.4rem); line-height: 1.05; }
-.metric-card .metric-label, .dashboard-metric .metric-label, .stat-card .metric-label { color: var(--app-text-muted); font-size: .9rem; }
-.auth-page { display: flex; min-height: 100vh; align-items: center; justify-content: center; padding: clamp(1.25rem, 4vw, 3rem); background: radial-gradient(ellipse at 18% 12%, rgb(235 204 184 / 42%), transparent 34rem), radial-gradient(ellipse at 90% 90%, rgb(226 215 193 / 36%), transparent 30rem), #faf7f2; }
-.auth-shell { display: grid; width: min(100%, 1000px); grid-template-columns: minmax(0, .95fr) minmax(340px, 1fr); overflow: hidden; background: var(--app-surface); border: 1px solid rgb(232 224 214 / 85%); border-radius: 28px; box-shadow: 0 24px 70px rgb(61 45 32 / 10%); }
-.auth-brand { display: flex; min-height: 560px; flex-direction: column; justify-content: space-between; padding: clamp(2rem, 4vw, 3.5rem); color: #fff9f3; background: radial-gradient(ellipse at 80% 10%, rgb(255 239 218 / 28%), transparent 18rem), linear-gradient(150deg, #bd765d, #9f503a); }
-.auth-brand h1, .auth-brand h2, .auth-brand .auth-brand-title { color: #fff9f3; font-family: var(--app-display-font-family); font-weight: 500; letter-spacing: -.04em; }
-.auth-brand-mark { display: inline-flex; width: 3rem; height: 3rem; align-items: center; justify-content: center; color: #fff9f3; border: 1px solid rgb(255 249 243 / 55%); border-radius: 14px; font-family: var(--app-display-font-family); font-size: 1.4rem; }
-.auth-brand p, .auth-brand .text-muted { color: rgb(255 249 243 / 82%) !important; }
-.auth-card { align-self: center; padding: clamp(2rem, 4vw, 3.5rem); background: var(--app-surface); border: 0; border-radius: 0; box-shadow: none; }
-.auth-eyebrow { margin-bottom: .75rem; color: var(--app-primary); font-family: var(--app-mono-font-family); font-size: .72rem; letter-spacing: .09em; text-transform: uppercase; }
-.auth-title { margin-bottom: .65rem; font-family: var(--app-display-font-family); font-size: clamp(2rem, 4vw, 2.75rem); font-weight: 500; letter-spacing: -.045em; } .auth-subtitle { margin-bottom: 2rem; color: var(--app-text-muted); }
-.auth-submit { width: 100%; min-height: 3rem; margin-top: .5rem; color: #fffaf6; background: var(--app-primary); border: 1px solid var(--app-primary); border-radius: var(--app-radius-pill); font-weight: 600; }
-.auth-submit:hover, .auth-submit:focus { color: #fffaf6; background: var(--app-primary-hover); border-color: var(--app-primary-hover); } .auth-card .form-control { min-height: 3rem; }
-@media (max-width: 767.98px) { .auth-page { padding: 1rem; } .auth-shell { width: min(100%, 520px); grid-template-columns: 1fr; border-radius: 22px; } .auth-brand { min-height: auto; gap: 1.5rem; padding: 1.5rem; } .auth-brand .auth-brand-decoration { display: none; } .auth-card { padding: 1.75rem 1.5rem 2rem; } .app-main { padding-top: 1.25rem; } }
-@media (prefers-reduced-motion: reduce) { .navbar .nav-link, .auth-submit { transition: none; } }
+/* Navigation actions use a predictable hit area and remain visible on desktop/mobile. */
+.navbar .navbar-nav {
+    align-items: center;
+    gap: .2rem;
+}
+
+.navbar .nav-item {
+    display: flex;
+    align-items: center;
+}
+
+.navbar #notificationDropdownToggle {
+    position: relative;
+    display: inline-flex;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    align-items: center;
+    justify-content: center;
+    gap: .45rem;
+    padding: .55rem .7rem;
+    color: var(--app-text-muted);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--app-radius-pill);
+    text-decoration: none;
+    line-height: 1;
+}
+
+.navbar #notificationDropdownToggle:hover,
+.navbar #notificationDropdownToggle:focus-visible,
+.navbar #notificationDropdownToggle[aria-expanded="true"] {
+    color: var(--app-primary-hover);
+    background: var(--app-primary-soft);
+    border-color: #ead4c8;
+}
+
+.navbar #notificationDropdownToggle > svg,
+.navbar #notificationDropdownToggle > i,
+.navbar #notificationDropdownToggle .icon {
+    width: 1.2rem;
+    height: 1.2rem;
+    flex: 0 0 auto;
+}
+
+.navbar #notificationUnreadBadge {
+    position: absolute;
+    top: .1rem;
+    right: .05rem;
+    display: inline-flex;
+    min-width: 1.2rem;
+    min-height: 1.2rem;
+    align-items: center;
+    justify-content: center;
+    padding: .15rem .32rem;
+    border: 2px solid var(--app-surface);
+    font-family: var(--app-mono-font-family);
+    font-size: .65rem;
+    line-height: 1;
+}
+
+/* The wrapper anchors the Bootstrap menu; it must not be the popup itself. */
+.navbar .notification-dropdown {
+    position: relative;
+}
+
+/* Let Bootstrap control menu visibility and placement. */
+.navbar .notification-dropdown-menu {
+    z-index: 1080;
+    width: min(23rem, calc(100vw - 2rem));
+    max-width: calc(100vw - 2rem);
+    max-height: min(70vh, 34rem);
+    overflow: hidden;
+    margin-top: .5rem;
+    padding: 0;
+    color: var(--app-text);
+    background: var(--app-surface);
+    border: 1px solid var(--app-border-subtle);
+    border-radius: var(--app-radius-lg);
+    box-shadow: 0 16px 42px rgb(61 45 32 / 14%);
+}
+
+.navbar .dropdown-toggle::after {
+    vertical-align: .15em;
+}
+
+/* Do not override Bootstrap's desktop display:none for the navbar toggler. */
+.navbar .navbar-toggler {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    align-items: center;
+    justify-content: center;
+    border-color: var(--app-border);
+    border-radius: var(--app-radius-md);
+}
+
+.navbar .navbar-toggler:focus {
+    box-shadow: var(--app-focus-ring);
+}
+
+@media (max-width: 991.98px) {
+    .navbar .navbar-nav {
+        align-items: stretch;
+        gap: .25rem;
+        padding-top: .6rem;
+    }
+
+    .navbar .nav-item {
+        justify-content: flex-start;
+    }
+
+    .navbar .navbar-toggler {
+        display: inline-flex;
+    }
+
+    .navbar .notification-dropdown-menu {
+        width: min(23rem, calc(100vw - 2rem));
+    }
+}
+
+@media (max-width: 575.98px) {
+    .navbar .notification-dropdown-menu {
+        position: fixed !important;
+        top: 4.25rem;
+        right: .75rem !important;
+        left: auto !important;
+        width: calc(100vw - 1.5rem);
+        max-width: 26rem;
+        max-height: calc(100vh - 5rem);
+        margin: 0;
+        transform: none !important;
+    }
+}

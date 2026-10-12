@@ -1,19 +1,236 @@
-/* Notification dropdown and notification center. Location styles belong in locations.css. */
-.notification-dropdown, #notificationDropdownContent { width: min(22rem, calc(100vw - 2rem)); max-height: min(70vh, 32rem); overflow: auto; padding: .45rem; color: var(--app-text); background: var(--app-surface); border: 1px solid var(--app-border-subtle); border-radius: var(--app-radius-lg); box-shadow: var(--app-shadow-sm); }
-.notification-dropdown-header { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .75rem .85rem; border-bottom: 1px solid var(--app-border-subtle); }
-.notification-dropdown-title { margin: 0; font-family: var(--app-display-font-family); font-size: 1.15rem; font-weight: 500; }
-.notification-item, .notification-dropdown-item, [data-notification-item] { display: block; padding: .8rem .85rem; color: var(--app-text); border-radius: var(--app-radius-md); text-decoration: none; transition: background-color var(--app-transition); }
-.notification-item:hover, .notification-dropdown-item:hover, [data-notification-item]:hover { color: var(--app-text); background: var(--app-notification-hover-bg); }
-.notification-item.is-unread, .notification-dropdown-item.is-unread, [data-notification-item][data-read="false"], [data-notification-unread="true"] { background: var(--app-notification-unread-bg); }
-.notification-item.is-unread:hover, .notification-dropdown-item.is-unread:hover, [data-notification-item][data-read="false"]:hover, [data-notification-unread="true"]:hover { background: var(--app-notification-unread-hover-bg); }
-.notification-item-title { display: block; margin-bottom: .2rem; font-weight: 600; }
-.notification-item-message { display: block; color: var(--app-text-muted); font-size: .92rem; line-height: 1.4; }
-.notification-item-time { display: block; margin-top: .35rem; color: var(--app-text-muted); font-family: var(--app-mono-font-family); font-size: .7rem; }
-#notificationUnreadBadge { min-width: 1.25rem; padding: .22rem .38rem; color: #fffaf6; background: var(--app-primary); border: 2px solid var(--app-surface); border-radius: var(--app-radius-pill); font-size: .68rem; line-height: 1; }
-.notifications-page { color: var(--app-text); }
-.notifications-page .notification-card { background: var(--app-surface); border: 1px solid var(--app-border-subtle); border-radius: var(--app-radius-lg); box-shadow: var(--app-shadow-sm); }
-.notifications-page .notification-card.is-unread { background: var(--app-notification-unread-bg); border-color: #ead6c8; }
-.notifications-page .notification-card:hover { border-color: var(--app-border); }
-.notification-empty { padding: 2rem 1rem; color: var(--app-text-muted); text-align: center; }
-@media (max-width: 575.98px) { .notification-dropdown, #notificationDropdownContent { width: min(20rem, calc(100vw - 1.5rem)); } }
-@media (prefers-reduced-motion: reduce) { .notification-item, .notification-dropdown-item, [data-notification-item] { transition: none; } }
+/* Notification dropdown and notification center. */
+
+.notification-dropdown {
+    position: relative;
+}
+
+/* The popup itself; never apply these styles to its wrapper or inner content. */
+.notification-dropdown-menu {
+    color: var(--app-text);
+    background: var(--app-surface);
+    border: 1px solid var(--app-border-subtle);
+    border-radius: var(--app-radius-lg);
+    box-shadow: var(--app-shadow-sm);
+}
+
+.notification-dropdown-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    padding: .8rem 1rem;
+    border-bottom: 1px solid var(--app-border-subtle);
+}
+
+.notification-dropdown-title {
+    margin: 0;
+    font-family: var(--app-display-font-family);
+    font-size: 1.15rem;
+    font-weight: 500;
+}
+
+/* Scroll the notification list, not the entire dropdown. */
+.notification-dropdown-content {
+    max-height: min(50vh, 25rem);
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: .35rem;
+    overscroll-behavior: contain;
+}
+
+.notification-dropdown__status {
+    margin: 0;
+    padding: 1.25rem 1rem;
+    color: var(--app-text-muted);
+    font-size: .95rem;
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+
+.notification-dropdown__login {
+    display: block;
+    padding: 0 1rem 1rem;
+    text-align: center;
+}
+
+.notification-dropdown-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    padding: .65rem .85rem;
+    border-top: 1px solid var(--app-border-subtle);
+    font-size: .9rem;
+}
+
+.notification-dropdown-footer .btn {
+    padding: .3rem .4rem;
+    color: var(--app-primary);
+    text-decoration: none;
+}
+
+.notification-dropdown-footer .btn:hover,
+.notification-dropdown-footer .btn:focus-visible {
+    color: var(--app-primary-hover);
+    text-decoration: underline;
+}
+
+.notification-dropdown-footer a {
+    flex: 0 0 auto;
+    color: var(--app-primary);
+    text-decoration: none;
+}
+
+.notification-dropdown-footer a:hover,
+.notification-dropdown-footer a:focus-visible {
+    color: var(--app-primary-hover);
+    text-decoration: underline;
+}
+
+/* Shared notification item styles. */
+.notification-item,
+.notification-dropdown-item,
+[data-notification-item] {
+    display: block;
+    padding: .8rem .85rem;
+    color: var(--app-text);
+    border-radius: var(--app-radius-md);
+    text-decoration: none;
+    overflow-wrap: anywhere;
+    transition: background-color var(--app-transition);
+}
+
+.notification-item + .notification-item {
+    margin-top: .15rem;
+}
+
+.notification-item:hover,
+.notification-dropdown-item:hover,
+[data-notification-item]:hover {
+    color: var(--app-text);
+    background: var(--app-notification-hover-bg);
+}
+
+.notification-item--unread,
+.notification-item.is-unread,
+.notification-dropdown-item.is-unread,
+[data-notification-item][data-read="false"],
+[data-notification-unread="true"] {
+    background: var(--app-notification-unread-bg);
+}
+
+.notification-item--unread:hover,
+.notification-item.is-unread:hover,
+.notification-dropdown-item.is-unread:hover,
+[data-notification-item][data-read="false"]:hover,
+[data-notification-unread="true"]:hover {
+    background: var(--app-notification-unread-hover-bg);
+}
+
+.notification-item__content {
+    min-width: 0;
+}
+
+.notification-item__title,
+.notification-item-title {
+    display: block;
+    margin: 0 0 .25rem;
+    color: var(--app-text);
+    font-size: .98rem;
+    font-weight: 600;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+
+.notification-item__message,
+.notification-item-message {
+    margin: 0;
+    color: var(--app-text-muted);
+    font-size: .92rem;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+
+.notification-item__date,
+.notification-item-time {
+    display: block;
+    margin-top: .4rem;
+    color: var(--app-text-muted);
+    font-family: var(--app-mono-font-family);
+    font-size: .7rem;
+    line-height: 1.4;
+}
+
+.notification-item__action {
+    margin-top: .6rem;
+    font-size: .8rem;
+}
+
+#notificationUnreadBadge {
+    min-width: 1.25rem;
+    padding: .22rem .38rem;
+    color: #fffaf6;
+    background: var(--app-primary);
+    border: 2px solid var(--app-surface);
+    border-radius: var(--app-radius-pill);
+    font-size: .68rem;
+    line-height: 1;
+}
+
+/* Full notifications page. */
+.notifications-page {
+    color: var(--app-text);
+}
+
+.notifications-page .notification-card {
+    background: var(--app-surface);
+    border: 1px solid var(--app-border-subtle);
+    border-radius: var(--app-radius-lg);
+    box-shadow: var(--app-shadow-sm);
+}
+
+.notifications-page .notification-card.is-unread {
+    background: var(--app-notification-unread-bg);
+    border-color: #ead6c8;
+}
+
+.notifications-page .notification-card:hover {
+    border-color: var(--app-border);
+}
+
+.notification-empty {
+    padding: 2rem 1rem;
+    color: var(--app-text-muted);
+    text-align: center;
+}
+
+@media (max-width: 575.98px) {
+    .navbar .notification-dropdown-menu {
+        max-height: calc(100vh - 5rem);
+    }
+
+    .navbar .notification-dropdown-content {
+        max-height: calc(100vh - 12rem);
+    }
+
+    .notification-dropdown-footer {
+        gap: .4rem;
+        padding: .6rem;
+    }
+
+    .notification-dropdown-footer .btn {
+        font-size: .85rem;
+    }
+
+    .notification-item {
+        padding: .7rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .notification-item,
+    .notification-dropdown-item,
+    [data-notification-item] {
+        transition: none;
+    }
+}
