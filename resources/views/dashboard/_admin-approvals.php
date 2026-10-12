@@ -11,24 +11,39 @@ declare(strict_types=1);
 $pendingApprovalItems = is_array(
     $dashboardData['pending_approval_items'] ?? null
 ) ? $dashboardData['pending_approval_items'] : [];
+
+$pendingApprovalItems = array_values(array_filter(
+    $pendingApprovalItems,
+    'is_array'
+));
 ?>
 
-<div class="card border-0 shadow-sm mb-4">
-    <div class="card-header bg-body d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <h2 class="h5 mb-0">System-wide pending approvals</h2>
-        <a
-            class="btn btn-sm btn-outline-primary"
-            href="<?= $e($baseUrl . '/approvals') ?>"
-        >View approvals</a>
+<section class="card dashboard-section mb-4">
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <h2 class="dashboard-section-title">System-wide pending approvals</h2>
+            <p class="small text-body-secondary mb-0 mt-1">
+                Requests waiting for an approval decision.
+            </p>
+        </div>
+        <a class="btn btn-sm btn-primary" href="<?= $e($baseUrl . '/approvals') ?>">
+            View approvals
+            <?php if ($pendingApprovalItems !== []): ?>
+                <span class="badge text-bg-light ms-1"><?= $e(count($pendingApprovalItems)) ?></span>
+            <?php endif; ?>
+        </a>
     </div>
 
     <div class="card-body p-0">
         <div data-dashboard-approval-table="admin-pending">
             <?php if ($pendingApprovalItems === []): ?>
-                <div
-                    class="text-center text-body-secondary py-4"
-                    data-dashboard-empty
-                >No pending bookings require approval.</div>
+                <div class="dashboard-empty" data-dashboard-empty>
+                    <span class="dashboard-empty-icon" aria-hidden="true">✓</span>
+                    <p class="mb-1 fw-semibold">You're all caught up</p>
+                    <p class="mb-0 text-body-secondary small">
+                        No pending bookings require approval.
+                    </p>
+                </div>
             <?php else: ?>
                 <div class="table-responsive">
                     <table class="table table-hover align-middle mb-0">
@@ -44,29 +59,33 @@ $pendingApprovalItems = is_array(
                         </thead>
                         <tbody data-dashboard-approval-rows>
                             <?php foreach ($pendingApprovalItems as $item): ?>
-                                <?php if (!is_array($item)) {
-                                    continue;
-                                } ?>
                                 <?php
                                 $start = $formatTime($item['start_time'] ?? null);
                                 $end = $formatTime($item['end_time'] ?? null);
-                                $time = $start !== '' && $end !== ''
-                                    ? $start . ' – ' . $end
-                                    : ($start !== '' ? $start : ($end !== '' ? $end : '—'));
+
+                                if ($start !== '' && $end !== '') {
+                                    $time = $start . ' – ' . $end;
+                                } else {
+                                    $time = $start !== '' ? $start : $end;
+                                }
 
                                 $status = (string) ($item['approval_status'] ?? 'unknown');
                                 ?>
                                 <tr data-approval-id="<?= $e($item['approval_id'] ?? '') ?>">
                                     <td><?= $e($item['requester_name'] ?? 'Unknown user') ?></td>
-                                    <td><?= $e($item['resource_name'] ?? 'Unknown resource') ?></td>
-                                    <td><?= $e($formatDate($item['slot_date'] ?? null)) ?></td>
-                                    <td><?= $e($time) ?></td>
+                                    <td>
+                                        <span class="fw-semibold">
+                                            <?= $e($item['resource_name'] ?? 'Unknown resource') ?>
+                                        </span>
+                                    </td>
+                                    <td class="text-nowrap"><?= $e($formatDate($item['slot_date'] ?? null)) ?></td>
+                                    <td class="text-nowrap"><?= $e($time !== '' ? $time : '—') ?></td>
                                     <td>
                                         <span class="badge <?= $e($statusClass($status)) ?>">
                                             <?= $e(ucfirst($status)) ?>
                                         </span>
                                     </td>
-                                    <td><?= $e($item['purpose'] ?? '—') ?></td>
+                                    <td class="dashboard-purpose"><?= $e($item['purpose'] ?? '—') ?></td>
                                 </tr>
                             <?php endforeach; ?>
                         </tbody>
@@ -75,4 +94,4 @@ $pendingApprovalItems = is_array(
             <?php endif; ?>
         </div>
     </div>
-</div>
+</section>

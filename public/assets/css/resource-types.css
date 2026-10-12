@@ -11,3 +11,24 @@
 .resource-types-page .form-control, .resource-types-page .form-select { color: var(--app-text); background: var(--app-surface); border-color: var(--app-border); border-radius: var(--app-radius-md); }
 .resource-types-page .form-control:focus, .resource-types-page .form-select:focus { border-color: var(--app-primary); box-shadow: var(--app-focus-ring); }
 @media (max-width: 767.98px) { .resource-types-toolbar { align-items: stretch; flex-direction: column; } .resource-type-description { max-width: 190px; } .resource-type-actions { flex-wrap: wrap; } }
+
+.resource-type-badge {
+    min-height: 1.75rem;
+    justify-content: center;
+    line-height: 1.15;
+    white-space: nowrap;
+}
+.resource-type-actions {
+    flex-wrap: nowrap;
+}
+.resource-type-actions .btn {
+    min-width: 5.25rem;
+    min-height: 2.25rem;
+    padding: .45rem .75rem;
+    text-align: center;
+}
+@media (max-width: 767.98px) {
+    .resource-type-actions {
+        flex-wrap: wrap;
+    }
+}

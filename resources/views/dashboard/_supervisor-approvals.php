@@ -16,6 +16,16 @@ $recentApprovalDecisions = is_array(
     $dashboardData['recent_approval_decisions'] ?? null
 ) ? $dashboardData['recent_approval_decisions'] : [];
 
+$pendingApprovalItems = array_values(array_filter(
+    $pendingApprovalItems,
+    'is_array'
+));
+
+$recentApprovalDecisions = array_values(array_filter(
+    $recentApprovalDecisions,
+    'is_array'
+));
+
 $renderApprovalTable = static function (
     array $items,
     string $tableName,
@@ -24,12 +34,16 @@ $renderApprovalTable = static function (
     echo '<div data-dashboard-approval-table="' . $e($tableName) . '">';
 
     if ($items === []) {
-        echo '<div class="text-center text-body-secondary py-4"'
-            . ' data-dashboard-empty>'
+        echo '<div class="dashboard-empty" data-dashboard-empty>';
+        echo '<span class="dashboard-empty-icon" aria-hidden="true">✓</span>';
+        echo '<p class="mb-1 fw-semibold">'
+            . ($showDecision ? 'No recent decisions' : 'No pending approvals')
+            . '</p>';
+        echo '<p class="mb-0 text-body-secondary small">'
             . ($showDecision
-                ? 'No recent approval decisions.'
-                : 'No pending bookings require your approval.')
-            . '</div></div>';
+                ? 'Your recent approval decisions will appear here.'
+                : 'There are no bookings waiting for your approval.')
+            . '</p></div></div>';
 
         return;
     }
@@ -52,51 +66,46 @@ $renderApprovalTable = static function (
     echo '</tr></thead><tbody data-dashboard-approval-rows>';
 
     foreach ($items as $item) {
-        if (!is_array($item)) {
-            continue;
-        }
-
-        $status = (string) (
-            $item['approval_status'] ?? 'unknown'
-        );
-
+        $status = (string) ($item['approval_status'] ?? 'unknown');
         $start = $formatTime($item['start_time'] ?? null);
         $end = $formatTime($item['end_time'] ?? null);
 
-        $time = $start !== '' && $end !== ''
-            ? $start . ' – ' . $end
-            : ($start !== '' ? $start : ($end !== '' ? $end : '—'));
+        if ($start !== '' && $end !== '') {
+            $time = $start . ' – ' . $end;
+        } else {
+            $time = $start !== '' ? $start : $end;
+        }
 
-        echo '<tr data-approval-id="'
-            . $e($item['approval_id'] ?? '')
-            . '">';
-
-        echo '<td>' . $e($item['requester_name'] ?? 'Unknown user')
+        echo '<tr data-approval-id="' . $e($item['approval_id'] ?? '') . '">';
+        echo '<td>' . $e($item['requester_name'] ?? 'Unknown user') . '</td>';
+        echo '<td><span class="fw-semibold">'
+            . $e($item['resource_name'] ?? 'Unknown resource')
+            . '</span></td>';
+        echo '<td class="text-nowrap">'
+            . $e($formatDate($item['slot_date'] ?? null))
             . '</td>';
-        echo '<td>' . $e($item['resource_name'] ?? 'Unknown resource')
-            . '</td>';
-        echo '<td>' . $e($formatDate($item['slot_date'] ?? null))
-            . '</td>';
-        echo '<td>' . $e($time) . '</td>';
-        echo '<td><span class="badge '
-            . $e($statusClass($status))
-            . '">'
+        echo '<td class="text-nowrap">' . $e($time !== '' ? $time : '—') . '</td>';
+        echo '<td><span class="badge ' . $e($statusClass($status)) . '">'
             . $e(ucfirst($status))
             . '</span></td>';
-        echo '<td>' . $e($item['purpose'] ?? '—') . '</td>';
+        echo '<td class="dashboard-purpose">' . $e($item['purpose'] ?? '—') . '</td>';
 
         if ($showDecision) {
             $decisionDate = $item['decided_at']
                 ?? $item['approval_updated_at']
                 ?? null;
 
-            echo '<td>' . $e(
-                is_string($decisionDate) && $decisionDate !== ''
-                    ? $formatDate(substr($decisionDate, 0, 10))
-                    : '—'
-            ) . '</td>';
+            echo '<td class="text-nowrap">'
+                . $e(
+                    is_string($decisionDate) && trim($decisionDate) !== ''
+                        ? $formatDate($decisionDate)
+                        : '—'
+                )
+                . '</td>';
 
-            echo '<td>' . $e($item['approval_comment'] ?? '—') . '</td>';
+            echo '<td class="dashboard-purpose">'
+                . $e($item['approval_comment'] ?? '—')
+                . '</td>';
         }
 
         echo '</tr>';
@@ -106,40 +115,39 @@ $renderApprovalTable = static function (
 };
 ?>
 
-<div class="card border-0 shadow-sm mb-4">
-    <div class="card-header bg-body d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <h2 class="h5 mb-0">Pending approvals</h2>
-        <a
-            class="btn btn-sm btn-primary"
-            href="<?= $e($baseUrl . '/approvals') ?>"
-        >Manage approvals</a>
+<section class="card dashboard-section mb-4">
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <h2 class="dashboard-section-title">Pending approvals</h2>
+            <p class="small text-body-secondary mb-0 mt-1">
+                Review requests assigned to you.
+            </p>
+        </div>
+        <a class="btn btn-sm btn-primary" href="<?= $e($baseUrl . '/approvals') ?>">
+            Manage approvals
+            <?php if ($pendingApprovalItems !== []): ?>
+                <span class="badge text-bg-light ms-1"><?= $e(count($pendingApprovalItems)) ?></span>
+            <?php endif; ?>
+        </a>
     </div>
     <div class="card-body p-0">
-        <?php
-        $renderApprovalTable(
-            $pendingApprovalItems,
-            'pending',
-            false
-        );
-        ?>
+        <?php $renderApprovalTable($pendingApprovalItems, 'pending', false); ?>
     </div>
-</div>
+</section>
 
-<div class="card border-0 shadow-sm mb-4">
-    <div class="card-header bg-body d-flex justify-content-between align-items-center">
-        <h2 class="h5 mb-0">Recent approval decisions</h2>
-        <a
-            class="btn btn-sm btn-outline-primary"
-            href="<?= $e($baseUrl . '/approvals') ?>"
-        >View all approvals</a>
+<section class="card dashboard-section mb-4">
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <h2 class="dashboard-section-title">Recent approval decisions</h2>
+            <p class="small text-body-secondary mb-0 mt-1">
+                A record of your recent approval activity.
+            </p>
+        </div>
+        <a class="btn btn-sm btn-outline-primary" href="<?= $e($baseUrl . '/approvals') ?>">
+            View all approvals
+        </a>
     </div>
     <div class="card-body p-0">
-        <?php
-        $renderApprovalTable(
-            $recentApprovalDecisions,
-            'recent-decisions',
-            true
-        );
-        ?>
+        <?php $renderApprovalTable($recentApprovalDecisions, 'recent-decisions', true); ?>
     </div>
-</div>
+</section>

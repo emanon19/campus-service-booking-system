@@ -16,6 +16,7 @@
         listRequestId: 0,
         countRequestId: 0,
         dropdownRequestId: 0,
+        initialized: false,
         sessionExpired: false,
     };
 
@@ -30,6 +31,7 @@
         refresh: '[data-notifications-refresh]',
         markAll: '[data-notifications-mark-all]',
         pageUnreadCount: '[data-notifications-unread-total]',
+        dropdown: '.notification-dropdown',
         dropdownToggle: '#notificationDropdownToggle',
         dropdownContent: '#notificationDropdownContent',
         unreadBadge: '#notificationUnreadBadge',
@@ -152,14 +154,13 @@
             options || {}
         );
 
+        const method = String(settings.method).toUpperCase();
         const headers = new Headers(settings.headers || {});
 
         headers.set('Accept', 'application/json');
         headers.set('X-Requested-With', 'XMLHttpRequest');
 
-        if (!['GET', 'HEAD', 'OPTIONS'].includes(
-            String(settings.method).toUpperCase()
-        )) {
+        if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
             const token = getCsrfToken();
 
             if (token) {
@@ -167,6 +168,7 @@
             }
         }
 
+        settings.method = method;
         settings.headers = headers;
 
         let response;
@@ -220,6 +222,7 @@
         container.replaceChildren();
         container.hidden = true;
         container.classList.add('d-none');
+        container.removeAttribute('role');
     }
 
     function setVisible(element, visible) {
@@ -393,7 +396,7 @@
 
         item.appendChild(content);
 
-        if (showReadAction && !read && id != null) {
+        if (showReadAction && !read && id != null && String(id) !== '') {
             const action = document.createElement('button');
             action.type = 'button';
             action.className = 'btn btn-sm btn-outline-secondary notification-item__action';
@@ -523,7 +526,6 @@
         setVisible(empty, false);
 
         if (refresh) {
-            refresh.disabled = false;
             refresh.setAttribute('aria-busy', 'true');
         }
 
@@ -544,10 +546,6 @@
             renderItems(container, items, true);
             renderPagination(pagination);
             setVisible(empty, items.length === 0);
-
-            if (items.length === 0) {
-                container.replaceChildren();
-            }
 
             state.sessionExpired = false;
         } catch (error) {
@@ -574,7 +572,6 @@
 
                 if (refresh) {
                     refresh.removeAttribute('aria-busy');
-                    refresh.disabled = false;
                 }
             }
         }
@@ -620,6 +617,12 @@
         }
     }
 
+    /**
+     * Load the latest notifications for the navbar dropdown.
+     *
+     * @param {boolean} force Supersede an existing dropdown request.
+     * @returns {Promise<void>}
+     */
     async function loadDropdown(force = false) {
         const container = document.querySelector(selectors.dropdownContent);
 
@@ -793,9 +796,9 @@
             tasks.push(loadPage(state.page, true));
         }
 
-        const dropdown = document.querySelector(selectors.dropdownContent);
+        const dropdown = document.querySelector(selectors.dropdown);
 
-        if (dropdown && dropdown.closest('.show')) {
+        if (dropdown && dropdown.classList.contains('show')) {
             tasks.push(loadDropdown(true));
         }
 
@@ -823,6 +826,7 @@
                 const login = document.createElement('a');
                 login.href = apiUrl('/login');
                 login.textContent = 'Sign in';
+                login.className = 'notification-dropdown__login';
                 dropdown.appendChild(login);
             }
         }
@@ -875,33 +879,30 @@
                 if (page >= 1 && page <= state.totalPages) {
                     void loadPage(page);
                 }
-
-                return;
-            }
-
-            const dropdownToggle = target.closest(selectors.dropdownToggle);
-
-            if (dropdownToggle) {
-                void loadDropdown(true);
             }
         });
+
+        const dropdown = document.querySelector(selectors.dropdown);
+
+        if (dropdown) {
+            dropdown.addEventListener('shown.bs.dropdown', function () {
+                void loadDropdown(true);
+            });
+        }
     }
 
     function init() {
+        if (state.initialized) {
+            return;
+        }
+
+        state.initialized = true;
         bindEvents();
 
         void loadUnreadCount();
 
         if (document.querySelector(selectors.page)) {
             void loadPage(1);
-        }
-
-        const dropdown = document.querySelector(selectors.dropdownContent);
-
-        if (dropdown) {
-            dropdown.addEventListener('shown.bs.dropdown', function () {
-                void loadDropdown(true);
-            });
         }
     }
 

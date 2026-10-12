@@ -70,6 +70,8 @@ foreach ([
     assertVisualConsistency(str_contains($notifications, $token), "Notification styles use {$token}");
 }
 assertVisualConsistency(str_contains($components, 'var(--app-danger-focus-ring)'), 'Invalid fields use shared danger focus ring');
+assertVisualConsistency(str_contains($components, 'justify-content: center') && str_contains($components, 'text-align: center'), 'Buttons use consistent centered label alignment');
+assertVisualConsistency(str_contains($components, '.status-badge') && str_contains($components, '.availability-badge') && str_contains($components, 'align-items: center'), 'Status and availability labels use centered pills');
 assertVisualConsistency(str_contains($notifications, '.notification-item'), 'Notification stylesheet contains notification components');
 assertVisualConsistency(!str_contains($notifications, '.locations-page'), 'Notification stylesheet contains no misplaced location styles');
 assertVisualConsistency(str_contains($locations, '.locations-page') && str_contains($locations, '.location-description'), 'Location styles remain in location stylesheet');
