@@ -73,6 +73,8 @@ final class ExportService
                 $exporter->contentType()
             );
 
+            $temporaryPath = null;
+
             return Result::success($artifact);
         } catch (Throwable $exception) {
             error_log(
