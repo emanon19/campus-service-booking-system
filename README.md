@@ -6,6 +6,15 @@ The project follows a **Native PHP MVC architecture**, with a layered backend de
 
 ---
 
+## 📋 PROJECT MANAGEMENT
+
+- **Issue Tracking:** [Jira – Campus Service Booking System](https://web-campus-2026.atlassian.net/jira/software/projects/CSBS/summary)
+- **Repository:** [GitHub](https://github.com/emanon19/campus-service-booking-system)
+- **Workflow:** Scrum
+- **Board:** CSBS Dev
+
+---
+
 ## TECHNOLOGY USED
 
 - **Backend:** PHP 8.2+ (Native PHP / Vanilla PHP)
