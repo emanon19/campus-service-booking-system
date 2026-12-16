@@ -69,6 +69,22 @@ composer --version
 
 ---
 
+## DEMO ACCOUNTS
+
+The following accounts are available for testing the system.
+
+| Role | Email / Username | Password |
+|---|---|---|
+| Admin | `admin@campus.local` | `Password123!` |
+| Supervisor | `supervisor1@campus.local` | `Password123!` |
+| Supervisor | `supervisor2@campus.local` | `Password123!` |
+| User | `user1@campus.local` | `Password123!` |
+| User | `user2@campus.local` | `Password123!` |
+
+**Note:** These are development/demo credentials. Do not use them in production.
+
+---
+
 ## INSTALLATION AND LOCAL SETUP
 
 ### 1. Clone the Repository
